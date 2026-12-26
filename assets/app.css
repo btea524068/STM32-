@@ -65,10 +65,10 @@ pre{overflow-x:auto}
 .foot{max-width:1280px;margin:0 auto;padding:18px 24px 40px;font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
 /* 課程頁 */
 .crumb{font-size:15px;color:var(--muted)}
-.secnav{position:sticky;top:65px;z-index:15;display:flex;gap:6px;overflow-x:auto;padding:8px 24px;background:var(--bg);border-bottom:1px solid var(--line);font-size:15px;scrollbar-width:thin}
+.secnav{position:sticky;top:var(--toph,65px);z-index:15;display:flex;gap:6px;overflow-x:auto;padding:8px 24px;background:var(--bg);border-bottom:1px solid var(--line);font-size:15px;scrollbar-width:thin}
 .secnav a{flex:none;padding:5px 12px;border-radius:99px;color:var(--muted);text-decoration:none}
 .secnav a.on{background:var(--acc-soft);color:var(--ink)}
-section.s{scroll-margin-top:120px}
+section.s{scroll-margin-top:calc(var(--toph,65px) + 60px)}
 section.s>h2 .n{display:inline-block;min-width:30px;color:var(--acc)}
 video{width:100%;border-radius:12px;background:#000;display:block;max-height:70vh}
 iframe.mat{width:100%;border:1px solid var(--line);border-radius:12px;min-height:600px;background:#14171c;display:block}
@@ -132,6 +132,6 @@ textarea.in{width:100%;min-height:96px;resize:vertical}
 .days{display:flex;flex-wrap:wrap;gap:8px}
 .days label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;min-height:44px}
 .empty{color:var(--muted);font-size:15px}
-@media(max-width:700px){.wrap{padding:16px}.top{padding:8px 12px}.secnav{top:61px;padding:8px 12px}.hide-m{display:none}}
+@media(max-width:700px){.wrap{padding:16px}.top{padding:8px 12px}.top{position:static}.secnav{top:0;padding:8px 12px}section.s{scroll-margin-top:64px}.hide-m{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 @media(max-width:900px){.cols>.side{order:2;max-width:none;flex-basis:100%}}

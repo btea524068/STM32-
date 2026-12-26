@@ -77,7 +77,9 @@
   }
   const foot = () => `<footer class="foot">本站僅供個人學習使用，<b>禁止販售、商業使用或轉載營利</b>。內容依 <a href="#/about">CC BY-NC-SA 4.0</a> 授權；ST 官方程式庫等第三方檔案依其原授權。接線與通電請自行確認安全，使用風險自負。</footer>`;
   const shortName = l => `${l.series.name.slice(0, 2) === '實作' ? '麵包板' : l.series.name.slice(0, 2)} ${l.label}`;
-  function bindTop() {
+  function setTopH() { const t = document.querySelector('.top'); if (t) document.documentElement.style.setProperty('--toph', t.offsetHeight + 'px'); }
+  window.addEventListener('resize', () => setTopH());
+  function bindTop() { setTopH();
     $('#theme').onclick = () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; applyLook(); save(); $('#theme').textContent = S.theme === 'dark' ? '淺色' : '深色'; };
     const sj = $('#subj'); if (sj) sj.onchange = async () => { S.cur = sj.value; save(true); await loadCatalog(); location.hash = '#/'; route(); };
   }
