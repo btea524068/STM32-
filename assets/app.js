@@ -277,11 +277,15 @@
     $('#fsel').onchange = e => { if (e.target.value !== '') { $('#fq').value = ''; renderFaq(d, '', +e.target.value); } };
     // 教材 iframe 高度
     const mat = $('#mat');
-    if (mat) window.onmessage = e => { if (e.source === mat.contentWindow && e.data && e.data.lpH) mat.style.height = Math.max(600, e.data.lpH + 20) + 'px'; };
+    if (mat) window.onmessage = e => { if (e.source === mat.contentWindow && e.data && e.data.lpH) { mat.style.height = Math.max(600, e.data.lpH + 20) + 'px'; if (live && live.target && Date.now() < live.target.until) { const s = $('#sec-' + live.target.k); if (s) { live.hold = Date.now() + 600; s.scrollIntoView({ block: 'start' }); } } } };
 
     startLive(id);
-    if (q.resume && p.last && p.last.id === id && p.last.sec) setTimeout(() => goSec(p.last.sec), 50);
-    else if (q.sec) setTimeout(() => goSec(q.sec), 50);
+    const tgt = (q.resume && p.last && p.last.id === id && p.last.sec) ? p.last.sec : (q.sec || null);
+    if (tgt) {
+      // 教材頁載入後會變高，把要去的段落往下推；載入完成前再對準一次，使用者自己捲動就取消
+      if (live && mat && ['video', 'material'].indexOf(tgt) < 0) { live.target = { k: tgt, until: Date.now() + 6000 }; const stop = () => { if (live) live.target = null; ['wheel', 'touchstart', 'keydown'].forEach(ev => window.removeEventListener(ev, stop)); }; ['wheel', 'touchstart', 'keydown'].forEach(ev => window.addEventListener(ev, stop, { passive: true })); }
+      setTimeout(() => goSec(tgt), 50);
+    }
     else window.scrollTo(0, 0);
   }
   function goSec(k) { const s = $('#sec-' + k); if (live) { live.cur = k; $$('[data-go]').forEach(a => a.classList.toggle('on', a.dataset.go === k)); live.hold = Date.now() + 1200; const pp = P(); if (pp.last && pp.last.id) { pp.last.sec = k; pp.last.ts = Date.now(); save(); } } if (s) s.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
