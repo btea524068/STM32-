@@ -5,7 +5,10 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const md = s => E(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+  // 簡易標記：**粗體**、`程式字`、換行；程式字裡的 \n 保留原樣
+  const md = s => String(s == null ? '' : s).split(/(`[^`]+`)/).map(seg => seg.length > 1 && seg[0] === '`' && seg.endsWith('`')
+    ? '<code>' + E(seg.slice(1, -1)) + '</code>'
+    : E(seg).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\\n/g, '<br>').replace(/\n/g, '<br>')).join('');
   const app = $('#app');
   const WD = ['日', '一', '二', '三', '四', '五', '六'];
   const SEC = { video: '影片', material: '教材互動頁', deep: '深入原理', why: '程式為什麼這樣寫', mods: '改成你要的', tries: '改改看', wiring: '接線與操作', checks: '上機檢核', faq: '常見問題', stuck: '卡關與筆記', sources: '出處' };
@@ -206,6 +209,7 @@
     if (!l) { app.innerHTML = topbar() + `<div class="wrap"><p>找不到這課。</p><a href="#/">回首頁</a></div>`; bindTop(); return; }
     const d = await lesson(id);
     const p = P();
+    if (!p.last || p.last.id !== id) { p.last = { id, sec: null, ts: Date.now() }; save(); }
     const i = idx[id], prev = order[i - 1], next = order[i + 1];
     const secs = [];
     const add = (k, html) => { secs.push(k); return `<section class="s" id="sec-${k}" data-sec="${k}">${html}</section>`; };
@@ -263,7 +267,7 @@
     $('#stb').onclick = () => {
       const tx = $('#stx').value.trim(); if (!tx) { $('#stmsg').textContent = '先寫一下卡在哪。'; return; }
       p.stuck.push({ id, sec: live ? live.cur : '', text: tx, ts: Date.now(), resolved: false }); save(true);
-      $('#stx').value = ''; $('#stmsg').textContent = '已記下。到「卡關記錄」可以一次複製給 Claude。'; const b = $('.top .badge'); if (b) b.textContent = p.stuck.filter(s => !s.resolved).length;
+      $('#stx').value = ''; $('#stmsg').textContent = '已記下。到「卡關記錄」可以一次複製給 Claude。'; const a = $('.top a[href="#/stuck"]'); if (a) a.innerHTML = `卡關記錄 <span class="badge">${p.stuck.filter(s => !s.resolved).length}</span>`;
     };
     // 常見問題
     renderFaq(d, '', null);
@@ -302,10 +306,11 @@
       v.addEventListener('timeupdate', () => { if (v.currentTime + 2 < lastT) { live && live.back++; } lastT = v.currentTime; if (live) live.lastAct = Date.now(); });
       v.addEventListener('ended', () => { if (live) live.back++; });
     }
-    live.onScroll = () => { const y = 140; let cur = null; for (const s of $$('section.s')) { const r = s.getBoundingClientRect(); if (r.top <= y && r.bottom > y) { cur = s.dataset.sec; break; } } if (!cur) { const f = $('section.s'); cur = f ? f.dataset.sec : null; }
+    live.onScroll = () => { const y = 200; const all = $$('section.s'); let cur = all.length ? all[0].dataset.sec : null; for (const s of all) { if (s.getBoundingClientRect().top <= y) cur = s.dataset.sec; }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && all.length) cur = all[all.length - 1].dataset.sec;
       if (live && cur !== live.cur) { live.cur = cur; $$('[data-go]').forEach(a => a.classList.toggle('on', a.dataset.go === cur)); if (cur) { p.last = { id, sec: cur, ts: Date.now() }; save(); } } };
-    window.addEventListener('scroll', live.onScroll, { passive: true }); live.onScroll();
-    p.last = { id, sec: live.cur, ts: Date.now() }; save();
+    window.addEventListener('scroll', live.onScroll, { passive: true });
+    setTimeout(() => { if (live) live.onScroll(); }, 400);
     const STEP = 15000;
     live.tick = setInterval(() => {
       if (!live || document.hidden) return;
