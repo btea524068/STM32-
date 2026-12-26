@@ -1,0 +1,395 @@
+{
+ "id": "s04-P2",
+ "minutes": 300,
+ "goal": "用 H563ZI 做出 RS485 → 乙太網閘道器：懂硬體 DE＋接收逾時怎麼切出一包、輪詢排程怎麼排、執行緒和鎖怎麼分工不卡死，並能自己改輪詢表、加站、限制誰能寫。",
+ "deep": [
+  {
+   "h": "H5 的 USART 幫你做兩件 F103 要自己做的事：DE 和「一包結束」",
+   "body": "專案 1 的 F103 要自己拉 PB13 切方向、自己用計時器量 3.5 字元靜音。H563 的 USART2 有 **硬體 DE**：CR3.DEM＝1 後，送資料時 PD4 自動拉高，前後各留 DEAT／DEDT＝16 個取樣時間（過取樣 16 時＝1 個位元）給 MAX3485 切換。\n**接收逾時 RTO**：RTOR 設 39 個位元（3.5 字 × 11 位元＝38.5 無條件進位，9600 bps 約 4.06 ms），線上安靜這麼久 RTOF 就舉旗＝一包收完。HAL 把 RTO 當「錯誤」處理，所以收包結束是在 HAL_UART_ErrorCallback 裡判斷。",
+   "plc": "像 FX5U 485 埠 MODBUS 參數裡的字元間逾時，只是這裡由 UART 硬體自己量。",
+   "src": "stm32h563xx.h USART_CR3_DEM、USART_CR1_DEAT／DEDT、USART_CR2_RTOEN、USART_RTOR_RTO；stm32h5xx_hal_uart_ex.c HAL_RS485Ex_Init；stm32h5xx_hal_uart.c HAL_UART_ReceiverTimeout_Config；FX5 MODBUS 通信篇 §4.1 p.16～17"
+  },
+  {
+   "h": "輪詢排程：寫入插隊、挑最逾期、掛掉的站放慢",
+   "body": "一條 RS485 一次只能一問一答，所以 RTU 執行緒每次只挑一件事：交握格有寫入要求就先做（上位機按下啟動不能等），否則在啟用的列裡挑「逾期最久」的。時間用 (int32_t)(now − next) 比較，49 天計時器繞回 0 也對。\n匯流排忙不忙可以先算：一問一答 ≈ (問＋答位元組) × 11 ÷ 鮑率＋從站反應（抓 5 ms）。預設 4 列：讀 0～16 每 200 ms（8＋39 位元組 ≈ 59 ms → 30%）、20～22 每 1 秒（約 3%）、30～39 每 1 秒（約 4%）、線圈每 500 ms（約 4%），合計約 41%（推算）。超過 70% 就該拉長週期或合併列。",
+   "plc": "像 CC-Link／遠端 I/O 主站的輪詢表，快取就是映像區（RX/RWr）。",
+   "src": "gw_table.c Gw_NextJob／Gw_DefaultCfg；網頁「先算匯流排忙不忙」；匯流排負載為推算"
+  },
+  {
+   "h": "執行緒分工與互斥鎖：等 RS485 的時候為什麼不能拿鎖",
+   "body": "資料表 g_gw 只有一把互斥鎖（TX_INHERIT 優先權繼承）。RTU 執行緒（優先 8）分三段：鎖著挑工作、組封包 → **放開鎖** 送收（9600 bps 一問一答 20～200 ms）→ 再鎖著寫回結果。TCP 執行緒（12）透傳寫入時也一樣：交握格 FREE→REQ→BUSY→DONE，它每 10 ms 只在看格子那一瞬間拿鎖。\n如果 TCP 拿著鎖等 RTU 寫完，RTU 拿不到鎖就永遠寫不完＝死結。優先權繼承則避免低優先的 SLMP（14）拿著鎖時被中優先的執行緒卡住、拖累高優先的 RTU。",
+   "plc": "像 PLC 通訊指令的「要求旗標 → 完成旗標 → 結果」，而不是一直佔著通訊埠。",
+   "src": "app.c tx_mutex_create(…, TX_INHERIT)；gw_rtu.c GwRtu_Step；gw_tcp_nx.c pass_write"
+  },
+  {
+   "h": "看門狗：全員報到才餵",
+   "body": "IWDG 用 LSI 32 kHz ÷64＝500 Hz、重載 2000 → 4 秒沒餵就重開。不是誰都能餵：監督執行緒每 100 ms 檢查 RTU、TCP、MQTT、SLMP 的「心跳計數」有沒有在動，任何一條 10 秒（STUCK_MS）沒動就不餵 → 約 4 秒後重開。網路還沒通時不檢查 TCP、MQTT，免得沒插網路線就一直重開。除錯器暫停時用 DBGMCU 凍結看門狗。",
+   "plc": "像 PLC 的 WDT（掃描時間監視），只是這裡監看的是每一條執行緒。",
+   "src": "stm32h563xx.h IWDG（KR／PR／RLR／SR）；stm32h5xx_hal_iwdg.h IWDG_KEY_*；watchdog.c、app.c sup_entry"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "USART2->CR3",
+   "bits": "DEM（bit14）＝1 硬體 DE；DEP（bit15）＝0 DE 高電位有效",
+   "why": "HAL_RS485Ex_Init 設定；PD4 在送資料時自動拉高",
+   "src": "stm32h563xx.h USART_CR3_DEM／DEP；stm32h5xx_hal_uart_ex.c HAL_RS485Ex_Init"
+  },
+  {
+   "reg": "USART2->CR1",
+   "bits": "DEAT[25:21]、DEDT[20:16]＝16（取樣時間，過取樣 16 時＝1 位元）",
+   "why": "送前送後各留 1 位元給收發器切換方向",
+   "src": "stm32h563xx.h USART_CR1_DEAT／DEDT；stm32h5xx_hal_uart_ex.c 註解 sample time units"
+  },
+  {
+   "reg": "USART2->CR1",
+   "bits": "M1（bit28）M0（bit12）＝01 → 9 位元字長；PCE（bit10）＝1 有同位",
+   "why": "STM32 字長含同位：8 資料＋偶同位要選 9 Bits（UART_WORDLENGTH_9B＝M0）",
+   "src": "stm32h563xx.h USART_CR1_M0／M1／PCE；stm32h5xx_hal_uart_ex.h UART_WORDLENGTH_9B"
+  },
+  {
+   "reg": "USART2->CR2／RTOR",
+   "bits": "RTOEN（bit23）＝1；RTOR.RTO＝39（位元數）",
+   "why": "線上安靜 39 位元＝3.5 字元就算一包結束",
+   "src": "stm32h563xx.h USART_CR2_RTOEN、USART_RTOR_RTO；stm32h5xx_hal_uart.c HAL_UART_ReceiverTimeout_Config"
+  },
+  {
+   "reg": "USART2->ISR",
+   "bits": "RTOF（bit11）接收逾時旗標；CR1.RTOIE（bit26）開中斷",
+   "why": "HAL 收到 RTOF 會設 HAL_UART_ERROR_RTO 並呼叫 ErrorCallback",
+   "src": "stm32h563xx.h USART_ISR_RTOF、USART_CR1_RTOIE；stm32h5xx_hal_uart.c HAL_UART_IRQHandler"
+  },
+  {
+   "reg": "IWDG->KR／PR／RLR",
+   "bits": "KR：0xCCCC 啟動、0x5555 解鎖、0xAAAA 餵；PR＝4（÷64）；RLR＝2000",
+   "why": "500 Hz × 2000 ＝ 4 秒；SR 的 PVU、RVU 歸 0 才代表寫進去了",
+   "src": "stm32h5xx_hal_iwdg.h IWDG_KEY_*；stm32h563xx.h IWDG_SR_PVU／RVU；watchdog.h"
+  }
+ ],
+ "why": [
+  {
+   "title": "gw_table.c：RTU 執行緒下一件要做什麼",
+   "file": "Core/Src/gw_table.c",
+   "code": "bool Gw_NextJob(const Gw *g, uint32_t now_ms, GwJob *job)\n{\n  uint8_t k;\n  int32_t late;\n  int32_t best_late = -1;\n  int best = -1;\n\n  for (k = 0U; k < GW_WQ; k++)\n  {\n    if (g->wq[k].state == GW_WQ_REQ)   /* ① */\n    {\n      job->type = GW_JOB_WRITE;\n      job->index = k;\n      return true;\n    }\n  }\n  for (k = 0U; k < GW_ROWS; k++)\n  {\n    if (g->cfg.row[k].en == 0U)   /* ② */\n    {\n      continue;\n    }\n    late = (int32_t)(now_ms - g->st[k].next_ms);   /* 用減法：計時器繞回 0 也對 */   /* ③ */\n    if ((late >= 0) && (late > best_late))   /* ④ */\n    {\n      best_late = late;\n      best = (int)k;\n    }\n  }\n  if (best < 0)\n  {\n    job->type = GW_JOB_NONE;\n    return false;\n  }\n  job->type = GW_JOB_POLL;\n  job->index = (uint8_t)best;\n  return true;\n}",
+   "notes": [
+    "① 先看 4 個交握格：有人要寫就先寫（寫入永遠插隊）",
+    "② 停用的列跳過（網頁沒勾的列）",
+    "③ 用減法算逾期多久：計時器 49 天繞回 0 時，相減轉成有號數仍然對",
+    "④ 挑逾期最久的那列；都還沒到時間就回 false，RTU 執行緒去睡"
+   ]
+  },
+  {
+   "title": "rs485_port.c：一包什麼時候算收完（RTO 走 ErrorCallback）",
+   "file": "Core/Src/rs485_port.c",
+   "code": "UINT Rs485_OsInit(UART_HandleTypeDef *huart)\n{\n  s_h = huart;\n  HAL_UART_ReceiverTimeout_Config(s_h, Mbm_T35Bits(RS485_BITS_PER_CHAR));   /* 39 位元 = 3.5 字元 */   /* ① */\n  (void)HAL_UART_EnableReceiverTimeout(s_h);\n  return tx_semaphore_create(&s_done, \"rs485 done\", 0U);\n}\n\n/* ---- 中斷回呼（HAL 呼叫，這裡只記結果、丟號誌） ---- */\nvoid HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)\n{\n  if (huart == s_h)\n  {\n    s_got = s_max;\n    s_end = END_OVERFLOW;                       /* 收滿了：正常回答不會這麼長 */   /* ② */\n    tx_semaphore_put(&s_done);\n  }\n}\n\nvoid HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)\n{\n  uint32_t code;\n\n  if (huart != s_h)\n  {\n    return;\n  }\n  code = huart->ErrorCode;\n  if ((code & (HAL_UART_ERROR_PE | HAL_UART_ERROR_FE | HAL_UART_ERROR_NE)) != 0U)\n  {\n    s_line_err = 1U;                            /* 同位/框架/雜訊：HAL 會繼續收，先記著 */   /* ③ */\n  }\n  if ((code & HAL_UART_ERROR_RTO) != 0U)\n  {\n    s_got = (uint16_t)(huart->RxXferSize - huart->RxXferCount);   /* ④ */\n    if (s_got == 0U)\n    {\n      (void)HAL_UART_Receive_IT(huart, s_rx, s_max);   /* 0 個字就逾時（舊雜訊）：重新開始收 */\n      return;\n    }\n    s_end = END_FRAME;   /* ⑤ */\n    tx_semaphore_put(&s_done);\n  }\n  else if ((code & HAL_UART_ERROR_ORE) != 0U)\n  {\n    s_end = END_ORE;\n    tx_semaphore_put(&s_done);\n  }\n  else\n  {\n    /* 只有同位/框架錯：等 RTO 收尾 */\n  }\n}",
+   "notes": [
+    "① 開機設定接收逾時：Mbm_T35Bits(11)＝39 位元＝3.5 字元",
+    "② 收滿緩衝區還在來：正常回答不會這麼長，當錯框",
+    "③ 同位／框架／雜訊錯：HAL 會繼續收，先記著，等 RTO 收尾時回報 CRC 類錯誤",
+    "④ RTO 到了：已收幾個位元組＝總數 − 剩下的",
+    "⑤ 正常一包：丟號誌叫醒在 Rs485_Transfer 等的 RTU 執行緒"
+   ]
+  },
+  {
+   "title": "app.c：監督執行緒「全員報到才餵狗」",
+   "file": "Core/Src/app.c",
+   "code": "    /* ④ 看門狗：每條該動的執行緒都有動，才餵 */\n    alive = beat_ok(WATCH_RTU, s_rtu_beat, now, last_beat, last_ms);   /* ① */\n    alive = beat_ok(WATCH_SLMP, s_slmp_beat, now, last_beat, last_ms) && alive;\n    if (s_net_up)   /* ② */\n    {\n      alive = beat_ok(WATCH_TCP, GwTcpNx_Stat()->beat, now, last_beat, last_ms) && alive;\n      alive = beat_ok(WATCH_MQTT, GwMqttNx_Beat(), now, last_beat, last_ms) && alive;\n    }\n    else\n    {\n      last_ms[WATCH_TCP] = now;   /* ③ */\n      last_ms[WATCH_MQTT] = now;\n    }\n    if (alive)\n    {\n      Wdg_Feed();   /* ④ */\n    }",
+   "notes": [
+    "① beat_ok：這條執行緒的心跳計數有變就記下時間；超過 STUCK_MS（10 秒）沒變＝卡死",
+    "② 網路通了才檢查 TCP、MQTT",
+    "③ 網路沒通時把它們的時間一直更新，免得插網路線前就被判定卡死",
+    "④ 全部都活著才餵；有一條卡住就不餵，約 4 秒後 IWDG 重開"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "改出廠輪詢表（站號、位址、數量、週期）",
+   "how": "gw_table.c 的 Gw_DefaultCfg：set_row(列, 啟用, 站號, 功能碼, 起始位址, 數量, 週期 ms)；網頁也能改，但輪詢表只存在 RAM，重開機回這裡的預設"
+  },
+  {
+   "want": "接變頻器這種反應慢的從站",
+   "how": "Gw_DefaultCfg 的 timeout_ms 200U 加大（GW_TIMEOUT_MAX_MS 上限 2000）、offline_after 3U 調整；網頁的逾時欄位也可以改"
+  },
+  {
+   "want": "改閘道器 IP",
+   "how": "NetXDuo/App/app_netxduo.h 的 NX_APP_DEFAULT_IP_ADDRESS、NX_APP_DEFAULT_NET_MASK，改完重編譯（網頁不能改 IP）"
+  },
+  {
+   "want": "改 MQTT 代理、發佈週期、主題名",
+   "how": "app.c 的 BROKER_IP、BROKER_PORT、MQTT_PERIOD_MS、DEVICE_ID（主題＝DEVICE_ID/st<站號>）"
+  },
+  {
+   "want": "改 RS485 鮑率",
+   "how": "rs485_port.h 的 RS485_BAUD 和 main.c MX_USART2_UART_Init 的 huart2.Init.BaudRate 兩個都改；同一條線所有從站一起改"
+  }
+ ],
+ "tries": [
+  {
+   "q": "專案 1 的狀態區想更新快一點：出廠輪詢表第 0 列改成每 100 ms 讀一次。",
+   "hint": "出廠表在 Gw_DefaultCfg，最後一個參數是週期。",
+   "answer": "第 0 列週期 200 → 100。先算匯流排：讀 17 個一問一答約 59 ms，每 100 ms 一次就佔約 59%，加上其他列約 70%，已經到上限，其他列會被擠慢。要更快就提高鮑率（從站一起改）。",
+   "answer_code": "/* Core/Src/gw_table.c　Gw_DefaultCfg 第 0 列 */\n  set_row(&c->row[0], 1U, 1U, MBM_FC_READ_HR, 0U, 17U, 100U);   /* 狀態區改 100 ms 一次 */"
+  },
+  {
+   "q": "同一條線再接一台站號 2 的編碼器模擬器（專案 1「改改看」第 1 題），出廠就輪詢它的狀態區。",
+   "hint": "列 4～7 是範本（停用）；在範本迴圈後面把第 4 列設好。",
+   "answer": "在 for 迴圈後面把第 4 列改成啟用、站號 2、讀 0～16、每 500 ms。TCP 位址：第 4 列在 40401 起（40001＋4×100）；MQTT 會多一則 h563-gw/st2。兩台同一條線鮑率、同位要一樣，站號不能重複。",
+   "answer_code": "/* Core/Src/gw_table.c　Gw_DefaultCfg，for 迴圈後面加 */\n  set_row(&c->row[4], 1U, 2U, MBM_FC_READ_HR, 0U, 17U, 500U);   /* 第 2 台編碼器模擬器（站號 2）狀態區，每 500 ms */"
+  },
+  {
+   "q": "只讓 FX5U（192.168.3.250）能透傳寫入，其他電腦只能讀。",
+   "hint": "gw_tcp_nx.c 連線時已經存了對方 IP（s_stat.peer_ip）；在「分流成透傳」那裡擋。",
+   "answer": "在 process_buffer 的 GW_TCP_PASS 分支先比對 IP，不是 PLC 就直接回例外 02，不碰 RS485。讀取（LOCAL）不受影響。NetX 的 peer_ip 跟 IP_ADDRESS() 巨集都是主機位元組順序，可以直接比。",
+   "answer_code": "/* Core/Src/gw_tcp_nx.c　檔頭 #define 區加 */\n#define WRITE_ALLOW_IP   IP_ADDRESS(192, 168, 3, 250)   /* 只讓這台（FX5U）透傳寫入 */\n\n/* process_buffer() 裡 GW_TCP_PASS 分支改成 */\n    else if (kind == GW_TCP_PASS)\n    {\n      if (s_stat.peer_ip != WRITE_ALLOW_IP)\n      {\n        rlen = GwTcp_PassResp(s_rx, GW_EX_ILLEGAL_ADDR, s_tx);   /* 別的 IP：不准寫，回例外 02 */\n      }\n      else\n      {\n        result = pass_write(&w);               /* 這裡會等 RS485（不鎖） */\n        rlen = GwTcp_PassResp(s_rx, result, s_tx);\n        s_stat.passes++;\n      }\n    }"
+  }
+ ],
+ "checks": [
+  "序列埠（STLink Virtual COM 115200）看到 RS485 gateway、Modbus TCP、Web、MQTT 四行",
+  "只接 RS485：綠燈 LD1 每 0.5 秒閃、黃燈 LD2 亮（4 列都線上）、紅燈 LD3 滅",
+  "瀏覽器開 http://192.168.3.100/：4 列都「線上」，成功次數一直加",
+  "Modbus Poll 讀 40001～40017＝專案 1 狀態區；寫 40101＝1 專案 1 會轉、寫 2 會停",
+  "拔掉 RS485 的 A 線：約 1 秒內 40902 離線旗標＝1、紅燈亮，寫入回例外 0B；接回自動恢復",
+  "MQTT Explorer 訂閱 h563-gw/# 看到 h563-gw/st1 每秒一則 JSON"
+ ],
+ "faq": [
+  {
+   "q": "4 列全部逾時、紅燈亮",
+   "a": "依序查：① A、B 對調試試 ② MAX3485 模組的 DE、RE 有沒有短接一起接 PD4 ③ 白羊座 J5 跳線插上、燒的是專案 1 ④ 兩邊都 9600 8E1、站號 1 ⑤ 模組 VCC 接 3.3V（CN8 pin7）不是 5V。",
+   "tags": [
+    "逾時",
+    "RS485",
+    "MAX3485",
+    "A/B"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "全部都是 CRC 錯",
+   "a": "多半是字長：CubeMX 的 Word Length 要選 9 Bits (including Parity)，選 8 Bits 會變成 7 資料位元。其次查共地、終端電阻、雙絞線。",
+   "tags": [
+    "CRC",
+    "同位",
+    "字長"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "錯框計數一直加",
+   "a": "收到自己的回音（RE 沒跟 DE 接在一起、RE 接地）或同一條線有兩台同站號；也可能 Modbus Poll 和閘道器同時接在同一條線當主站（一條線只能一個主站）。",
+   "tags": [
+    "錯框",
+    "回音",
+    "主站"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "ping 不到 192.168.3.100",
+   "a": "電腦要設同網段（例 192.168.3.20/24）；網路線插 CN14；JP6 要 ON；序列埠有沒有印出 IP ready。紅燈常亮不閃＝進了 Error_Handler，看序列埠最後一行。",
+   "tags": [
+    "乙太網",
+    "IP",
+    "ping"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "寫 40101 回例外 0A／0B／06",
+   "a": "0A＝那一列停用（網頁沒勾）；0B＝從站沒回（逾時、CRC 錯）；06＝4 個交握格滿了。有些舊 HMI 只認 01～04，會顯示成「通訊錯誤」。",
+   "tags": [
+    "例外",
+    "透傳",
+    "寫入"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "寫 40201（PPR）回例外 03",
+   "a": "從站（專案 1）運轉中不准改 PPR、方向，例外原樣轉回來。先寫 40101＝2 停止再改。",
+   "tags": [
+    "例外",
+    "PPR"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "MQTT 看不到資料",
+   "a": "NAS 的 Mosquitto 要開著、IP 192.168.3.10:1883、允許匿名（只限內網）；MQTT Explorer 訂閱 h563-gw/#。改代理 IP 在 app.c 的 BROKER_IP。",
+   "tags": [
+    "MQTT",
+    "Mosquitto"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "過一陣子板子自己重開",
+   "a": "看序列埠有沒有 last reset by watchdog：某條執行緒 10 秒沒動（多半是卡在等網路或除錯時改了程式）。用除錯器暫停時看門狗會跟著停，不會重開。",
+   "tags": [
+    "看門狗",
+    "重開"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "CubeMX 把 USART2 放到 PA2／PA3",
+   "a": "PA1、PA2 是乙太網用的；在腳位圖點 PD5／PD6／PD4 改選 USART2_TX／RX／DE。上板前再點一次 PD4 確認是 USART2_DE（AF7）。",
+   "tags": [
+    "CubeMX",
+    "腳位",
+    "PD4"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "外接 1 個 MAX3485 模組（3.3V）：DI／RO／DE＋RE 接 CN9 的 PD5／PD6／PD4，A/B 用雙絞線接白羊座 U2 端子，兩塊板共地；網路線插 CN14。",
+  "jumpers": [
+   "NUCLEO-H563ZI JP6 要 ON（乙太網要用，UM3115 §11.7 p.24）",
+   "白羊座（專案 1）J5 三組跳線帽插上"
+  ],
+  "links": [
+   {
+    "mcu": "PD5 USART2_TX（CN9 pin6）",
+    "to": "MAX3485 模組 DI",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PD6 USART2_RX（CN9 pin4）",
+    "to": "MAX3485 模組 RO（PD6 開內部上拉）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PD4 USART2_DE（CN9 pin8）",
+    "to": "MAX3485 模組 DE＋RE（麵包板上短接）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "3V3（CN8 pin7）",
+    "to": "MAX3485 模組 VCC（3.0～3.6V）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "GND（CN9 pin12）",
+    "to": "MAX3485 模組 GND",
+    "kind": "wire"
+   },
+   {
+    "mcu": "MAX3485 A／B",
+    "to": "白羊座 U2 pin1（A）／pin2（B），雙絞線",
+    "kind": "wire"
+   },
+   {
+    "mcu": "MAX3485 GND",
+    "to": "白羊座 GND（J8-7），共地",
+    "kind": "wire"
+   },
+   {
+    "mcu": "RJ45 CN14（LAN8742A）",
+    "to": "網路線 → 交換器 → 電腦／FX5U／NAS",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8／PD9 USART3",
+    "to": "ST-LINK 虛擬 COM（除錯訊息）",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "rs485",
+    "tx": "PD5",
+    "rx": "PD6",
+    "de": "PD4（DE、RE 短接）",
+    "chip": "MAX3485 模組（3.3V）",
+    "term": "線的兩頭各 120Ω：白羊座 R9 固定；模組上有 120Ω（常標 121）就保留",
+    "caption": "9600 8E1；硬體 DE 高電位＝送"
+   },
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A＋RJ45 CN14（RMII）",
+    "note": "固定 IP 192.168.3.100/24；Modbus TCP 502、網頁 80、MQTT 到 192.168.3.10:1883、SLMP 到 192.168.3.250:5000（選用）",
+    "caption": "JP6 ON"
+   },
+   {
+    "type": "uart",
+    "tx": "PD8",
+    "rx": "PD9",
+    "dev": "ST-LINK 虛擬 COM",
+    "note": "115200 8N1 除錯訊息"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "LD1 PB0（綠）",
+      "b": "心跳每 0.5 秒閃",
+      "note": ""
+     },
+     {
+      "a": "LD2 PF4（黃）",
+      "b": "所有啟用的列都線上",
+      "note": ""
+     },
+     {
+      "a": "LD3 PG4（紅）",
+      "b": "有列離線／網路線沒插",
+      "note": "常亮不閃＝Error_Handler"
+     },
+     {
+      "a": "B1 PC13",
+      "b": "按住 3 秒＝輪詢表回出廠",
+      "note": ""
+     }
+    ],
+    "caption": "板上燈號與按鈕"
+   }
+  ],
+  "breadboard": [
+   "1. MAX3485 模組插在麵包板上，4 支腳 RO、RE、DE、DI 各占一排。",
+   "2. 用一條短跳線把 RE 和 DE 那兩排接在一起（RE 低有效、DE 高有效：一條線同時切收／送）。",
+   "3. 母對公杜邦線：CN9 pin6（PD5）→ DI、CN9 pin4（PD6）→ RO、CN9 pin8（PD4）→ DE（已跟 RE 短接）。",
+   "4. 電源：CN8 pin7（3V3）→ 模組 VCC、CN9 pin12（GND）→ 模組 GND。不要接 5V。",
+   "5. 一對雙絞線（舊網路線拆一對）：模組 A → 白羊座 U2 pin1（A）、模組 B → U2 pin2（B）。",
+   "6. 再拉一條 GND：模組 GND → 白羊座 J8-7（GND）。兩塊插同一台電腦 USB 時地已經通了，但長線或分開供電一定要接。",
+   "7. 終端電阻：白羊座 R9 120Ω 固定在板上；模組上有 120Ω 就保留，桌上 1 公尺線兩頭都有或只有一頭都能通。",
+   "8. 網路線：CN14 → 交換器（或直接接電腦），電腦設 192.168.3.20/24。"
+  ],
+  "parts": [
+   {
+    "name": "MAX3485 TTL 轉 RS485 模組",
+    "spec": "3.3V 供電，RO／RE／DE／DI 四支腳＋A/B 螺絲端子",
+    "qty": 1,
+    "note": "不要買 5V 的 MAX485 模組（RO 出 5V），也不要買沒有 DE 腳的「自動收發」模組"
+   },
+   {
+    "name": "雙絞線",
+    "spec": "舊網路線拆一對即可",
+    "qty": 1,
+    "note": "A/B 用"
+   },
+   {
+    "name": "網路線",
+    "spec": "RJ45",
+    "qty": 1,
+    "note": "CN14 到交換器或電腦"
+   }
+  ],
+  "operate": [
+   "先單獨確認專案 1：白羊座燒專案 1，用 USB-RS485＋Modbus Poll 確認站號 1、9600 8E1 會回。",
+   "燒閘道器：USB 接板上 ST-LINK 孔，STM32CubeProgrammer 選 ST-LINK → Connect → Erasing & Programming 選 zip 最上層 專案2.hex → Start Programming。",
+   "只接 RS485、先不接網路：看 LD1 閃、LD2 亮、LD3 滅。",
+   "接網路：電腦 192.168.3.20/24，ping 192.168.3.100；瀏覽器開 http://192.168.3.100/ 看 4 列狀態、可改輪詢表。",
+   "Modbus TCP：Modbus Poll → Modbus TCP/IP 192.168.3.100:502，功能 03 位址 0 數量 17；寫 40101（功能 06）下命令。",
+   "MQTT：NAS Mosquitto 開著，MQTT Explorer 訂閱 h563-gw/#。（選用）SLMP：FX5U 開 SLMP 埠 5000（二進位），網頁勾「SLMP 寫 FX5U」→ D1000 起看到專案 1 狀態。"
+  ]
+ },
+ "sources": [
+  "UM3115（NUCLEO-H563ZI 使用手冊）§14.1 表22／23 p.33～34（CN9／CN8）、§11.7 p.24（乙太網）、§11.1／11.2 p.21、§11.5 p.22",
+  "MAX3483–MAX3491 資料表 Rev2 p.1／7／12（3.3V、RE 低有效、DE 高＝送）",
+  "FX5 用戶手冊（MODBUS 通信篇）§4.1 p.16～17、附2 p.41～42、附3 p.43",
+  "stm32h563xx.h、stm32h5xx_hal_uart.c／stm32h5xx_hal_uart_ex.c、stm32h5xx_hal_iwdg.h（意法半導體官方原始碼）",
+  "專案1_暫存器表 v1.00；專案2 原始碼 gw_table.c、rs485_port.c、app.c、gw_tcp_nx.c；驗證_專案2.txt",
+  "PD4 AF7＝USART2_DE：舊網頁註明以 CubeMX 資料庫衍生資料核對、DS14258 該頁未直接讀到"
+ ]
+}

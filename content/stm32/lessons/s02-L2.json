@@ -1,0 +1,314 @@
+{
+ "id": "s02-L2",
+ "minutes": 60,
+ "goal": "知道 ADC 讀值是怎麼「取樣＋逼近」出來的、取樣時間怎麼選，會自己算 DMA 循環的時間與緩衝排法，能加通道、改取樣時間、做一致的平均。",
+ "deep": [
+  {
+   "h": "取樣時間在對付什麼：腳位外面的電阻要把內部電容充滿",
+   "body": "取樣那段時間，腳位經過外部電阻（訊號源阻抗）＋內部開關電阻去充 ADC 裡一顆很小的取樣電容。RC 充電要時間：要讓誤差小於 ½ LSB，大約要等 ln(2^14) ≈ **9.7 個時間常數**（12 位元＋2 位元餘裕）。訊號源電阻越大，時間常數越大，取樣就要越長；不夠長 → 電容沒充滿 → 讀值**偏低**，而且跟上一個通道的電壓有關（殘留電荷，俗稱串音）。\\n本板 PC1 前面是 10k＋可變 10k 的分壓再串 1 kΩ，PC2 是 10k＋光敏再串 1 kΩ，都是數 kΩ 等級；加上溫度感測器和 VREFINT 資料表規定 ≥17.1 µs，所以本課全部選最長的 **239.5 週期**（12 MHz → 19.96 µs）。代價：每通道 252 週期＝21 µs，一輪 84 µs。\\n外部訊號阻抗低（例如 OP 放大器輸出）就可以縮短；腳位對地加 100 nF 電容也有幫助：取樣那一瞬間由電容供電荷，等於把訊號源阻抗變小。",
+   "plc": "像 PLC 類比輸入模組的「轉換速度 vs 平均次數」設定，只是這裡連取樣窗都讓你自己調。",
+   "src": "RM0008 Rev21 §11.6 p.225；DS5792 Rev13 表59 p.106、表64 p.113、表13 p.46"
+  },
+  {
+   "h": "CPU 一行都不跑，ADC 和 DMA 怎麼自己配合",
+   "body": "`HAL_ADC_Start_DMA()` 做完三件事後就放手：① DMA1 通道1：`CPAR=&ADC1->DR`、`CMAR=buf`、`CNDTR=64`，CCR 設 PSIZE=MSIZE=01（16 位元）、MINC=1、CIRC=1；② ADC `CR2.DMA=1`；③ 寫 `CR2` 的 `SWSTART|EXTTRIG`（F1 的軟體觸發也要打開 EXTTRIG，EXTSEL=111 才算數）。\\n之後每轉完一個通道 ADC 送 DMA 請求，DMA 搬一個半字、CNDTR 減 1、記憶體位址 +2；減到 0 時因為 CIRC，CNDTR 自動回到 64、位址回到開頭。\\n中斷頻率自己算：64 次轉換 × 21 µs = 1.344 ms 填滿一次 → 每秒約 744 次「全滿」。HAL 因為有登記半滿 callback，同時開了 HTIE，所以每秒 DMA 中斷約 **1488 次**，每次只做計數，很輕。\\n如果你把取樣時間縮到 1.5 週期（每通道 14 週期），一輪才 4.7 µs，DMA 中斷就變每秒 2 萬多次——資料多不代表好，看你需要多快。",
+   "plc": "像 PLC 類比模組自動把 CH1～CH4 寫進緩衝記憶體（BFM / G 裝置），CPU 只去讀；DMA 就是那個「自動寫進去」的搬運工。",
+   "src": "RM0008 Rev21 §11.8 p.227、§13.3 p.276、§13.3.7 p.281、§13.4 p.284；stm32f1xx_hal_adc.c HAL_ADC_Start_DMA；stm32f1xx_hal_dma.c HAL_DMA_Start_IT"
+  },
+  {
+   "h": "「16 筆不一定同一輪」：半滿／全滿雙緩衝",
+   "body": "`AdcScan_Average()` 直接讀整個 64 格，DMA 同時還在寫，所以加起來的 16 輪裡有的是 1 ms 前、有的是剛剛的。每格 16 位元一次寫完，不會讀到「半個數字」，對慢變化的旋鈕沒差。\\n但如果你要「這 4 個值一定是同一瞬間」（例如電壓和電流算功率），就要用**雙緩衝**：DMA 寫完前半（第 1～8 輪）會觸發半滿中斷（HTIF），此時前半在接下來 672 µs 內都不會被動，趕快複製；寫完後半觸發全滿（TCIF），換複製後半。這樣你拿到的永遠是「一整批、寫完的」資料。改改看第 3 題就是做這件事。\\n一個細節：複製到 `stable[]` 是在中斷裡，主迴圈讀 `stable[]` 時要短暫關中斷，不然讀到一半中斷又把它換成下一批。",
+   "src": "RM0008 Rev21 §13.3 p.276（半傳輸／傳輸完成旗標）；stm32f1xx_hal_dma.c"
+  },
+  {
+   "h": "校準和內部通道：開機那幾 µs 發生了什麼",
+   "body": "`HAL_ADCEx_Calibration_Start()` 先關 ADC、再開（ADON=1）、等兩個 ADC 時脈以上，接著寫 `CR2.RSTCAL=1` 等它變 0、再寫 `CAL=1` 等它變 0。校準算出內部電容陣列的誤差修正值，之後每次轉換自動套用；**要在開始轉換之前做**，而且換了 VDDA 或溫度變很多時可以再做一次。\\n溫度感測器和 VREFINT 平常是關的（省電），`HAL_ADC_ConfigChannel()` 選到通道 16/17 時會幫你設 `CR2.TSVREFE=1`，並等 10 µs 讓感測器穩定（HAL 的 `ADC_TEMPSENSOR_DELAY_US`）。\\nF103 沒有出廠的 VREFINT／溫度校正值可以讀（L4、H5 有），所以本課用資料表典型值：VREFINT 1.20 V、V25 1.43 V、4.3 mV/°C；溫度絕對值可能差到 ±20 °C，只適合看變化。",
+   "src": "RM0008 Rev21 §11.4 p.223、§11.10 p.235；stm32f1xx_hal_adc_ex.c HAL_ADCEx_Calibration_Start；stm32f1xx_hal_adc.c ADC_TEMPSENSOR_DELAY_US"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "ADC1->CR1",
+   "bits": "SCAN (bit8)=1：照 SQR 順序一個一個轉",
+   "why": "沒開 SCAN 只會轉 Rank 1",
+   "src": "stm32f103xe.h ADC_CR1_SCAN_Pos=8"
+  },
+  {
+   "reg": "ADC1->CR2",
+   "bits": "ADON(0) CONT(1) CAL(2) RSTCAL(3) DMA(8) EXTSEL[19:17]=111 EXTTRIG(20) SWSTART(22) TSVREFE(23)",
+   "why": "CONT=1 轉完一輪自動再來；DMA=1 每轉完一個發請求；TSVREFE 打開內部溫度與參考電壓",
+   "src": "stm32f103xe.h ADC_CR2_*_Pos"
+  },
+  {
+   "reg": "ADC1->SQR1 / SQR3",
+   "bits": "SQR1 L[23:20]=3（4 個）；SQR3 SQ1[4:0]=11、SQ2[9:5]=12、SQ3[14:10]=16、SQ4[19:15]=17",
+   "why": "L 填「個數−1」；每格 5 位元填通道號碼",
+   "src": "stm32f103xe.h ADC_SQR1_L_Pos=20、ADC_SQR3_SQ4_Pos=15"
+  },
+  {
+   "reg": "ADC1->SMPR1",
+   "bits": "SMP11[5:3]、SMP12[8:6]、SMP16[20:18]、SMP17[23:21]，111 = 239.5 週期",
+   "why": "取樣時間是「每個通道」各自設，不是每個 Rank",
+   "src": "stm32f103xe.h ADC_SMPR1_SMP11_Pos=3…；stm32f1xx_hal_adc.h ADC_SAMPLETIME_239CYCLES_5"
+  },
+  {
+   "reg": "DMA1_Channel1->CCR",
+   "bits": "TCIE(1) HTIE(2) CIRC(5) MINC(7) PSIZE[9:8]=01 MSIZE[11:10]=01 PL[13:12]=10(高)",
+   "why": "CIRC 讓 CNDTR 數到 0 自動重來；兩個 SIZE 都是半字才不會塞錯格",
+   "src": "stm32f103xe.h DMA_CCR_*_Pos"
+  },
+  {
+   "reg": "DMA1_Channel1->CNDTR / CPAR / CMAR",
+   "bits": "CNDTR=64（筆數，不是位元組）、CPAR=&ADC1->DR、CMAR=buf",
+   "why": "想看 DMA 寫到哪一格：64 − CNDTR",
+   "src": "RM0008 §13.4 p.284"
+  }
+ ],
+ "why": [
+  {
+   "title": "adc_scan.c：校準一次、啟動一次，之後不用管",
+   "file": "Core/Src/adc_scan.c",
+   "code": "bool AdcScan_Start(void)\n{\n  if (HAL_ADCEx_Calibration_Start(&hadc1) != HAL_OK)   /* 校準（ADC 要先關著才能校準，HAL 會處理） */   /* ① */\n  {\n    return false;\n  }\n  /* HAL 參數要 uint32_t*，但 DMA 設成「半字」(16 位元)，每格搬 2 位元組 */\n  return (HAL_ADC_Start_DMA(&hadc1, (uint32_t *)buf, ADC_BUF_LEN) == HAL_OK);   /* ② */\n}",
+   "notes": [
+    "① 校準要在 ADC 關著、還沒開始轉之前做；失敗就回 false，App_Init 會印 FAIL。",
+    "② 第三個參數是「筆數」64，不是位元組數 128。指標轉成 uint32_t* 只是 HAL 函式的型別，實際搬的寬度由 DMA 的 PSIZE/MSIZE（半字）決定。"
+   ]
+  },
+  {
+   "title": "adc_calc.c：用 VREFINT 反推真正的 VDDA",
+   "file": "Core/Src/adc_calc.c",
+   "code": "uint32_t Calc_VddaMv(uint16_t raw_vref)\n{\n  if (raw_vref == 0U)\n  {\n    return 0U;                                   /* 防呆：除以 0 */\n  }\n  return (VREFINT_MV * ADC_FULL) / raw_vref;   /* ① */\n}\n\nuint32_t Calc_RawToMv(uint16_t raw, uint32_t vdda_mv)\n{\n  return ((uint32_t)raw * vdda_mv) / ADC_FULL;   /* ② */\n}",
+   "notes": [
+    "① ADC 量的是「輸入 ÷ VDDA」的比例。VREFINT 固定 1.20 V，量到 1489 → VDDA = 1200×4095÷1489 = 3300 mV。USB 供電掉到 3.25 V 時這個值也會跟著變，換算就自動修正。",
+    "② 先乘再除，避免整數除法把小數吃掉；4095×3600 還在 uint32_t 範圍內不會溢位。"
+   ]
+  },
+  {
+   "title": "adc_scan.c：平均時直接讀 DMA 正在寫的陣列",
+   "file": "Core/Src/adc_scan.c",
+   "code": "void AdcScan_Average(uint16_t avg[ADC_CH_NUM])\n{\n  for (uint32_t ch = 0U; ch < ADC_CH_NUM; ch++)\n  {\n    uint32_t sum = 0U;\n    for (uint32_t s = 0U; s < ADC_SCANS; s++)\n    {\n      sum += buf[(s * ADC_CH_NUM) + ch];\n    }\n    avg[ch] = (uint16_t)(sum / ADC_SCANS);\n  }\n}",
+   "notes": [
+    "緩衝排法是 [POT,LIGHT,TEMP,VREF] × 16，所以第 s 輪第 ch 通道在 s×4+ch。",
+    "DMA 一直在寫，所以這 16 筆不保證同一時刻；要嚴格一致請看改改看第 3 題（半滿／全滿）。",
+    "16 筆平均後隨機雜訊約剩 1/4（√16）；改成 32 筆只再好約 1.4 倍，但反應變慢一倍。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "平均更多筆、數字更穩",
+   "how": "adc_scan.h 的 ADC_SCANS 16U → 32U（緩衝自動變 128 格）；反應會慢一點。"
+  },
+  {
+   "want": "加一個外部通道（例如 PC4 = ADC12_IN14，杜邦線從排針接；用之前先對原理圖確認那支腳沒被板上元件用掉）",
+   "how": "CubeMX ADC1 勾 IN14、Number Of Conversion 改 5、Rank 5 選 Channel 14；adc_scan.h 的 ADC_CH_NUM 改 5U、AdcCh 列舉後面加一個；app.c 的 measure() 多算一個。注意 PC0 是 W25Q64 的 CS，不要拿。"
+  },
+  {
+   "want": "可變電阻反應更快",
+   "how": "main.c MX_ADC1_Init 裡 Channel 11、12 的 SamplingTime 改 ADC_SAMPLETIME_55CYCLES_5，溫度和 VREFINT 保持 239.5（改改看第 2 題）。"
+  },
+  {
+   "want": "晶片溫度校正成跟溫度計一樣",
+   "how": "adc_calc.h 的 TS_V25_MV 調整：溫度計 25 °C 時讀到 T 度，V25 新值 ≈ 1430 − (T−25)×4.3（mV）。"
+  },
+  {
+   "want": "光敏長條方向反過來",
+   "how": "app.c draw() 裡 bar(16, 100U - Calc_Percent(...)) 改成 bar(16, Calc_Percent(...))。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "平均筆數改成 32 筆，按 K1 在 AVG/ONE 之間切換比較雜訊。",
+   "hint": "只要改一個巨集，緩衝長度是用它算出來的。",
+   "answer": "adc_scan.h 的 ADC_SCANS 改 32U，ADC_BUF_LEN 自動變 128；DMA 一次填滿要 2.688 ms，序列埠的 scans/s 數字不變（每秒轉換次數由取樣時間決定，不是由緩衝大小決定）。",
+   "answer_code": "/* Core/Inc/adc_scan.h */\n#define ADC_SCANS      32U    /* 改：放 32 輪 → 平均 32 筆，雜訊再少約 √2 倍 */"
+  },
+  {
+   "q": "PC1、PC2 改成 55.5 週期取樣，溫度和 VREFINT 保持 239.5。先自己算 scans/s 會變多少，再燒進去對答案。",
+   "hint": "每通道時間 = 取樣週期 + 12.5；HAL 的 sConfig 是同一個結構重複用，改了 SamplingTime 後面的通道會沿用。",
+   "answer": "(55.5+12.5)×2 + (239.5+12.5)×2 = 640 週期，12 MHz ÷ 640 = 18750 輪/秒（原本 11904）。注意 sConfig 被重複使用，所以 Rank 3 之前要把 SamplingTime 改回 239.5，否則溫度和 VREFINT 會只有 55.5 週期 → 4.6 µs < 17.1 µs，讀值不準。",
+   "answer_code": "/* Core/Src/main.c  MX_ADC1_Init() */\n  sConfig.Channel = ADC_CHANNEL_11;\n  sConfig.Rank = ADC_REGULAR_RANK_1;\n  sConfig.SamplingTime = ADC_SAMPLETIME_55CYCLES_5;    /* 改：外部兩路縮短到 55.5 週期 */\n  if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)\n  {\n    Error_Handler();\n  }\n  sConfig.Channel = ADC_CHANNEL_12;\n  sConfig.Rank = ADC_REGULAR_RANK_2;\n  if (HAL_ADC_ConfigChannel(&hadc1, &sConfig) != HAL_OK)\n  {\n    Error_Handler();\n  }\n  sConfig.Channel = ADC_CHANNEL_TEMPSENSOR;\n  sConfig.Rank = ADC_REGULAR_RANK_3;\n  sConfig.SamplingTime = ADC_SAMPLETIME_239CYCLES_5;   /* 溫度、VREFINT 一定要 ≥17.1 µs */"
+  },
+  {
+   "q": "用 DMA 半滿／全滿中斷做「同一批」的平均：只拿已經寫完、不會再變的那 8 輪。",
+   "hint": "HAL 的半滿回呼叫 HAL_ADC_ConvHalfCpltCallback；前半寫完時複製前半、全滿時複製後半；主迴圈讀複本時短暫關中斷。",
+   "answer": "adc_scan.c 加 stable[] 和兩個回呼的複製；新增 AdcScan_AverageStable() 只平均 8 輪；app.c measure() 改用它。數字穩定度跟 8 筆平均差不多，但 4 個通道保證是同一批時間的資料。",
+   "answer_code": "/* Core/Src/adc_scan.c  buf 宣告下面 */\nstatic uint16_t          buf[ADC_BUF_LEN];     /* DMA 直接寫這裡 */\nstatic uint16_t          stable[ADC_BUF_LEN / 2U];   /* 改：DMA 已經寫完、不會再動的那一半 */\n\nstatic void copy_half(uint32_t from)\n{\n  for (uint32_t i = 0U; i < (ADC_BUF_LEN / 2U); i++)\n  {\n    stable[i] = buf[from + i];\n  }\n}\n\n/* DMA 寫完前半（第 1～8 輪）→ 前半這時不會被動，複製下來 */\nvoid HAL_ADC_ConvHalfCpltCallback(ADC_HandleTypeDef *hadc)\n{\n  if (hadc->Instance == ADC1)\n  {\n    copy_half(0U);\n  }\n}\n\n/* HAL_ADC_ConvCpltCallback 裡 */\n  if (hadc->Instance == ADC1)\n  {\n    full_count++;\n    copy_half(ADC_BUF_LEN / 2U);              /* 改：寫完後半（第 9～16 輪）→ 複製後半 */\n  }\n\n/* AdcScan_Average 前面新增 */\n/* 改：只用「同一批、已經寫完」的 8 輪做平均 */\nvoid AdcScan_AverageStable(uint16_t avg[ADC_CH_NUM])\n{\n  uint16_t copy[ADC_BUF_LEN / 2U];\n  __disable_irq();                            /* 複製時不讓 DMA 中斷換掉 stable（約 2 µs） */\n  for (uint32_t i = 0U; i < (ADC_BUF_LEN / 2U); i++)\n  {\n    copy[i] = stable[i];\n  }\n  __enable_irq();\n  for (uint32_t ch = 0U; ch < ADC_CH_NUM; ch++)\n  {\n    uint32_t sum = 0U;\n    for (uint32_t s = 0U; s < (ADC_SCANS / 2U); s++)\n    {\n      sum += copy[(s * ADC_CH_NUM) + ch];\n    }\n    avg[ch] = (uint16_t)(sum / (ADC_SCANS / 2U));\n  }\n}\n\n/* Core/Inc/adc_scan.h */\nvoid     AdcScan_Average(uint16_t avg[ADC_CH_NUM]); /* 16 輪平均 */\nvoid     AdcScan_AverageStable(uint16_t avg[ADC_CH_NUM]); /* 改：同一批 8 輪平均 */\n\n/* Core/Src/app.c  measure() */\n  if (use_avg)\n  {\n    AdcScan_AverageStable(raw);              /* 改：用半滿／全滿中斷存下的那一半 */\n  }"
+  }
+ ],
+ "checks": [
+  "開機序列埠印 ADC calibrate+start: OK",
+  "序列埠 scans/s 約 11904（±幾十），VDDA 約 3200～3350 mV",
+  "轉可變電阻：POT 從約 0 到約 2500 mV，OLED 第一條長條跟著變",
+  "手遮住光敏電阻：LIGHT 電壓變高、長條變短；手電筒照：電壓變低",
+  "按 K1 切到 ONE：數字最後兩位跳得比 AVG 明顯；按 K2 印出的 8 個數字照 POT LIGHT TEMP VREF 重複兩次，VREF 兩次都約 1490",
+  "手指按住晶片 10 秒：TEMP 慢慢上升幾度"
+ ],
+ "faq": [
+  {
+   "q": "POT／LIGHT 讀值亂跳、轉旋鈕沒反應",
+   "a": "J3 跳線帽沒插：PC1/PC2 浮接就會 0～4095 亂飄。插 J3 pin1↔pin2（PC1 可變電阻）、pin3↔pin4（PC2 光敏）。板子出貨不一定有插。",
+   "tags": [
+    "J3",
+    "跳線",
+    "亂跳",
+    "浮接"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "可變電阻轉到底只有 2.5 V 左右，不是 3.3 V",
+   "a": "正常。板上是 5 V 經 10 kΩ 再接 10 kΩ 可變電阻到地，最大 5×10/20 = 2.5 V，故意設計成不會超過 3.3 V。OLED 長條的 100 % 就是 2500 mV（adc_calc.h POT_FULL_MV）。",
+   "tags": [
+    "2.5V",
+    "可變電阻",
+    "滿檔"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "晶片溫度顯示 10 °C 或 45 °C，明明室溫 25 °C",
+   "a": "F103 每顆 V25 在 1.34～1.52 V 之間，差 ±20 °C 很正常。只拿它看變化；要準就照 mods 的方法改 TS_V25_MV 做一點校正。",
+   "tags": [
+    "溫度",
+    "不準",
+    "V25"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "序列埠印 ADC calibrate+start: FAIL",
+   "a": "多半是自己改 CubeMX 時 ADC 時脈超過 14 MHz（Clock Configuration 的 ADC Prescaler 要 /6 → 12 MHz），或 DMA 沒加（DMA Settings 要有 ADC1、Circular、Half Word）。也確認 main.c 裡 MX_DMA_Init 在 MX_ADC1_Init 之前呼叫。",
+   "tags": [
+    "FAIL",
+    "校準",
+    "DMA",
+    "ADCPRE"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "scans/s 是 0 或數字很怪",
+   "a": "DMA 中斷沒進來：確認 stm32f1xx_it.c 有 DMA1_Channel1_IRQHandler、MX_DMA_Init 有 HAL_NVIC_EnableIRQ(DMA1_Channel1_IRQn)。數字要等開機 1 秒後才有。",
+   "tags": [
+    "scans",
+    "DMA中斷"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "VDDA 顯示 3.6 V 或更高",
+   "a": "VREFINT 讀值偏低，多半是你把溫度/VREFINT 的取樣時間改短了（要 ≥17.1 µs，12 MHz 下要 239.5 週期）。改改看第 2 題要記得 Rank 3 之前把 SamplingTime 改回來。",
+   "tags": [
+    "VDDA",
+    "VREFINT",
+    "取樣時間"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "改了取樣時間之後，PC2 的值會受 PC1 影響",
+   "a": "取樣時間太短、訊號源電阻大 → 取樣電容沒充滿，殘留上一個通道的電荷（串音）。加長取樣時間，或在腳位對地加 100 nF 電容。",
+   "tags": [
+    "串音",
+    "取樣",
+    "電容"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "K2 印出的 DMA 緩衝順序跟說明不一樣",
+   "a": "CubeMX 的 Rank 順序就是 DMA 排法。確認 Rank1=Channel 11、Rank2=Channel 12、Rank3=Temperature Sensor、Rank4=Vrefint；Number Of Conversion=4。",
+   "tags": [
+    "Rank",
+    "順序",
+    "緩衝"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "不用杜邦線，只要插 J3 兩個跳線帽，讓 PC1 接可變電阻、PC2 接光敏電阻。",
+  "jumpers": [
+   "J3 pin1↔pin2：PC1 接可變電阻（0～2.5 V）",
+   "J3 pin3↔pin4：PC2 接光敏電阻（越亮電壓越低）",
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉"
+  ],
+  "links": [
+   {
+    "mcu": "PC1 (ADC123_IN11)",
+    "to": "J3-2 ← 1 kΩ ← 可變電阻分壓（+5V–10k–可變10k–GND）",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "PC2 (ADC123_IN12)",
+    "to": "J3-4 ← 1 kΩ ← 光敏分壓（3V3–10k–光敏–GND）",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "內部 IN16 / IN17",
+    "to": "晶片溫度感測器 / VREFINT（不用接線）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB6 / PB7",
+    "to": "OLED",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "pot",
+    "pin": "PC1",
+    "desc": "+5V–10kΩ–可變 10kΩ–GND，中點經 1kΩ → J3 → PC1，最大 2.5 V",
+    "caption": "上面串 10k 接 5 V，所以不會超過 3.3 V"
+   },
+   {
+    "type": "pot",
+    "pin": "PC2",
+    "desc": "3V3–10kΩ–光敏電阻–GND，中點經 1kΩ → J3 → PC2",
+    "caption": "光越強，光敏電阻越小，電壓越低"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "Rank 1",
+      "b": "IN11 PC1 可變電阻",
+      "note": "239.5 週期"
+     },
+     {
+      "a": "Rank 2",
+      "b": "IN12 PC2 光敏",
+      "note": "239.5 週期"
+     },
+     {
+      "a": "Rank 3",
+      "b": "IN16 溫度",
+      "note": "≥17.1 µs"
+     },
+     {
+      "a": "Rank 4",
+      "b": "IN17 VREFINT",
+      "note": "≥17.1 µs"
+     }
+    ],
+    "caption": "掃描順序＝DMA 緩衝排法"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "插好 J3 兩個跳線帽。",
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ Connect → 燒 第2課.hex → 拔跳線帽 → 按 RST。",
+   "序列埠 115200 看每 0.5 秒一行；轉可變電阻、遮光敏、按 K1 切 AVG/ONE、按 K2 看 DMA 緩衝。"
+  ]
+ },
+ "sources": [
+  "RM0008 Rev21 §11 ADC p.215～251（§11.3.5 p.219 連續、§11.3.8 p.221 掃描、§11.4 p.223 校準、§11.6 p.225 取樣時間、§11.8 p.227 DMA、§11.10 p.235 溫度）",
+  "RM0008 Rev21 §13 DMA p.274（§13.3 p.276、§13.3.7 p.281 ADC1→通道1、§13.4 p.284 暫存器）、§7.3.2 p.101 ADCPRE",
+  "DS5792 Rev13 表13 p.46 VREFINT、表59 p.106 ADC 特性、表64 p.113 溫度感測器",
+  "意法 CMSIS stm32f103xe.h（ADC/DMA 位元位置）；STM32F1 HAL stm32f1xx_hal_adc.c、_adc_ex.c、_dma.c",
+  "白羊座原理圖 V1.2 ADC 區（J3、可變電阻與光敏分壓、1 kΩ 串聯）"
+ ]
+}

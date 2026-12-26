@@ -1,0 +1,172 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 3 課　計時器中斷：閃爍不卡住</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 3 課</div><h1>第 3 課　計時器中斷：閃爍不卡住</h1><div class="goal"><span>做出：兩顆燈不同速度閃，按鍵永遠即時</span><span>學會：PSC/ARR 算頻率、更新事件、中斷路徑、volatile、軟體 TON</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">齒輪</a><a href="#block">卡住</a><a href="#isr">中斷</a><a href="#ton">TON</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>計時器 = 兩段齒輪</h2>
+<canvas id="c1" width="1040" height="260"></canvas>
+<div class="row"><div class="col"><label>預除頻 PSC：<b id="pv"></b></label><input type="range" id="psc" min="0" max="7199" value="71" oninput="calc()"></div>
+<div class="col"><label>計數上限 ARR：<b id="av"></b></label><input type="range" id="arr" min="9" max="9999" value="999" oninput="calc()"></div></div>
+<p class="big">更新事件頻率 = 72 MHz ÷ (<span class="y" id="p1"></span>+1) ÷ (<span class="y" id="a1"></span>+1) = <span class="ok" id="fr"></span></p>
+<div class="tip">TIM6 在 APB1（36 MHz），但 APB1 除頻不是 1 時，計時器時脈自動 ×2 → <b>72 MHz</b>（RM0008 §7.2）。PSC 71、ARR 999 → <b>1 ms</b> 一次。</div></section>
+
+<section id="block"><h2><span class="n">2</span>HAL_Delay 為什麼不好</h2>
+<canvas id="c2" width="1040" height="230"></canvas>
+<div><button class="btn on" id="m0" onclick="mode(0)">正確：看時間再做</button> <button class="btn" id="m1" onclick="mode(1)">錯誤：HAL_Delay(500)</button></div>
+<p class="m">黃色 = 主迴圈在做事；紅色 = 卡在 HAL_Delay 空轉；藍箭頭 = 你按 K2 的時間，綠點 = LED2 真的切換的時間。</p></section>
+
+<section id="isr"><h2><span class="n">3</span>中斷怎麼走到你的程式</h2>
+<canvas id="c3" width="1040" height="170"></canvas>
+<div class="row"><div class="col"><h3>callbacks.c：CubeMX 檔案不用改</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">HAL_TIM_PeriodElapsedCallback</span>(TIM_HandleTypeDef *htim)
+{
+  <span class="k">if</span> (htim-&gt;Instance == TIM6)
+  {
+    <span class="f">Tick_1ms_ISR</span>();               <span class="c">/* tick.c：1 ms 時基、掃按鍵 */</span>
+  }
+}</pre></div><div class="col"><h3>tick.c：中斷裡只做很快的事</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">volatile</span> <span class="k">uint32_t</span> ms_count = 0U;   <span class="c">/* volatile：中斷會改它，主程式每次都要重新讀 */</span>
+<span class="k">static</span> <span class="k">uint8_t</span> key_div = 0U;
+
+<span class="k">void</span> <span class="f">Tick_1ms_ISR</span>(<span class="k">void</span>)
+{
+  ms_count++;
+
+  key_div++;
+  <span class="k">if</span> (key_div &gt;= 5U)
+  {
+    key_div = 0U;
+    <span class="f">Key_Scan5ms</span>();
+  }
+
+  <span class="f">App_Tick1ms</span>();                          <span class="c">/* 各課要每 1 ms 做的事（例如讀旋鈕、蜂鳴器計時），寫在 app.c */</span>
+}</pre></div></div>
+<div class="tip"><b>中斷三規則</b>：① 越短越好，不要 printf、不要 HAL_Delay ② 中斷和主程式都會用的變數加 <span class="mono">volatile</span> ③ 慢的事設旗標，交給主迴圈做。</div></section>
+
+<section id="ton"><h2><span class="n">4</span>軟體計時器 = PLC 的 TON</h2>
+<h3>tick.c</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">Tick_Every</span>(<span class="k">uint32_t</span> *last, <span class="k">uint32_t</span> ms)
+{
+  <span class="k">uint32_t</span> now = ms_count;
+  <span class="k">if</span> ((<span class="k">uint32_t</span>)(now - *last) &gt;= ms)
+  {
+    *last = now;
+    <span class="k">return</span> <span class="k">true</span>;
+  }
+  <span class="k">return</span> <span class="k">false</span>;
+}</pre>
+<div class="card">現在 − 上次 ≥ 設定值 → 到了。用<b>無號數相減</b>：計數 49.7 天繞回 0 那一刻，<span class="mono">5 − 4294967291</span> 在 32 位元無號數裡還是等於 10，照樣算對。</div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Timers</span> → <span class="ui">TIM6</span> → 勾 <span class="ui">Activated</span></li><li><span class="ui">Parameter Settings</span>：<span class="ui">Prescaler</span> <b>71</b>、<span class="ui">Counter Period</span> <b>999</b></li><li><span class="ui">NVIC Settings</span>：勾 <span class="ui">TIM6 global interrupt</span>；<span class="ui">System Core</span> → <span class="ui">NVIC</span> 把它的優先權設 <b>1</b></li><li>產生程式後，main.c 的 USER CODE 2 加 <span class="mono">HAL_TIM_Base_Start_IT(&amp;htim6);</span>（不叫它，計時器不會開始數）</li><li>把 tick.c、callbacks.c 放進專案</li></ol></section>
+<section id="code"><h2><span class="n">5</span>本課程式</h2><h3>app.c：K1 切換「正確／卡住」兩種寫法，親眼比較</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">uint32_t</span> t_led0 = 0U;
+<span class="k">static</span> <span class="k">uint32_t</span> t_led1 = 0U;
+<span class="k">static</span> <span class="k">bool</span> blocking = <span class="k">false</span>;
+<span class="k">static</span> <span class="k">bool</span> led2 = <span class="k">false</span>;
+
+<span class="k">void</span> <span class="f">App_Init</span>(<span class="k">void</span>)
+{
+  <span class="f">Led_Set</span>(LED_0, <span class="k">false</span>);
+  <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+  <span class="f">Led_Set</span>(LED_2, <span class="k">false</span>);
+}
+
+<span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K1))
+  {
+    blocking = !blocking;
+  }
+
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K2))
+  {
+    led2 = !led2;
+    <span class="f">Led_Set</span>(LED_2, led2);
+  }
+
+  <span class="k">if</span> (blocking)
+  {
+    <span class="c">/* 錯誤示範：整個主迴圈停 500 ms，別的事都沒人做 */</span>
+    <span class="f">Led_Toggle</span>(LED_0);
+    <span class="f">HAL_Delay</span>(500U);
+    <span class="k">return</span>;
+  }
+
+  <span class="c">/* 正確作法：像 PLC 計時器，到時間才動作，沒到就往下走 */</span>
+  <span class="k">if</span> (<span class="f">Tick_Every</span>(&amp;t_led0, 500U))
+  {
+    <span class="f">Led_Toggle</span>(LED_0);
+  }
+  <span class="k">if</span> (<span class="f">Tick_Every</span>(&amp;t_led1, 100U))
+  {
+    <span class="f">Led_Toggle</span>(LED_1);
+  }
+}
+
+<span class="k">void</span> <span class="f">App_Tick1ms</span>(<span class="k">void</span>)
+{
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">正常模式：LED0 慢閃、LED1 快閃，K2 一按 LED2 馬上切換</label></li><li><label><input type="checkbox">按 K1 進卡住模式：LED1 快閃不見、K2 要等半秒才有反應</label></li><li><label><input type="checkbox">再按 K1 回正常</label></li><li><label><input type="checkbox">說得出 PSC=71、ARR=999 為什麼是 1 ms</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>計時器時基單元：PSC、ARR、更新事件</td><td>RM0008 Rev21</td><td>§15.3.1 p.368、§17.3.1 p.470</td></tr><tr><td>TIM6/TIM7 基本計時器</td><td>RM0008</td><td>§17 p.469</td></tr><tr><td>APB1 計時器時脈 ×2</td><td>RM0008</td><td>§7.2 p.92</td></tr><tr><td>NVIC 中斷控制器</td><td>RM0008</td><td>§10.1 p.197</td></tr><tr><td>HAL_TIM_IRQHandler → PeriodElapsedCallback</td><td>stm32f1xx_hal_tim.c（意法半導體 HAL 原始碼）</td><td>HAL_TIM_IRQHandler</td></tr><tr><td>模擬測試：正常 30 ms 內反應、卡住模式超過 100 ms</td><td>結果_L3.txt</td><td>5 項全過</td></tr></table></section>
+<script>
+let ph=0;function calc(){const p=+$('psc').value,a=+$('arr').value;$('pv').textContent=p;$('av').textContent=a;$('p1').textContent=p;$('a1').textContent=a;const f=72e6/(p+1)/(a+1);$('fr').textContent=f>=1000?(f/1000).toFixed(3)+' kHz':f>=1?f.toFixed(3)+' Hz':(1/f).toFixed(2)+' 秒一次'}calc();
+function gear(g,x,y,r,n,a,col){g.fillStyle=col;g.beginPath();for(let i=0;i<n*2;i++){const rr=i%2?r:r+8;const t=a+i*Math.PI/n;g.lineTo(x+rr*Math.cos(t),y+rr*Math.sin(t))}g.closePath();g.fill();g.fillStyle='#1c2227';g.beginPath();g.arc(x,y,r*0.35,0,7);g.fill()}
+let cnt=0,flash=0;function draw1(){const [g,W,H]=cx('c1');ph+=0.04;
+ txt(g,'72 MHz',20,40,'#ff5a4e',18);gear(g,100,130,42,14,ph*3,'#ff5a4e');txt(g,'時脈',80,200,'#9aa5ae');
+ txt(g,'÷ (PSC+1)',190,60,'#ffd84a',18);gear(g,260,130,60,20,-ph*0.6,'#ffd84a');txt(g,'預除頻',230,220,'#9aa5ae');
+ txt(g,'計數器 CNT',420,40,'#7fd0ff',18);const a=+$('arr').value;cnt+=12;if(cnt>a){cnt=0;flash=12}
+ g.fillStyle='#2f3b46';g.fillRect(420,60,420,40);g.fillStyle='#7fd0ff';g.fillRect(420,60,420*cnt/a,40);txt(g,'0',420,120,'#9aa5ae');txt(g,'ARR = '+a,840,120,'#9aa5ae',13,'right');
+ txt(g,'CNT = '+Math.round(cnt),430,88,'#111',16);
+ g.fillStyle=flash>0?'#4cc27a':'#2f3b46';g.beginPath();g.arc(930,80,30,0,7);g.fill();txt(g,'更新事件',930,140,flash>0?'#4cc27a':'#9aa5ae',15,'center');txt(g,'→ 中斷',930,160,'#9aa5ae',13,'center');if(flash>0)flash--;
+ requestAnimationFrame(draw1)}draw1();
+let md=0;function mode(m){md=m;$('m0').classList.toggle('on',m==0);$('m1').classList.toggle('on',m==1);draw2()}
+function draw2(){const [g,W,H]=cx('c2');const X=t=>60+t*0.45;txt(g,'主迴圈',4,60,'#9aa5ae');txt(g,'LED1',4,130,'#9aa5ae');txt(g,'0 ms',X(0),215,'#9aa5ae');txt(g,'2000 ms',X(2000),215,'#9aa5ae',12,'right');
+ for(let t=0;t<2000;t+=(md?500:20)){if(md){g.fillStyle='#ffd84a';g.fillRect(X(t),40,3,30);g.fillStyle='#8a2b25';g.fillRect(X(t)+3,40,X(t+500)-X(t)-4,30)}else{g.fillStyle='#ffd84a';g.fillRect(X(t),40,X(t+18)-X(t),30)}}
+ const per=md?500:100;g.strokeStyle='#4cc27a';g.lineWidth=2;g.beginPath();let v=0;for(let t=0;t<=2000;t+=per){const y=v?100:140;g.lineTo(X(t),y);v^=1;g.lineTo(X(t),v?100:140)}g.stroke();
+ [300,1220].forEach(t=>{const resp=md?Math.ceil(t/500)*500+20:t+20;g.strokeStyle='#7fd0ff';g.lineWidth=2;ln(g,[[X(t),190],[X(t),165]],'#7fd0ff',2);g.fillStyle='#4cc27a';g.beginPath();g.arc(X(resp),160,6,0,7);g.fill();txt(g,'慢 '+(resp-t)+' ms',X(resp)+8,175,md?'#ff5a4e':'#4cc27a',13)})}
+mode(0);
+(function(){const [g,W,H]=cx('c3');const box=[['TIM6 數到 999',110,'#7fd0ff'],['TIM6_IRQHandler\n(stm32f1xx_it.c)',320,'#9aa5ae'],['HAL_TIM_IRQHandler\n查是什麼事件',530,'#9aa5ae'],['HAL_TIM_Period\nElapsedCallback',740,'#ffd84a'],['Tick_1ms_ISR\n(tick.c)',940,'#4cc27a']];
+ box.forEach((b,i)=>{g.strokeStyle=b[2];g.lineWidth=2;g.strokeRect(b[1]-90,40,180,70);b[0].split('\n').forEach((s,j)=>txt(g,s,b[1],70+j*20,b[2],14,'center'));if(i<4)ln(g,[[b[1]+90,75],[box[i+1][1]-90,75]],'#e9ecef',2)});txt(g,'硬體自動跳過來，你只要寫最後兩格',520,150,'#9aa5ae',14,'center')})();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

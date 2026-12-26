@@ -1,0 +1,155 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADC 與 DMA</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 02 進階 · 白羊座 STM32F103VET6 · 第 2 課</div><h1>ADC 與 DMA</h1><div class="goal"><span>量電壓、光、晶片溫度 · 掃描＋連續＋DMA 循環 · 取樣時間、校準、平均、換算</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#com">怎麼通訊</a><a href="#calc">換算</a><a href="#drv">自己寫驅動</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>ADC 怎麼把電壓變成數字：逐次逼近（猜 12 次）</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="700" height="260"></canvas></div>
+<div class="col"><label>輸入電壓：<b id="vin"></b> V（VDDA 3.30 V）</label><input type="range" id="vi" min="0" max="3300" value="1800" oninput="sar(12)">
+<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" onclick="sar(Math.max(0,step-1))">◀ 上一步</button><button class="btn" onclick="sar(Math.min(12,step+1))">下一步 ▶</button><button class="btn" onclick="sar(0)">重來</button></div>
+<div class="bits" id="sb"></div><p class="mono" id="sv"></p></div></div>
+<div class="row"><div class="col card"><b class="y">① 取樣</b>：開關接通，內部小電容（CADC）充到跟腳位一樣的電壓 → 取樣時間太短充不滿 → 讀值偏低。<br><b class="y">② 轉換</b>：開關斷開，從最高位元開始猜：比較器說「比一半大」就留 1，否則 0。12 位元 = 12 次 + 0.5 = <b>12.5 個 ADC 時脈</b>。</div>
+<div class="col card">一次轉換 = 取樣時間 + 12.5 週期（RM0008 §11.6）。ADC 時脈最高 14 MHz（DS5792 表59），本課 72 MHz ÷ 6 = <b>12 MHz</b>。<br>溫度感測器、VREFINT 規定取樣 ≥ <b>17.1 µs</b>（表64、表13）→ 選 239.5 週期 = 19.96 µs。</div></div></section>
+
+<section id="com"><h2><span class="n">2</span>掃描＋連續＋DMA：CPU 一行都不用跑</h2>
+<canvas id="c2" width="1040" height="250"></canvas>
+<div class="row" style="align-items:center"><div class="col"><label>取樣時間：<select id="smp" onchange="tim()"><option>1.5</option><option>7.5</option><option>13.5</option><option>28.5</option><option>41.5</option><option>55.5</option><option>71.5</option><option selected>239.5</option></select> 週期</label>
+<p class="mono" id="tv"></p></div><div class="col"><button class="btn" id="pl" onclick="run=!run;this.textContent=run?'暫停':'播放'">暫停</button> <span class="m">ADC 依 Rank 1→4 一直轉；每轉完一個，DMA 把 ADC_DR 搬到陣列下一格，滿 64 格回到開頭（循環）</span></div></div>
+<h3>這些設定其實是暫存器裡幾個位元（點位元看說明）</h3>
+<div class="row"><div class="col"><p class="mono">ADC_CR2</p><div class="bits" id="cr2"></div><p id="cr2m" class="m"></p></div>
+<div class="col"><p class="mono">ADC_SQR3：轉換順序（每 5 位元一格，填通道號碼）</p><div id="sq"></div><p class="mono">ADC_SQR1 L[23:20] = 3（共 4 個轉換）；ADC_CR1 SCAN 位元 8 = 1</p></div></div></section>
+
+<section id="calc"><h2><span class="n">3</span>原始值怎麼換成電壓和溫度</h2>
+<div class="row"><div class="col"><label>VREFINT 原始值 <input id="rv" type="number" value="1489" style="width:80px" oninput="cv()"></label> <label>溫度通道原始值 <input id="rt" type="number" value="1775" style="width:80px" oninput="cv()"></label> <label>PC1 原始值 <input id="rp" type="number" value="2234" style="width:80px" oninput="cv()"></label>
+<pre class="mono" id="cvo" style="max-height:none"></pre></div>
+<div class="col"><div class="card">為什麼要量 VREFINT：電壓 = 原始值 × VDDA ÷ 4095，但 VDDA 不一定是 3.300 V（USB 5 V 掉一點，穩壓器就差一點）。晶片裡有一個固定約 <b>1.20 V</b>（1.16～1.24，表13）的參考，量它就能反推真正的 VDDA。</div>
+<div class="warn">溫度公式的 V25 每顆晶片 1.34～1.52 V（表64），差 ±21 °C。內建溫度只拿來看「變熱了沒」；要準就拿一支溫度計，對一次差值寫成偏移。</div></div></div></section>
+<section id="drv"><h2><span class="n">✎</span>自己照手冊寫 ADC 驅動的順序</h2><ol class="steps"><li>查腳：PC1 = ADC123_IN11、PC2 = ADC123_IN12（CubeMX 腳位資料）→ 腳位設<b>類比</b>（CRL 的 MODE=00、CNF=00）</li><li>ADC 時脈 ≤ 14 MHz：RCC_CFGR 的 ADCPRE 選 ÷6（§7.3.2 p.101）</li><li>取樣時間：看資料表對這個訊號源的要求（溫度/VREFINT ≥17.1 µs；外部訊號看你的電阻大小，表59～60）→ 寫 ADC_SMPR1/2（p.244～245）</li><li>順序：ADC_SQR1 的 L 填「個數−1」、SQR3 依序填通道號碼（p.247～249）；CR1 的 SCAN = 1</li><li>開 ADC（CR2 ADON = 1）→ 等一下 → 校準：CAL = 1，等它自己變 0（§11.4 p.223）</li><li>DMA1 通道 1：周邊位址 = &ADC1->DR、記憶體位址 = 陣列、筆數 64、半字、記憶體遞增、循環（§13 p.274～）→ CR2 的 DMA = 1、CONT = 1 → SWSTART 開始</li></ol><div class="tip"><b>先印原始值，再寫換算</b>：raw 對了，換算錯只是數學；raw 不對，換算再好也沒用。按 K2 看 DMA 緩衝排法。</div><div class="tip"><b>空接的腳會亂跳</b>（浮接）：J3 跳線帽沒插，PC1/PC2 會讀到 0～4095 亂飄，不是程式壞。</div><div class="tip"><b>讀值偏低又不穩</b>：多半是取樣時間太短或訊號源電阻太大 → 加長取樣時間，或腳位加 100 nF 電容到地。</div><div class="tip"><b>平均濾波</b>：16 筆平均，雜訊大約變成 1/4（√16）。模擬：±20 碼雜訊平均後剩 2 碼。</div><div class="tip"><b>DMA 搬的時候 CPU 讀陣列會不會讀到一半</b>？每格 16 位元一次寫完，不會；但「16 筆不一定同一輪」，要嚴格同一輪就用半滿／全滿中斷分兩半處理（雙緩衝）。</div></section><section id="wire"><h2><span class="n">⚡</span>接線：插 J3 兩個跳線帽</h2>
+<svg viewBox="0 0 1000 230" style="width:100%"><g font-family="sans-serif" font-size="15" fill="#e9ecef" stroke-width="3">
+<text x="20" y="25" fill="#ffd84a">J3（4 針）</text>
+<rect x="30" y="40" width="60" height="170" rx="6" fill="#252c33"/>
+<g fill="#d9a066"><circle cx="60" cy="65" r="9"/><circle cx="60" cy="105" r="9"/><circle cx="60" cy="150" r="9"/><circle cx="60" cy="190" r="9"/></g>
+<rect x="45" y="55" width="30" height="62" rx="5" fill="none" stroke="#ffd84a" stroke-width="4"/><rect x="45" y="140" width="30" height="62" rx="5" fill="none" stroke="#ffd84a" stroke-width="4"/>
+<text x="100" y="70">1 可變電阻</text><text x="100" y="110">2 → PC1</text><text x="100" y="155">3 光敏電阻</text><text x="100" y="195">4 → PC2</text>
+<text x="330" y="25" fill="#7fd0ff">可變電阻（0～2.5 V）</text><text x="330" y="55" fill="#ff5a4e">+5V</text><polyline points="340,62 350,68 330,78 350,88 330,98 340,104" fill="none" stroke="#e9ecef"/><text x="360" y="90" fill="#9aa5ae">10k</text>
+<polyline points="340,104 350,110 330,120 350,130 330,140 340,146" fill="none" stroke="#7fd0ff"/><text x="360" y="132" fill="#7fd0ff">可變 10k</text><line x1="340" y1="146" x2="340" y2="170" stroke="#e9ecef"/><text x="330" y="190" fill="#9aa5ae">GND</text>
+<line x1="352" y1="125" x2="420" y2="125" stroke="#ffd84a"/><text x="425" y="130">經 1k → J3-1</text>
+<text x="640" y="25" fill="#7fd0ff">光敏電阻（越亮電壓越低）</text><text x="640" y="55" fill="#ff5a4e">3V3</text><polyline points="650,62 660,68 640,78 660,88 640,98 650,104" fill="none" stroke="#e9ecef"/><text x="670" y="90" fill="#9aa5ae">10k</text>
+<rect x="638" y="110" width="24" height="40" rx="4" fill="none" stroke="#ffd84a"/><text x="670" y="135" fill="#ffd84a">光敏</text><line x1="650" y1="150" x2="650" y2="170" stroke="#e9ecef"/><text x="640" y="190" fill="#9aa5ae">GND</text>
+<line x1="650" y1="106" x2="740" y2="106" stroke="#ffd84a"/><text x="745" y="111">經 1k → J3-3</text></g></svg>
+<p class="m">為什麼可變電阻只到 2.5 V：上面串了一顆 10 kΩ 接 5 V，5 V × 10k ÷ 20k = 2.5 V（原理圖 V1.2），剛好不會超過 3.3 V。</p></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Analog</span> → <span class="ui">ADC1</span>：勾 <span class="ui">IN11</span>、<span class="ui">IN12</span>、<span class="ui">Temperature Sensor Channel</span>、<span class="ui">Vrefint Channel</span></li><li><span class="ui">Parameter Settings</span>：<span class="ui">Scan Conversion Mode</span> <b>Enabled</b>、<span class="ui">Continuous Conversion Mode</span> <b>Enabled</b>、<span class="ui">Number Of Conversion</span> <b>4</b></li><li><span class="ui">Rank</span> 1～4 依序選 Channel 11、12、Temperature Sensor、Vrefint，<span class="ui">Sampling Time</span> 全部 <b>239.5 Cycles</b></li><li><span class="ui">DMA Settings</span> → <span class="ui">Add</span> → <span class="ui">ADC1</span>：<span class="ui">Mode</span> <b>Circular</b>、<span class="ui">Data Width</span> 兩邊 <b>Half Word</b>、記憶體 <span class="ui">Increment Address</span> 打勾</li><li><span class="ui">Clock Configuration</span>：<span class="ui">ADC Prescaler</span> 選 <b>/6</b> → ADC 顯示 12 MHz</li><li>其他（按鍵輸入上拉、TIM6、TIM7、USART1、I2C1）跟 01 第 8 課一樣；J3 插兩個跳線帽</li></ol></section><section id="code"><h2><span class="n">◆</span>本課程式</h2>
+<h3>adc_scan.c：校準＋啟動，之後 ADC 和 DMA 自己跑</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">AdcScan_Start</span>(<span class="k">void</span>)
+{
+  <span class="k">if</span> (<span class="f">HAL_ADCEx_Calibration_Start</span>(&amp;hadc1) != <span class="f">HAL_OK</span>)   <span class="c">/* 校準（ADC 要先關著才能校準，HAL 會處理） */</span>
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  <span class="c">/* HAL 參數要 uint32_t*，但 DMA 設成「半字」(16 位元)，每格搬 2 位元組 */</span>
+  <span class="k">return</span> (<span class="f">HAL_ADC_Start_DMA</span>(&amp;hadc1, (<span class="k">uint32_t</span> *)buf, ADC_BUF_LEN) == <span class="f">HAL_OK</span>);
+}</pre>
+<h3>adc_scan.c：16 輪平均</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">AdcScan_Average</span>(<span class="k">uint16_t</span> avg[ADC_CH_NUM])
+{
+  <span class="k">for</span> (<span class="k">uint32_t</span> ch = 0U; ch &lt; ADC_CH_NUM; ch++)
+  {
+    <span class="k">uint32_t</span> sum = 0U;
+    <span class="k">for</span> (<span class="k">uint32_t</span> s = 0U; s &lt; ADC_SCANS; s++)
+    {
+      sum += buf[(s * ADC_CH_NUM) + ch];
+    }
+    avg[ch] = (<span class="k">uint16_t</span>)(sum / ADC_SCANS);
+  }
+}</pre>
+<h3>adc_calc.c：換算（全部整數）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint32_t</span> <span class="f">Calc_VddaMv</span>(<span class="k">uint16_t</span> raw_vref)
+{
+  <span class="k">if</span> (raw_vref == 0U)
+  {
+    <span class="k">return</span> 0U;                                   <span class="c">/* 防呆：除以 0 */</span>
+  }
+  <span class="k">return</span> (VREFINT_MV * ADC_FULL) / raw_vref;
+}
+
+<span class="k">uint32_t</span> <span class="f">Calc_RawToMv</span>(<span class="k">uint16_t</span> raw, <span class="k">uint32_t</span> vdda_mv)
+{
+  <span class="k">return</span> ((<span class="k">uint32_t</span>)raw * vdda_mv) / ADC_FULL;
+}
+
+<span class="k">int32_t</span> <span class="f">Calc_TempX10</span>(<span class="k">uint32_t</span> vsense_mv)
+{
+  <span class="k">int32_t</span> diff_mv = TS_V25_MV - (<span class="k">int32_t</span>)vsense_mv;    <span class="c">/* 溫度越高電壓越低 → V25 − Vsense 為正 */</span>
+  <span class="k">return</span> 250 + ((diff_mv * 10000) / TS_SLOPE_UV);      <span class="c">/* diff mV ÷ 4.3 mV/°C × 10 = diff×10000/4300 */</span>
+}</pre>
+<details><summary>電腦模擬測試：15 項通過、0 項失敗（點開看）</summary><ul><li class="ok">開機：先校準一次，再啟動 DMA，緩衝 16 輪 × 4 通道 = 64 格</li><li class="ok">VREFINT 原始值 1489 → VDDA = 1200×4095/1489 = 3300 mV</li><li class="ok">VREFINT 原始值 0（壞掉）→ 不會除以 0</li><li class="ok">原始值 3103 @3.3 V → 2500 mV（可變電阻轉到底）</li><li class="ok">Vsense 1.430 V → 25.0 °C（V25）</li><li class="ok">Vsense 1.344 V → 45.0 °C（每 4.3 mV 一度）</li><li class="ok">Vsense 1.516 V → 5.0 °C（溫度越低電壓越高）</li><li class="ok">百分比 50 %、超過上限夾在 100 %</li><li class="ok">VDDA 偏低 3.25 V：用 VREFINT 反推算出 3250 mV（±3）</li><li class="ok">可變電阻 1800 mV、光敏 1100 mV（電壓偏低也不會算錯）</li><li class="ok">晶片溫度 35.0 °C（±0.1）</li><li class="ok">16 輪平均把 ±20 碼雜訊壓到 ≤3 碼</li><li class="ok">DMA 一秒填滿 744 次 → 印出 11904 輪/秒（= 12 MHz ÷ 252 週期 ÷ 4）</li><li class="ok">K2：印出 DMA 緩衝，順序 = Rank 1～4 一直重複</li><li class="ok">OLED POT 長條約一半（1.25 V／2.5 V）</li></ul></details><p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAACACAIAAABr1yBdAAAD/0lEQVR4nO3dTZKUMBgGYMdy4cKVXskDzVE80FzJO7jotoophkz4CSG8z7N0aJqm/PICCcnL9x8/v0Cqr70PAHpSAERTAERTAERTAET71vsA0r2+/e19CKH+/P71RQIQ7pkA5XboUStz808tbbnN0lHVfMv0s/PtH38t/65jf0vZmd/F9P+GBCDaB/cA09boUSvnt4hL31hzxVx/VT3/lr5X5KPcD9wpryQA0T55CvSo9fK1eIt2605tDFcmAYh2q36A+ZOfbdklf3JIAKJ9kgCjPJeY0n5TTwIQ7YMEaN2/u005i0ZMKq5AAhDtk57gKyiP6ilvP/2X+hFN5JAARBumH6Dc9pdHDS19dt4b0Df9rpa9CSQA0TokQH2Lu2cUartxSi2Mcpz3IwGItjEBllqso66np/u594ide/yKcUkAor2YG5RkEoBoCoBoCoBoCoBoCoBoCoBoCoBoCoBoCoBow7wPcFfGgfZifQB4nwBrx9+3Hqe5dv/121sfIJn1AeDpgHuA1vPrr91//fbWB7imM/NQAhDt4DfCpn896o2wmv23Ph7uSgIQ7aL9AK3n77c+AA8SgGgXTYApz0ZoRwIQTQEQTQEQ7aL3AEszzLVYud49RjIJQLSLJsA5rA+ABCDaxgTY05PaosUdvWfXfUgvEoBoVesEP5y5yuK0RV+7bvFYren10+neJADRrA9ANAlANAVANAVANAVANAVANAVANAVANAVANAVAtOj3AaZ6zR431silO7E+APxPgLWzLpc/VT9u9NgWd//x9Ho7zJjQM1kfAJ6eCbA003K5ZarPhNaWruC3JVsvrc/edX7pdUgAop36FKj85u7+Pdfz7IUHCUA0BUA0BUC0A+4BrjOzGqwlAYh22DrBLeZt3sNzHmpIAKId1g9wnRxwT0I9CUC0274PMGLbP+Ixj04CEG1jApx5lV9/TV9/VOU7lvPvYTyz6kUCEO2D2aHXtrhzx47Lrzmeo/Zfsz13IgGIZn0AokkAoikAoikAoikAoikAoikAoikAoikAoikAonUrgNe3v4ZA0p0EINrG0aDlEfPb5mreP/qy9bjO/esPLG2/7XyynwQg2q53gpfepSpr15K1Xq9g/3sO5e23nU/2kABEe5cAS2tmtbs6v6u1LT29SACifXAPULOOS3kbbdtazmcvEoBoi0+B2q3n1VrruUHNPXonEoBo3eYGbbdqfOt5qq8zDzb7SQCiPRNg2h6v7Q3Ydp/Qur9z3BwY8b5rXBKAaIv9AA9rewNcDe/hfJ5PAhDtXQLM25ujegOW9nPU9e6eq/D97z/M6dkdhQQg2qn9AO16l1u3uHv276nOlUkAolkfgGgSgGgKgGgKgGj/ADHy91vfTQPYAAAAAElFTkSuQmCC" style="width:256px;border-radius:6px" alt="OLED"> <span class="m">模擬器畫出的 OLED：P 可變電阻、L 光敏、T 晶片溫度的長條，最下面 AVG/ONE 與 VDDA</span></p></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">開機序列埠印 ADC calibrate+start: OK</label></li><li><label><input type="checkbox">轉可變電阻：POT 0～約 2500 mV，長條跟著動</label></li><li><label><input type="checkbox">手遮光敏電阻：LIGHT 電壓變高、長條變短</label></li><li><label><input type="checkbox">手指按住晶片幾秒：TEMP 慢慢上升</label></li><li><label><input type="checkbox">按 K1 切到 ONE：數字跳得比 AVG 厲害；按 K2 看到 DMA 緩衝排法</label></li></ul></section><section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>J3 跳線帽插 pin1↔2、pin3↔4（板子出貨不一定有插）</li><li>溫度用資料表典型值 V25 = 1.43 V、斜率 4.3 mV/°C，沒有逐顆校正，絕對值可能差很多</li><li>VREFINT 用典型值 1.20 V（F1 沒有出廠校正值可讀，不像 L4/H5）</li><li>PC1 可變電阻上限 2.5 V 是看原理圖算的，實際以讀值為準</li><li>序列埠每 500 ms 一行、OLED 每 100 ms 更新；還沒在你的板子上實測</li></ul></section><section id="ref"><h2><span class="n">§</span>出處</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>ADC 時脈 ≤14 MHz、轉換時間</td><td>DS5792 Rev13 表59</td><td>p.106</td></tr><tr><td>溫度感測 V25 1.34/1.43/1.52 V、Avg_Slope 4.0/4.3/4.6 mV/°C、TS_temp 17.1 µs</td><td>DS5792 表64（同值見 Rev7 表63 p.105）</td><td>p.113</td></tr><tr><td>VREFINT 1.16/1.20/1.24 V、取樣 17.1 µs</td><td>DS5792 表13</td><td>p.46</td></tr><tr><td>溫度公式 (V25−Vsense)/Avg_Slope+25</td><td>RM0008 Rev21</td><td>§11.10 p.235</td></tr><tr><td>連續、掃描模式</td><td>RM0008</td><td>§11.3.5 p.219、§11.3.8 p.221</td></tr><tr><td>校準</td><td>RM0008</td><td>§11.4 p.223</td></tr><tr><td>取樣時間＋12.5 週期</td><td>RM0008</td><td>§11.6 p.225</td></tr><tr><td>ADC 搭 DMA</td><td>RM0008</td><td>§11.8 p.227</td></tr><tr><td>CR1/CR2/SMPR/SQR/DR 暫存器</td><td>RM0008</td><td>§11.12 p.237～251</td></tr><tr><td>ADC1 → DMA1 通道 1</td><td>RM0008</td><td>§13.3.7 p.281</td></tr><tr><td>ADCPRE</td><td>RM0008</td><td>§7.3.2 p.101</td></tr><tr><td>位元位置（SCAN=8、CONT=1、CAL=2、DMA=8、TSVREFE=23…）</td><td>意法 CMSIS stm32f103xe.h</td><td>ADC_CR1/CR2/SQR 定義</td></tr><tr><td>PC1=ADC123_IN11、PC2=ADC123_IN12</td><td>CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>PC1、PC2</td></tr><tr><td>J3、可變電阻與光敏分壓</td><td>白羊座原理圖 V1.2</td><td>ADC 區</td></tr></table></section><script>
+let step=12;function sar(s){step=s;const [g,W,H]=cx('c1');const vin=+$('vi').value/1000;$('vin').textContent=vin.toFixed(3);const target=Math.min(4095,Math.floor(vin/3.3*4096));
+ let code=0;const hist=[];for(let b=11;b>=0;b--){if(11-b>=s)break;const tr=code|(1<<b);const keep=tr<=target;hist.push([b,tr,keep]);if(keep)code=tr}
+ const X=i=>40+i*52,Y=v=>230-v/4095*200;ln(g,[[30,Y(target)],[W-10,Y(target)]],'#ff5a4e',2);txt(g,'輸入 '+vin.toFixed(3)+' V',W-150,Y(target)-6,'#ff5a4e',13);
+ let prev=0;hist.forEach((h,i)=>{g.fillStyle=h[2]?'#4cc27a':'#5a3030';g.fillRect(X(i),Y(h[1]),36,230-Y(h[1]));txt(g,'b'+h[0],X(i)+6,248,'#9aa5ae',12)});
+ txt(g,'每一步試著把下一個位元設 1：比輸入大（紅）就退回 0，小（綠）就留著',40,18,'#9aa5ae',13);
+ let bh='';for(let b=11;b>=0;b--){const done=11-b<s;const on=(code>>b)&1;bh+=`<div class="bit${done&&on?' one':''}">${done?on:'?'}<small>b${b}</small></div>`}$('sb').innerHTML=bh;
+ $('sv').innerHTML=`第 ${s} 步：${code}（${(code*3.3/4095).toFixed(3)} V）`+(s==12?' ✔ 完成':'')}
+sar(12);
+let run=true,tt=0;const CH=['POT','LIGHT','TEMP','VREF'],CC=['#ffd84a','#7fd0ff','#ff5a4e','#4cc27a'];
+function tim(){const s=+$('smp').value;const cyc=s+12.5,us=cyc/12;const scan=us*4;const warn=(s/12)<17.1;$('tv').innerHTML=`每通道 ${s}+12.5 = ${cyc} 週期 = ${us.toFixed(2)} µs；一輪 ${scan.toFixed(1)} µs；一秒 ${Math.round(1e6/scan)} 輪`+(warn?'<br><span class="bad">溫度/VREFINT 取樣只有 '+(s/12).toFixed(2)+' µs &lt; 17.1 µs → 讀值不準</span>':'<br><span class="ok">取樣 '+(s/12).toFixed(2)+' µs ≥ 17.1 µs ✔</span>')}
+tim();
+function anim(){if(run)tt+=0.35;const [g,W,H]=cx('c2');const k=Math.floor(tt)%64,ch=k%4;
+ g.fillStyle='#252c33';g.fillRect(20,40,200,120);txt(g,'ADC1',120,70,'#e9ecef',20,'center');txt(g,'正在轉 Rank '+(ch+1)+'：'+CH[ch],120,100,CC[ch],15,'center');txt(g,'ADC_DR',120,140,'#9aa5ae',13,'center');
+ for(let i=0;i<4;i++){g.fillStyle=i==ch?CC[i]:'#36404a';g.fillRect(30+i*48,170,40,20);txt(g,CH[i],50+i*48,206,'#9aa5ae',11,'center')}
+ const fx=(tt%1);const bx=230+fx*120;g.fillStyle=CC[ch];g.beginPath();g.arc(bx,100,9,0,7);g.fill();txt(g,'DMA1 通道1',290,80,'#e9ecef',14,'center');
+ for(let i=0;i<64;i++){const x=380+(i%16)*40,y=40+Math.floor(i/16)*48;g.fillStyle=i<k?CC[i%4]:(i==k?'#ffffff':'#252c33');g.globalAlpha=i<k?0.75:1;g.fillRect(x,y,36,40);g.globalAlpha=1;txt(g,String(i),x+18,y+25,i<k?'#111':'#9aa5ae',11,'center')}
+ txt(g,'adc_buf[64] = 16 輪 × [POT, LIGHT, TEMP, VREF]　滿了回到 0（循環模式）',380,236,'#9aa5ae',13);requestAnimationFrame(anim)}
+anim();
+const CR2=[[23,'TSVREFE','打開溫度感測器和 VREFINT',1],[22,'SWSTART','軟體開始轉換',1],[20,'EXTTRIG','外部觸發致能（軟體觸發也要 1）',1],[17,'EXTSEL','觸發來源（111 = SWSTART）',1],[11,'ALIGN','0 = 靠右對齊',0],[8,'DMA','每轉完一次發 DMA 請求',1],[3,'RSTCAL','重設校準',0],[2,'CAL','校準：寫 1、等它變 0',0],[1,'CONT','連續轉換',1],[0,'ADON','開 ADC',1]];
+$('cr2').innerHTML=CR2.map((r,i)=>`<div class="bit${r[3]?' one':''}" onclick="$('cr2m').innerHTML='位元 ${r[0]} <b>${r[1]}</b>：${r[2]}'">${r[3]}<small>${r[1].slice(0,5)}</small></div>`).join('');
+$('sq').innerHTML=[['SQ4',17,'VREFINT','19:15'],['SQ3',16,'溫度','14:10'],['SQ2',12,'PC2','9:5'],['SQ1',11,'PC1','4:0']].map(r=>`<div class="card" style="display:inline-block;margin:3px;min-width:110px"><b class="y">${r[0]}</b> [${r[3]}]<br><span class="mono">${r[1].toString(2).padStart(5,'0')}</span> = ${r[1]}<br><span class="m">${r[2]}</span></div>`).join('');
+function cv(){const rv=+$('rv').value,rt=+$('rt').value,rp=+$('rp').value;if(!rv){$('cvo').textContent='VREFINT 不能是 0';return}const vd=Math.floor(1200*4095/rv);const vt=Math.floor(rt*vd/4095),vp=Math.floor(rp*vd/4095);const t10=250+Math.trunc((1430-vt)*10000/4300);
+ $('cvo').textContent=`VDDA  = 1200 × 4095 ÷ ${rv} = ${vd} mV\nVsense= ${rt} × ${vd} ÷ 4095 = ${vt} mV\n溫度  = (1430 − ${vt}) ÷ 4.3 + 25 = ${(t10/10).toFixed(1)} °C\nPC1   = ${rp} × ${vd} ÷ 4095 = ${vp} mV（${Math.min(100,Math.floor(vp*100/2500))} %）`}
+cv();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過原廠手冊（意法、華邦、奧松）與白羊座原理圖 V1.2</div></main>
+</body></html>

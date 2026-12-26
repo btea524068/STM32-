@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 6 課　RS485 Modbus RTU 從站</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.fld{display:inline-block;padding:3px 6px;margin:2px;border-radius:5px;font-family:monospace;font-size:14px}
+.svgw{background:#0d1012;border-radius:10px}
+select,input[type=number],input[type=text]{background:#0d1012;color:var(--ink);border:1px solid #4b5a68;border-radius:6px;padding:4px 6px;font-size:15px}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 進階 · 白羊座 STM32F103VET6 · 第 6 課</div><h1>第 6 課　RS485 Modbus RTU 從站</h1><div class="goal"><span>做出：白羊座變成 Modbus 從站，FX5U／電腦讀寫 LED、蜂鳴器、按鍵、可變電阻</span><span>學會：8E1、DMA＋IDLE、3.5 字元、CRC16、例外回應、方向腳時機</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#phy">字元</a><a href="#pkt">組封包</a><a href="#crc">CRC</a><a href="#time">時序</a><a href="#map">暫存器表</a><a href="#fx">FX5U</a><a href="#pc">電腦測</a><a href="#diy">自己寫</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分半看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="phy"><h2><span class="n">1</span>一個字元在線上長什麼樣：9600 8E1 = 11 個位元</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="720" height="270"></canvas></div>
+<div class="col"><label>送的位元組（十六進位）</label><input type="text" id="by" value="03" maxlength="2" oninput="draw1()" style="width:70px">
+<p class="mono" id="m1"></p>
+<div class="card">起始位 0 → <b>資料 8 位元（最低位先送）</b> → 偶同位（1 的個數湊成偶數）→ 停止位 1。<br>RS485 看兩條線的<b>電壓差</b>：A 比 B 高 = 1、A 比 B 低 = 0。雜訊同時打在兩條線上，差不變 → 抗干擾，FX5-485ADP 可拉 1200 m（FX5 手冊 §3.1 p.12）。</div></div></div>
+<div class="warn">STM32F1 坑：<b>字長包含同位位元</b>。8 資料＋偶同位要設 <b>9 位元</b>（UART_WORDLENGTH_9B）；設 8 位元會變成 7 位元資料＋同位，每個值都錯（RM0008 §27.3.7 p.802；HAL 收資料時 8 位元＋同位會遮成 0x7F）。</div></section>
+
+<section id="pkt"><h2><span class="n">2</span>自己組一包 Modbus：即時算 CRC、看白羊座會怎麼回</h2>
+<div class="row"><div class="col">
+<label>站號 <input type="number" id="sid" value="1" min="0" max="247" oninput="build()" style="width:70px"></label>
+<label>功能碼 <select id="fc" onchange="build()"><option value="3">03 讀保持暫存器</option><option value="6">06 寫單一暫存器</option><option value="16">10 寫多個暫存器</option><option value="1">01 讀線圈</option><option value="5">05 寫單一線圈</option><option value="4">04（不支援，看例外）</option></select></label><br>
+<label>位址 <input type="number" id="adr" value="0" min="0" max="65535" oninput="build()" style="width:80px"></label>
+<label id="lq">數量 <input type="number" id="qty" value="10" min="0" max="200" oninput="build()" style="width:70px"></label>
+<label id="lv">值 <input type="text" id="val" value="5" oninput="build()" style="width:140px"></label>
+<p class="m" style="margin:4px 0">10 的值用逗號分開，例：4660,22136,1</p>
+<label><input type="checkbox" id="bad" onchange="build()"> 故意把 CRC 弄錯一個位元</label></div>
+<div class="col"><h3>主站送出（請求）</h3><div id="req"></div><h3>白羊座回（回應）</h3><div id="rsp"></div><p id="why" class="tip"></p></div></div>
+<h3>或貼上一包十六進位，檢查 CRC</h3><input type="text" id="hex" value="01 03 00 00 00 0A C5 CD" style="width:100%" oninput="chk()"><p class="mono" id="hexr"></p>
+<div class="m"><span class="fld" style="background:#5a4a12">站號</span><span class="fld" style="background:#3c2a55">功能碼</span><span class="fld" style="background:#173d55">位址／數量</span><span class="fld" style="background:#1d4a2c">資料</span><span class="fld" style="background:#5a1f1f">CRC 低→高</span>　資料區 16 位元一律<b>高位元組先</b>，只有 CRC <b>低位元組先</b>。</div></section>
+
+<section id="crc"><h2><span class="n">3</span>CRC 一步一步算（照 FX5 手冊 附3 p.43 的 8 個步驟）</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c3" width="720" height="250"></canvas></div>
+<div class="col"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="cstep(1)">下一步 ▶</button><button class="btn" onclick="cstep(8)">下一個位元組 ▶▶</button><button class="btn" onclick="crst()">重來</button></div>
+<p class="mono" id="m3"></p></div></div>
+<h3>crc16.c：跟手冊步驟一行對一行</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint16_t</span> <span class="f">Crc16_Update</span>(<span class="k">uint16_t</span> crc, <span class="k">const</span> <span class="k">uint8_t</span> *data, <span class="k">uint16_t</span> len)
+{
+  <span class="k">for</span> (<span class="k">uint16_t</span> i = 0U; i &lt; len; i++)
+  {
+    crc ^= (<span class="k">uint16_t</span>)data[i];                  <span class="c">/* 步驟 2：低位元組 XOR 資料 */</span>
+    <span class="k">for</span> (<span class="k">uint8_t</span> b = 0U; b &lt; BITS_PER_BYTE; b++)
+    {
+      <span class="k">uint16_t</span> carry = (<span class="k">uint16_t</span>)(crc &amp; 0x0001U);  <span class="c">/* 將被移出去的最低位 */</span>
+      crc = (<span class="k">uint16_t</span>)(crc &gt;&gt; 1);                  <span class="c">/* 步驟 3：右移 1 位 */</span>
+      <span class="k">if</span> (carry != 0U)
+      {
+        crc ^= CRC16_POLY_REFLECTED;               <span class="c">/* 步驟 4：進位 1 → XOR 0xA001 */</span>
+      }
+    }
+  }
+  <span class="k">return</span> crc;
+}</pre></section>
+
+<section id="time"><h2><span class="n">4</span>一包什麼時候算結束、什麼時候可以回：時序</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c4" width="720" height="250"></canvas></div>
+<div class="col"><label>鮑率 <select id="bd" onchange="draw4()"><option>4800</option><option selected>9600</option><option>19200</option><option>38400</option><option>115200</option></select></label>
+<p class="mono" id="m4"></p></div></div>
+<ol class="steps"><li>DMA 自己把每個字搬進記憶體，CPU 不用管（HAL_UARTEx_ReceiveToIdle_DMA）</li>
+<li>線上安靜 <b>1 個字元</b>，USART 舉 <b>IDLE</b> 旗標 → 中斷 → 「這包收完了」（RM0008 §27.3.3 p.794）</li>
+<li>規範要求包與包之間 <b>≥ 3.5 字元</b>（FX5 手冊 §4.1 p.17）：IDLE 比 3.5 字早，所以用 CRC 確認完整，<b>回應前再等足 3.5 字</b></li>
+<li>PB13 拉高（SP3485 變成送）→ DMA 送 → 等 <b>TC</b>（最後一個停止位離開腳位）才拉低。用「DMA 搬完」當時機會砍掉最後 1～2 個字</li></ol></section>
+
+<section id="map"><h2><span class="n">5</span>白羊座的暫存器表（等於 PLC 的軟元件分配）</h2><table>
+<tr><th>位址</th><th>Modbus Poll 顯示</th><th>內容</th><th>讀寫</th><th>範圍／說明</th></tr>
+<tr><td>0</td><td>40001</td><td>LED 位元</td><td class="ok">讀寫</td><td>bit0 LED0、bit1 LED1、bit2 LED2（1 = 亮），0～7，超過 → 例外 03</td></tr>
+<tr><td>1</td><td>40002</td><td>蜂鳴器</td><td class="ok">讀寫</td><td>寫 1～2000 = 2 kHz 響幾 ms；0 = 停；超過 2000 → 例外 03</td></tr>
+<tr><td>2</td><td>40003</td><td>按鍵</td><td class="m">唯讀</td><td>bit0 K1、bit1 K2、bit2 旋鈕鍵（1 = 按著）</td></tr>
+<tr><td>3</td><td>40004</td><td>可變電阻</td><td class="m">唯讀</td><td>ADC 0～4095（PC1，約 0～3100，因為最高 2.5 V）</td></tr>
+<tr><td>4</td><td>40005</td><td>運轉秒數</td><td class="m">唯讀</td><td>開機幾秒，65535 後回 0</td></tr>
+<tr><td>5</td><td>40006</td><td>正常封包數</td><td class="m">唯讀</td><td>除錯用</td></tr>
+<tr><td>6</td><td>40007</td><td>收壞的封包數</td><td class="m">唯讀</td><td>CRC 錯＋同位／框架錯</td></tr>
+<tr><td>7～9</td><td>40008～10</td><td>自由暫存器</td><td class="ok">讀寫</td><td>任意值，測 10 用</td></tr>
+<tr><td>≥ 10</td><td></td><td>不存在</td><td></td><td>例外 02；寫唯讀位址也回 02</td></tr>
+<tr><td>線圈 0～2</td><td>00001～3</td><td>LED0～LED2</td><td class="ok">01／05</td><td>跟位址 0 是同一份資料</td></tr></table>
+<div class="tip">表放在 app.c，用回呼函式接給 modbus_rtu.c。04 大型專案要換成別的表，只改 app.c。</div></section>
+
+<section id="fx"><h2><span class="n">6</span>用 FX5U 當主站</h2>
+<div class="row"><div class="col"><h3>接線（1 對線，FX5 手冊 §5.3 p.21）</h3>
+<svg viewBox="0 0 520 200" class="svgw" width="520"><g font-size="14" font-family="monospace">
+<rect x="10" y="20" width="190" height="160" rx="8" fill="#252c33"/><text x="20" y="44" fill="#ffd84a">FX5U 內建 RS-485</text>
+<text x="20" y="80" fill="#e9ecef">SDA ─┐</text><text x="20" y="100" fill="#e9ecef">RDA ─┘ (+)</text><text x="20" y="130" fill="#e9ecef">SDB ─┐</text><text x="20" y="150" fill="#e9ecef">RDB ─┘ (−)</text><text x="20" y="172" fill="#9aa5ae">SG　終端 110Ω</text>
+<rect x="320" y="20" width="190" height="160" rx="8" fill="#252c33"/><text x="330" y="44" fill="#7fd0ff">白羊座 U2 端子</text><text x="340" y="90" fill="#e9ecef">pin1 A</text><text x="340" y="140" fill="#e9ecef">pin2 B</text><text x="340" y="172" fill="#9aa5ae">GND　R9 120Ω 固定</text>
+<path d="M130 92 L 330 86" stroke="#ffd84a" stroke-width="4"/><path d="M130 142 L 330 136" stroke="#7fd0ff" stroke-width="4"/><path d="M60 168 C 200 200, 260 200, 330 168" stroke="#9aa5ae" stroke-width="2" stroke-dasharray="5 4" fill="none"/></g></svg>
+<p class="m">SDA 與 RDA 短接、SDB 與 RDB 短接成 2 線式。A/B 接反不會壞，只是收不到（OLED 的 CRC 計數會一直加）→ 對調。兩端都要終端電阻。</p></div>
+<div class="col"><h3>GX Works3 參數（FX5 手冊 §6.1 p.23）</h3><ol class="steps">
+<li>導覽視窗 → [參數] → [FX5UCPU] → [模組參數] → [485 序列埠]</li>
+<li>通訊協定格式：<b>MODBUS_RTU 通訊</b>；同位：<b>偶數</b>；停止位元：<b>1bit</b>；鮑率：<b>9600bps</b></li>
+<li>固有設定：本站號 <b>0（主站）</b>；從站回應逾時、重試次數依現場（範圍見 p.23）</li></ol>
+<p class="m">項目名稱照簡中手冊轉繁體，繁中版 GX Works3 用字可能略不同。</p></div></div>
+<h3>FX5U 主站程式（ST）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>(* FX5U ST：讀白羊座 保持暫存器 0～9 → D100～D109
+   ADPRW(驅動, s1 站號, s2 功能碼, s3 Modbus位址, s4 點數, s5/d1 存放, d2 狀態)
+   d2 佔 3 點：M10 執行中、M11 正常結束、M12 異常結束（FX5 手冊 §7.1 p.28～30） *)
+ADPRW(M0, 1, 16#03, 0, 10, D100, M10);
+IF M11 OR M12 THEN
+    M0 := FALSE;              (* 做完才放開驅動 *)
+END_IF;
+
+(* 寫 D200 → 位址 0（LED 位元）；06 的點數固定填 0（手冊 p.29） *)
+ADPRW(M1, 1, 16#06, 0, 0, D200, M20);
+
+(* 一次寫 D300～D302 → 位址 7～9 *)
+ADPRW(M2, 1, 16#10, 7, 3, D300, M30);</pre>
+<div class="warn">ADPRW 執行完之前驅動接點不能 OFF；一次只能跑一個 ADPRW，多個要排隊（FX5 手冊 §8.2 p.39）——用第 8 課的狀態機一個接一個做最乾淨。</div></section>
+
+<section id="pc"><h2><span class="n">7</span>沒有 PLC：電腦 USB-RS485 轉接頭＋Modbus Poll／QModMaster</h2>
+<ol class="steps"><li>轉接頭 A(+)→U2 pin1、B(−)→pin2、GND→GND（轉接頭的 D+/D− 就是 A/B）</li>
+<li>連線設定：Serial、COM 埠選轉接頭、<b>9600、8 Data bits、Even、1 Stop bit</b>、Mode <b>RTU</b></li>
+<li>讀：Slave ID 1、Function <b>03 Read Holding Registers</b>、Address 0、Quantity 10 → 看到位址 3 隨可變電阻變</li>
+<li>寫：在位址 0 那格寫 5 → LED0、LED2 亮；QModMaster 選 <b>06 Write Single Register</b></li>
+<li>打開軟體的「通訊紀錄」（Modbus Poll：Display → Communication），對照第 2 節的位元組</li></ol></section>
+
+<section id="diy"><h2><span class="n">✎</span>自己寫 Modbus 從站：步驟與除錯訣竅</h2><ol class="steps"><li><b>分兩層</b>：協定（modbus_rtu.c，純邏輯）和收送（mb_port.c，UART/DMA/方向腳）。協定先在電腦上測到全對，再上板子</li><li><b>先寫 CRC，用已知答案驗</b>：01 03 00 00 00 0A → C5 CD、01 06 00 01 00 03 → 98 0B（本課模擬測試兩個都對）</li><li><b>每個功能碼照手冊格式寫</b>（FX5 手冊 附3 p.45～52）：先查數量 → 例外 03，再查位址 → 例外 02</li><li><b>一包結束</b>用 IDLE（或計時器量 3.5 字），<b>完整</b>用 CRC，<b>回應前</b>等 3.5 字</li><li><b>除錯 1：完全沒反應</b> → OLED 的 OK/CRC/OTH 三個數字：都不動 = 沒收到（查 J5、A/B、鮑率）；CRC 一直加 = 同位或鮑率不對、A/B 接反；OTH 加 = 站號不對</li><li><b>除錯 2：主站說回應少字或 CRC 錯</b> → 方向腳太早切回收（要等 TC）</li><li><b>除錯 3：偶數同位設了還是亂碼</b> → 字長沒選 9 位元</li><li><b>除錯 4</b>：USB-RS485 轉接頭＋Modbus Poll 的通訊紀錄，跟第 2 節工具算出來的位元組逐一比對</li></ol></section>
+
+<section id="wire"><h2><span class="n">8</span>板上接線：J5 三組跳線全插</h2>
+<svg viewBox="0 0 720 150" class="svgw" width="720"><g font-family="monospace" font-size="14">
+<rect x="20" y="30" width="150" height="100" rx="8" fill="#252c33"/><text x="30" y="52" fill="#ffd84a">STM32</text><text x="30" y="78" fill="#e9ecef">PB10 TX</text><text x="30" y="100" fill="#e9ecef">PB11 RX</text><text x="30" y="122" fill="#e9ecef">PB13 DE</text>
+<rect x="270" y="30" width="80" height="100" rx="8" fill="#3a3a1c"/><text x="282" y="52" fill="#ffd84a">J5</text>
+<rect x="450" y="30" width="150" height="100" rx="8" fill="#252c33"/><text x="460" y="52" fill="#7fd0ff">SP3485</text><text x="460" y="78" fill="#e9ecef">DI</text><text x="460" y="100" fill="#e9ecef">RO</text><text x="460" y="122" fill="#e9ecef">RE# + DE</text>
+<path d="M170 74 L450 74" stroke="#ffd84a" stroke-width="3"/><path d="M450 96 L170 96" stroke="#4cc27a" stroke-width="3"/><path d="M170 118 L450 118" stroke="#ff5a4e" stroke-width="3"/>
+<text x="610" y="78" fill="#9aa5ae">A → U2 pin1</text><text x="610" y="100" fill="#9aa5ae">B → U2 pin2</text><text x="610" y="122" fill="#9aa5ae">高 = 送</text></g></svg>
+<div class="warn">PB10/PB11 也接到 WIFI 排母 J1（ESP8266）：插 ESP8266 時兩邊會打架，本課不要插。</div></section>
+
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> → <span class="ui">Mode</span> <span class="ui">Asynchronous</span>；<span class="ui">Baud Rate</span> 9600、<span class="ui">Word Length</span> <b>9 Bits (including Parity)</b>、<span class="ui">Parity</span> <b>Even</b>、<span class="ui">Stop Bits</span> 1</li><li><span class="ui">DMA Settings</span> → <span class="ui">Add</span> <span class="ui">USART3_RX</span>（<span class="ui">DMA1 Channel 3</span>，<span class="ui">Normal</span>、Byte）、再 <span class="ui">Add</span> <span class="ui">USART3_TX</span>（<span class="ui">DMA1 Channel 2</span>）</li><li><span class="ui">NVIC Settings</span> 勾 <span class="ui">USART3 global interrupt</span>（IDLE、TC 要用）</li><li><span class="ui">GPIO Settings</span>：PB11（USART3_RX）改 <span class="ui">Pull-up</span>；PB13 → <span class="ui">GPIO_Output</span>、標籤 <b>RS485_DE</b>、<span class="ui">GPIO output level</span> Low</li><li><span class="ui">Analog</span> → <span class="ui">ADC1</span> 勾 <span class="ui">IN11</span>（PC1）；<span class="ui">Clock Configuration</span> 的 <span class="ui">ADC Prescaler</span> 選 /6；<span class="ui">Sampling Time</span> 239.5 Cycles</li><li>PC3 → <span class="ui">GPIO_Output</span> 標籤 BEEP、High；<span class="ui">TIM7</span> <span class="ui">Activated</span>、Prescaler 71、Period 499、開中斷（同 01 第 5 課）</li><li>把 zip 的 Core 放進專案；HAL 回呼全部在 callbacks.c（HAL_UARTEx_RxEventCallback、HAL_UART_TxCpltCallback、HAL_UART_ErrorCallback）</li></ol></section>
+<section id="code"><h2><span class="n">9</span>本課程式（modbus_rtu.c、mb_port.c、crc16.c 是可重用模組，04 大型專案會再用）</h2><h3>modbus_rtu.c：一包請求的處理順序</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint16_t</span> <span class="f">Mb_Process</span>(<span class="k">const</span> MbSlave *s, <span class="k">const</span> <span class="k">uint8_t</span> *req, <span class="k">uint16_t</span> len, <span class="k">uint8_t</span> *resp, MbStats *st)
+{
+  <span class="c">/* 1. 太短：雜訊 */</span>
+  <span class="k">if</span> (len &lt; MB_MIN_FRAME)
+  {
+    st-&gt;last = MB_RX_TOO_SHORT;
+    <span class="k">return</span> 0U;
+  }
+
+  <span class="c">/* 2. CRC：算前面 len-2 個位元組，跟封包最後兩個（低位元組先）比 */</span>
+  <span class="k">uint16_t</span> crc_calc = <span class="f">Crc16_Modbus</span>(req, (<span class="k">uint16_t</span>)(len - MB_CRC_LEN));
+  <span class="k">uint16_t</span> crc_recv = (<span class="k">uint16_t</span>)(req[len - 2U] | ((<span class="k">uint16_t</span>)req[len - 1U] &lt;&lt; 8));
+  <span class="k">if</span> (crc_calc != crc_recv)
+  {
+    st-&gt;crc_err++;
+    st-&gt;last = MB_RX_BAD_CRC;
+    <span class="k">return</span> 0U;
+  }
+
+  <span class="c">/* 3. 站號：不是我、也不是廣播 → 安靜 */</span>
+  <span class="k">uint8_t</span> addr = req[0];
+  <span class="k">if</span> ((addr != s-&gt;slave_id) &amp;&amp; (addr != MB_ADDR_BROADCAST))
+  {
+    st-&gt;not_mine++;
+    st-&gt;last = MB_RX_NOT_MINE;
+    <span class="k">return</span> 0U;
+  }
+
+  <span class="c">/* 4. 依功能碼處理；回應的 PDU 從 resp[2] 開始寫 */</span>
+  <span class="k">uint8_t</span>        fc      = req[1];
+  <span class="k">const</span> <span class="k">uint8_t</span> *pdu     = &amp;req[MB_HEADER_LEN];
+  <span class="k">uint16_t</span>       pdu_len = (<span class="k">uint16_t</span>)(len - MB_HEADER_LEN - MB_CRC_LEN);
+  <span class="k">uint16_t</span>       out_len = 0U;
+  MbErr          err;
+  st-&gt;last_fc = fc;
+
+  <span class="k">if</span> ((addr == MB_ADDR_BROADCAST) &amp;&amp; (!is_write_fc(fc)))
+  {
+    st-&gt;last = MB_RX_BROADCAST;          <span class="c">/* 廣播只接受寫入，讀取沒有意義 */</span>
+    <span class="k">return</span> 0U;
+  }
+
+  <span class="k">switch</span> (fc)
+  {
+    <span class="k">case</span> MB_FC_READ_COILS:   err = fc01(s, pdu, pdu_len, &amp;resp[MB_HEADER_LEN], &amp;out_len); <span class="k">break</span>;
+    <span class="k">case</span> MB_FC_READ_HOLDING: err = fc03(s, pdu, pdu_len, &amp;resp[MB_HEADER_LEN], &amp;out_len); <span class="k">break</span>;
+    <span class="k">case</span> MB_FC_WRITE_COIL:   err = fc05(s, pdu, pdu_len, &amp;resp[MB_HEADER_LEN], &amp;out_len); <span class="k">break</span>;
+    <span class="k">case</span> MB_FC_WRITE_REG:    err = fc06(s, pdu, pdu_len, &amp;resp[MB_HEADER_LEN], &amp;out_len); <span class="k">break</span>;
+    <span class="k">case</span> MB_FC_WRITE_REGS:   err = fc10(s, pdu, pdu_len, &amp;resp[MB_HEADER_LEN], &amp;out_len); <span class="k">break</span>;
+    <span class="k">default</span>:                 err = MB_EX_ILLEGAL_FUNCTION; <span class="k">break</span>;
+  }
+
+  <span class="c">/* 5. 廣播：做完就好，不回 */</span>
+  <span class="k">if</span> (addr == MB_ADDR_BROADCAST)
+  {
+    st-&gt;last = MB_RX_BROADCAST;
+    <span class="k">return</span> 0U;
+  }
+
+  <span class="c">/* 6. 組回應：站號、功能碼（例外時 | 0x80 再接例外碼） */</span>
+  resp[0] = s-&gt;slave_id;
+  <span class="k">if</span> (err == MB_OK)
+  {
+    resp[1] = fc;
+    st-&gt;ok++;
+  }
+  <span class="k">else</span>
+  {
+    resp[1] = (<span class="k">uint8_t</span>)(fc | MB_EXCEPTION_BIT);
+    resp[2] = (<span class="k">uint8_t</span>)err;
+    out_len = 1U;
+    st-&gt;exceptions++;
+    st-&gt;last_ex = (<span class="k">uint8_t</span>)err;
+  }
+  st-&gt;last = MB_RX_REPLIED;
+
+  <span class="c">/* 7. 加 CRC：低位元組先 */</span>
+  <span class="k">uint16_t</span> n   = (<span class="k">uint16_t</span>)(MB_HEADER_LEN + out_len);
+  <span class="k">uint16_t</span> crc = <span class="f">Crc16_Modbus</span>(resp, n);
+  resp[n]      = (<span class="k">uint8_t</span>)(crc &amp; 0xFFU);
+  resp[n + 1U] = (<span class="k">uint8_t</span>)(crc &gt;&gt; 8);
+  <span class="k">return</span> (<span class="k">uint16_t</span>)(n + MB_CRC_LEN);
+}</pre><h3>mb_port.c：收到就處理、等足 3.5 字才回</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">MbPort_Poll</span>(<span class="k">void</span>)
+{
+  <span class="c">/* 1. 收到一包：交給 modbus_rtu.c 處理 */</span>
+  <span class="k">if</span> (rx_ready &amp;&amp; (!tx_wait))
+  {
+    rx_ready = <span class="k">false</span>;
+    tx_len = <span class="f">Mb_Process</span>(slv, rx_buf, rx_len, tx_buf, sts);
+    <span class="k">if</span> (tx_len &gt; 0U)
+    {
+      tx_wait = <span class="k">true</span>;                    <span class="c">/* 要回：等 3.5 字元 */</span>
+    }
+    <span class="k">else</span>
+    {
+      start_rx();                        <span class="c">/* 不回：直接收下一包 */</span>
+    }
+  }
+
+  <span class="c">/* 2. 等足 3.5 字元（從 IDLE 算起再等 T3.5，保守） */</span>
+  <span class="k">if</span> (tx_wait)
+  {
+    <span class="k">uint32_t</span> wait_ms = (<span class="f">MbPort_T35us</span>() + 999UL) / 1000UL;
+    <span class="k">if</span> ((<span class="f">HAL_GetTick</span>() - rx_ms) &gt; wait_ms)
+    {
+      tx_wait = <span class="k">false</span>;
+      de_send();
+      <span class="k">if</span> (<span class="f">HAL_UART_Transmit_DMA</span>(&amp;huart3, tx_buf, tx_len) != <span class="f">HAL_OK</span>)
+      {
+        start_rx();                      <span class="c">/* 送不出去：回到收 */</span>
+      }
+    }
+  }
+}</pre><h3>app.c：暫存器表的寫入規則</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> MbErr hreg_write(<span class="k">uint16_t</span> addr, <span class="k">uint16_t</span> v)
+{
+  <span class="k">switch</span> (addr)
+  {
+    <span class="k">case</span> REG_LED:
+      <span class="k">if</span> (v &gt; LED_MASK)
+      {
+        <span class="k">return</span> MB_EX_ILLEGAL_VALUE;      <span class="c">/* 只有 3 個位元 */</span>
+      }
+      regs[REG_LED] = v;
+      apply_leds();
+      <span class="k">return</span> MB_OK;
+    <span class="k">case</span> REG_BEEP:
+      <span class="k">if</span> (v &gt; BEEP_MAX_MS)
+      {
+        <span class="k">return</span> MB_EX_ILLEGAL_VALUE;
+      }
+      regs[REG_BEEP] = v;
+      <span class="f">Beep_Tone</span>(BEEP_HZ, v);             <span class="c">/* 0 = 停 */</span>
+      <span class="k">return</span> MB_OK;
+    <span class="k">case</span> REG_FREE0:
+    <span class="k">case</span> REG_FREE0 + 1U:
+    <span class="k">case</span> REG_FREE0 + 2U:
+      regs[addr] = v;
+      <span class="k">return</span> MB_OK;
+    <span class="k">default</span>:
+      <span class="k">return</span> MB_EX_ILLEGAL_ADDRESS;      <span class="c">/* 2～6 唯讀 */</span>
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">J5 三組跳線插好，OLED 顯示「ID1 9600 8E1」</label></li><li><label><input type="checkbox">Modbus Poll 讀 03 位址 0～9：OK 數字一直加，位址 3 跟著可變電阻變（J3 插 1↔2）</label></li><li><label><input type="checkbox">寫位址 0 = 7 → 三顆 LED 全亮；寫 8 → 軟體顯示例外 03（Illegal data value）</label></li><li><label><input type="checkbox">寫位址 1 = 500 → 嗶半秒</label></li><li><label><input type="checkbox">按著 K1 讀位址 2 → 1</label></li><li><label><input type="checkbox">故意把軟體同位改 None → OLED 的 CRC 數字開始加（同位錯也算進去）</label></li><li><label><input type="checkbox">（有 FX5U）ADPRW 讀到 D100～D109，M11 亮</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>站號 1、9600 bps、8E1：FX5U 與 Modbus 常見設定都是偶同位（app.c 的 SLAVE_ID、main.c 的 huart3.Init、mb_port.h 的 MB_BAUD 一起改）</li><li>暫存器位址從 0 開始（協定位址）；Modbus Poll 有些版本顯示成 40001</li><li>寫唯讀暫存器回例外 02（各廠做法不同，有的回 01 或 04）</li><li>10 寫多個：範圍先全部檢查，但某一個值不合法時，前面已寫入的不會還原</li><li>回應延遲約 6 ms（IDLE 後等足 3.5 字元）＋OLED 刷新最多約 25 ms；FX5U 的「從站回應逾時」設 100 ms 以上就夠</li><li>可變電阻只用 HAL 輪詢讀（每 100 ms），ADC＋DMA 在第 2 課</li><li>FX5U 參數名稱依簡中手冊轉繁體；ADPRW 寫法依手冊 §7.1、§8.1，建議照手冊 p.28～30 再核對一次</li><li><b>沒在你的板子、FX5U 上實測</b>：協定 20 項＋收送時序 8 項在電腦上模擬全過，CRC 兩個已知答案都對</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>RTU 格式、3.5 字元間隔、廣播</td><td>MELSEC iQ-F FX5 用戶手冊(MODBUS通信篇)</td><td>§4.1 p.16～17</td></tr><tr><td>功能碼與一次最多點數（03：125、10：123、01：2000）</td><td>FX5 MODBUS 手冊</td><td>§4.1「MODBUS標準功能對應一覽」p.17</td></tr><tr><td>CRC 計算 8 步驟、低位元組先</td><td>FX5 MODBUS 手冊</td><td>附3 p.43</td></tr><tr><td>各功能碼請求／回應格式</td><td>FX5 MODBUS 手冊</td><td>附3 p.45～52（03 p.48、06 p.50、10 p.52）</td></tr><tr><td>例外碼 01/02/03/04</td><td>FX5 MODBUS 手冊</td><td>附2 p.41～42</td></tr><tr><td>鮑率、傳送距離、站號 1～247</td><td>FX5 MODBUS 手冊</td><td>§3.1 p.12</td></tr><tr><td>鏈接時間 T10 = 3.5 字元</td><td>FX5 MODBUS 手冊</td><td>§3.2 p.13～14</td></tr><tr><td>1 對線接線、終端 110Ω</td><td>FX5 MODBUS 手冊</td><td>§5.2 p.20、§5.3 p.21</td></tr><tr><td>GX Works3 參數</td><td>FX5 MODBUS 手冊</td><td>§6.1 p.23</td></tr><tr><td>ADPRW</td><td>FX5 MODBUS 手冊</td><td>§7.1 p.28～30、§8.1／8.2 p.39</td></tr><tr><td>IDLE 偵測</td><td>RM0008 Rev21</td><td>§27.3.3 p.794</td></tr><tr><td>同位控制（字長含同位）</td><td>RM0008</td><td>§27.3.7 p.802</td></tr><tr><td>USART＋DMA</td><td>RM0008</td><td>§27.3.13 p.812</td></tr><tr><td>USART3 ↔ DMA1 通道 2／3</td><td>RM0008</td><td>§13.3.7 p.281</td></tr><tr><td>8 位元＋同位只收 7 位元（遮 0x7F）</td><td>意法半導體 stm32f1xx_hal_uart.c</td><td>HAL_UARTEx_ReceiveToIdle</td></tr><tr><td>RS485 電路、J5、U2、R9 120Ω</td><td>白羊座原理圖 V1.2</td><td>RS485 區</td></tr><tr><td>ADC 時脈上限 14 MHz</td><td>DS5792 Rev13</td><td>表59 p.106</td></tr><tr><td>PC1 = ADC123_IN11</td><td>CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>PC1</td></tr><tr><td>模擬測試</td><td>模擬測試_5-8/結果_5-8.txt</td><td>第 6 課 28 項全過</td></tr></table></section>
+<script>
+/* ---------- 1. 一個字元 ---------- */
+function bitsOf(v){const d=[];for(let i=0;i<8;i++)d.push((v>>i)&1);const p=d.reduce((a,b)=>a+b,0)%2;return [0,...d,p,1]}
+function draw1(){const [g,W,H]=cx('c1');let v=parseInt($('by').value,16);if(isNaN(v))v=0;v&=255;const b=bitsOf(v);const x0=60,w=56;
+ const lab=['起始',...[0,1,2,3,4,5,6,7].map(i=>'D'+i),'同位','停止'];
+ txt(g,'TX',10,58,'#9aa5ae',13);txt(g,'A',10,148,'#ffd84a',13);txt(g,'B',10,208,'#7fd0ff',13);
+ g.strokeStyle='#e9ecef';g.lineWidth=3;g.beginPath();g.moveTo(20,30);g.lineTo(x0,30);b.forEach((bit,i)=>{const y=bit?30:80;g.lineTo(x0+i*w,y);g.lineTo(x0+(i+1)*w,y)});g.lineTo(x0+11*w+20,30);g.stroke();
+ [[120,170,'#ffd84a',1],[180,230,'#7fd0ff',0]].forEach(([hi,lo,c,pos])=>{g.strokeStyle=c;g.beginPath();g.moveTo(20,pos?hi:lo);b.forEach((bit,i)=>{const y=(bit^(1-pos))?hi:lo;g.lineTo(x0+i*w,y);g.lineTo(x0+(i+1)*w,y)});g.lineTo(x0+11*w+20,pos?hi:lo);g.stroke()});
+ b.forEach((bit,i)=>{txt(g,lab[i],x0+i*w+w/2,105,i==9?'#ff5a4e':'#9aa5ae',11,'center');txt(g,String(bit),x0+i*w+w/2,252,'#e9ecef',15,'center')});
+ const bd=9600;$('m1').innerHTML='0x'+v.toString(16).toUpperCase().padStart(2,'0')+' = '+v.toString(2).padStart(8,'0')+'<br>1 的個數 '+b.slice(1,9).reduce((a,c)=>a+c,0)+' → 同位 '+b[9]+'<br>11 位元 ÷ 9600 = '+(11/bd*1000).toFixed(3)+' ms／字'}
+draw1();
+/* ---------- 2. 封包工具＋白羊座模擬 ---------- */
+function crc16(a){let c=0xFFFF;for(const x of a){c^=x;for(let i=0;i<8;i++){const k=c&1;c>>=1;if(k)c^=0xA001}}return c}
+const R=[0,0,0,1876,37,0,0,0,0,0];
+function sim(q){if(q.length<4)return [null,'太短：雜訊，不回'];const c=crc16(q.slice(0,-2));if(q[q.length-2]!==(c&255)||q[q.length-1]!==(c>>8))return [null,'CRC 不對：整包丟掉、<b>不回</b>（主站等不到 → 逾時重送）'];
+ const id=q[0],fc=q[1];if(id!==1&&id!==0)return [null,'站號 '+id+' 不是我（我是 1）：<b>安靜</b>'];const p=q.slice(2,-2),g16=i=>(p[i]<<8)|p[i+1];let r=null,ex=0,why='';
+ const ok=(s,n,cnt)=>s+n<=cnt;
+ if(fc===3){const s=g16(0),n=g16(2);if(n<1||n>125)ex=3;else if(!ok(s,n,10))ex=2;else{r=[n*2];for(let i=0;i<n;i++)r.push(R[s+i]>>8,R[s+i]&255);why='讀 '+n+' 個：位元組數 '+n*2+'，每個值高位元組先'}}
+ else if(fc===6){const a=g16(0),v=g16(2);if(a>=10)ex=2;else if(a===0){if(v>7)ex=3;else{R[0]=v}}else if(a===1){if(v>2000)ex=3;else R[1]=v}else if(a>=7)R[a]=v;else ex=2;if(!ex){r=p.slice(0,4);why='06 正常回應 = 請求原封不動回傳'}}
+ else if(fc===16){const s=g16(0),n=g16(2),bc=p[4];if(n<1||n>123||bc!==n*2||p.length!==5+bc)ex=3;else if(!ok(s,n,10))ex=2;else{for(let i=0;i<n&&!ex;i++){const a=s+i,v=(p[5+i*2]<<8)|p[6+i*2];if(a===0&&v>7)ex=3;else if(a===1&&v>2000)ex=3;else if(a>=2&&a<=6)ex=2;else R[a]=v}if(!ex){r=p.slice(0,4);why='10 回應：起始位址＋數量'}}}
+ else if(fc===1){const s=g16(0),n=g16(2);if(n<1||n>2000)ex=3;else if(!ok(s,n,3))ex=2;else{const nb=Math.ceil(n/8);r=[nb];for(let i=0;i<nb;i++)r.push(0);for(let i=0;i<n;i++)if((R[0]>>(s+i))&1)r[1+(i>>3)]|=1<<(i&7);why='線圈 8 點一個位元組，第 1 點在最低位'}}
+ else if(fc===5){const a=g16(0),v=g16(2);if(v!==0xFF00&&v!==0)ex=3;else if(a>=3)ex=2;else{R[0]=v?R[0]|(1<<a):R[0]&~(1<<a);r=p.slice(0,4);why='05：FF00 = ON、0000 = OFF'}}
+ else ex=1;
+ if(id===0)return [null,'站號 0 = 廣播：寫入照做，但<b>誰都不回</b>'];
+ let out;if(ex){out=[1,fc|0x80,ex];why='<b class="bad">例外回應</b>：功能碼 | 0x80、例外碼 0'+ex+'（'+['','不支援的功能碼','位址不存在／唯讀','數量或數值不對'][ex]+'，FX5 手冊 附2 p.42）'}else out=[1,fc,...r];
+ const cc=crc16(out);out.push(cc&255,cc>>8);return [out,why]}
+function hx(v){return v.toString(16).toUpperCase().padStart(2,'0')}
+function show(a,kind){const col=['#5a4a12','#3c2a55'];return a.map((v,i)=>{let c=i<2?col[i]:(i>=a.length-2?'#5a1f1f':(kind==='q'&&i<6?'#173d55':'#1d4a2c'));return '<span class="fld" style="background:'+c+'">'+hx(v)+'</span>'}).join('')}
+function build(){const fc=+$('fc').value,id=+$('sid').value&255,a=+$('adr').value&65535,n=+$('qty').value;let q=[id,fc,a>>8,a&255];
+ $('lq').style.display=(fc===3||fc===1||fc===16||fc===4)?'':'none';$('lv').style.display=(fc===6||fc===5||fc===16)?'':'none';
+ const vals=$('val').value.split(',').map(s=>parseInt(s.trim()))
+  .filter(v=>!isNaN(v)).map(v=>v&65535);
+ if(fc===3||fc===1||fc===4)q.push(n>>8,n&255);else if(fc===6)q.push((vals[0]||0)>>8,(vals[0]||0)&255);else if(fc===5){const on=(vals[0]||0)?0xFF00:0;q.push(on>>8,on&255)}else if(fc===16){q.push(vals.length>>8,vals.length&255,vals.length*2);vals.forEach(v=>q.push(v>>8,v&255))}
+ const c=crc16(q);q.push(c&255,c>>8);if($('bad').checked)q[q.length-1]^=1;
+ $('req').innerHTML=show(q,'q')+'<div class="m">CRC = 0x'+c.toString(16).toUpperCase().padStart(4,'0')+' → 送 '+hx(c&255)+' '+hx(c>>8)+'（'+q.length+' 位元組 = '+(q.length*11/9.6).toFixed(1)+' ms）</div>';
+ const [r,why]=sim(q.slice());$('rsp').innerHTML=r?show(r,'r'):'<span class="m">（沒有回應）</span>';$('why').innerHTML=why+'<br><span class="m">模擬暫存器：'+R.join(', ')+'</span>'}
+build();
+function chk(){const a=$('hex').value.trim().split(/[\s,]+/).map(s=>parseInt(s,16)).filter(v=>!isNaN(v));if(a.length<3){$('hexr').textContent='至少 3 個位元組';return}
+ const c=crc16(a.slice(0,-2)),ok=a[a.length-2]===(c&255)&&a[a.length-1]===(c>>8);$('hexr').innerHTML='前 '+(a.length-2)+' 位元組算出 CRC = '+hx(c&255)+' '+hx(c>>8)+'　'+(ok?'<b class="ok">對</b>':'<b class="bad">不對（封包尾是 '+hx(a[a.length-2])+' '+hx(a[a.length-1])+'）</b>')}
+chk();
+/* ---------- 3. CRC 逐步 ---------- */
+let cb=[1,3,0,0,0,10],ci=0,ck=0,cr=0xFFFF,clog=[];
+function crst(){cb=[1,3,0,0,0,10];ci=0;ck=0;cr=0xFFFF;clog=['1. 載入 FFFF'];draw3()}
+function cstep(n){for(let s=0;s<n;s++){if(ci>=cb.length)break;if(ck===0){cr^=cb[ci];clog.push('2. 低位元組 XOR '+hx(cb[ci])+' → '+cr.toString(16).toUpperCase().padStart(4,'0'))}
+ const carry=cr&1;cr>>=1;if(carry)cr^=0xA001;clog.push('3. 右移，進位 '+carry+(carry?' → 4. XOR A001':'')+' → '+cr.toString(16).toUpperCase().padStart(4,'0'));ck++;if(ck===8){ck=0;ci++}}draw3()}
+function draw3(){const [g,W,H]=cx('c3');txt(g,'資料：',10,30,'#9aa5ae',13);cb.forEach((b,i)=>{g.fillStyle=i===ci?'#ffd84a':'#2f3b46';g.fillRect(70+i*50,12,44,26);txt(g,hx(b),92+i*50,31,i===ci?'#111':'#e9ecef',15,'center')});
+ txt(g,'CRC 暫存器（16 位元）',10,80,'#9aa5ae',13);for(let i=15;i>=0;i--){const x=20+(15-i)*42,on=(cr>>i)&1;g.fillStyle=on?'#4cc27a':'#2f3b46';g.fillRect(x,92,38,38);txt(g,String(on),x+19,117,on?'#111':'#9aa5ae',16,'center');txt(g,String(i),x+19,146,'#6b7680',10,'center')}
+ txt(g,'= 0x'+cr.toString(16).toUpperCase().padStart(4,'0'),20,190,'#4cc27a',26);txt(g,ci>=cb.length?'完成：送 '+hx(cr&255)+' '+hx(cr>>8)+'（低位元組先）':'第 '+(ci+1)+' 個位元組、第 '+ck+' 次移位',250,190,'#ffd84a',17);
+ txt(g,'多項式 0xA001 = 1010 0000 0000 0001',20,230,'#6b7680',13);$('m3').innerHTML=clog.slice(-6).join('<br>')}
+crst();
+/* ---------- 4. 時序 ---------- */
+function draw4(){const [g,W,H]=cx('c4');const bd=+$('bd').value,ch=11/bd*1000,t35=bd>19200?1.75:3.5*ch,req=8*ch,rsp=25*ch,wait=Math.ceil(t35)+1;
+ const tot=req+ch+wait+rsp+ch*2,X=t=>40+t/tot*660;
+ function bar(t0,t1,y,c,l){g.fillStyle=c;g.fillRect(X(t0),y,Math.max(2,X(t1)-X(t0)),26);txt(g,l,X(t0)+4,y+18,'#111',12)}
+ txt(g,'線上',4,52,'#9aa5ae',12);bar(0,req,34,'#ffd84a','請求 8 字');const tI=req+ch;g.fillStyle='#ff5a4e';g.fillRect(X(tI)-1,24,3,60);txt(g,'IDLE',X(tI),20,'#ff5a4e',12,'center');
+ const tS=req+t35;ln(g,[[X(req),95],[X(tS),95]],'#7fd0ff',2);txt(g,'3.5 字 = '+t35.toFixed(2)+' ms',X(req),112,'#7fd0ff',12);
+ const tx0=tI+wait;bar(tx0,tx0+rsp,34,'#4cc27a','回應 25 字');
+ txt(g,'PB13',4,170,'#9aa5ae',12);g.strokeStyle='#ff5a4e';g.lineWidth=3;g.beginPath();g.moveTo(X(0),180);g.lineTo(X(tx0),180);g.lineTo(X(tx0),150);g.lineTo(X(tx0+rsp),150);g.lineTo(X(tx0+rsp),180);g.lineTo(X(tot),180);g.stroke();
+ txt(g,'送',X(tx0)+6,146,'#ff5a4e',12);txt(g,'TC → 切回收',X(tx0+rsp),200,'#ff5a4e',12,'center');txt(g,'DMA 搬完（太早！）',X(tx0+rsp-ch*1.5),230,'#9aa5ae',11,'center');
+ $('m4').innerHTML='1 字 = '+ch.toFixed(3)+' ms<br>3.5 字 = '+t35.toFixed(2)+' ms'+(bd>19200?'（> 19200 規範用固定 1.75 ms）':'')+'<br>讀 10 個暫存器來回 ≈ '+(req+wait+ch+rsp).toFixed(1)+' ms'}
+draw4();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過意法半導體官方手冊、三菱 FX5 手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

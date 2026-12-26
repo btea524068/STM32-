@@ -1,0 +1,495 @@
+{
+ "id": "s04-P1",
+ "minutes": 300,
+ "goal": "把白羊座做成能直接接 FX5U 高速計數器的 A/B/Z 編碼器模擬器：看得懂 PSC×ARR 怎麼算、中斷怎麼 4 倍頻數位置、3.3V 怎麼安全推 24V 輸入，並能自己改站號、參數範圍、輸出極性。",
+ "deep": [
+  {
+   "h": "16 位元計時器怎麼裝得下 1 rpm：把時間拆成 (PSC+1)×(ARR+1)",
+   "body": "A 相半個週期要數的時脈＝72 MHz × 30 ÷ (rpm × PPR)。600 rpm、PPR 1000 只要 3600 拍，ARR 直接放得下；但 1 rpm、PPR 1 要 **2,160,000,000** 拍，16 位元的 ARR 最多 65536。所以 `EncCalc_Timing` 先找「讓 ARR 剛好裝得下的最小除頻」，再四捨五入算 ARR：除頻越小，每拍越短，頻率誤差越小（驗證紀錄：1 rpm 時 PSC=32958、ARR=65535，誤差 0.00005 %）。\n這就是 F103 版要同時改 PSC 的原因；L432 的 TIM2 是 32 位元，就不用拆。",
+   "plc": "像定位模組的「指令速度」換成脈波頻率，只是這裡你自己算分頻。",
+   "src": "RM0008 Rev21 §15.3.1 p.368、§7.2 p.92（計時器時脈 72 MHz）；enc_calc.c；驗證_專案1.txt [4]"
+  },
+  {
+   "h": "A/B 用硬體翻、位置用中斷數：分工的理由",
+   "body": "TIM2 通道 1、2 設「比對時翻轉」（OCxM＝011）。一段（0→ARR）裡 A 在 CCR＝1 翻、B 在半段後翻，所以差 90°。翻轉是計時器自己做，CPU 卡在 OLED 或 Modbus 也不會讓 A/B 抖。\n位置靠 CC1IF、CC2IF 中斷：A、B 每翻一次進一次 → **4 倍頻**，一圈 4×PPR 個計數，跟 FX5U 2 相 4 倍頻一致。代價是 20 kHz 時每秒 8 萬次中斷（推算 CPU 約 12～16%），所以頻率上限定 20 kHz，中斷裡只做加減、寫 Z／到點、到目標停。",
+   "plc": "計時器＝定位模組自己出脈波；中斷＝高速計數器當前值，不吃掃描。",
+   "src": "RM0008 Rev21 §15.3.8；stm32f103xe.h TIM_SR_CC1IF、TIM_CCMR1_OC1M；stm32f1xx_hal_tim.h TIM_OCMODE_TOGGLE"
+  },
+  {
+   "h": "換速為什麼不會出現怪波形：預載＋寫入時機",
+   "body": "PSC、ARR、CCR 都開預載：寫進去的是「下一輪」的值，要等計數器數到 ARR 回 0（更新事件）才一起生效（ARPE、OC1PE）。程式還挑時機：在每段「第一個邊緣」的中斷裡才寫新值，離下一次更新還有將近一整段，不會寫到一半剛好撞上更新。\n停止只清 CEN（不關通道），A、B 停在當時電位；下次啟動先讀 IDR 看 A、B 現在高低，決定這次誰先翻，所以停在半格再反轉，第一個邊緣方向也對（驗證紀錄 [2]）。",
+   "src": "RM0008 Rev21 §15.3.1 p.368、§15.3.8；enc_out.c write_timing／Enc_Start；驗證_專案1.txt [2][3]"
+  },
+  {
+   "h": "3.3V 推 24V 輸入：為什麼 A/B/Z 用 2N3904、到點用 PC817C",
+   "body": "FX5U 漏型輸入（S/S 接 +24V）：X 端被拉到 0V 才算 ON，要吸 5.3 mA；ON ≥ 3.5 mA、OFF ≤ 1.5 mA，高速輸入要求上升／下降 ≤ 1.25 µs。STM32 腳直接碰 24V 會壞，所以中間放 NPN 開集極。\n2N3904 基極 4.7 kΩ：IB ≈ (3.3−0.7)÷4.7k ≈ 0.55 mA，要吸 5.3 mA 只需 β≈10，一定飽和；10 kΩ 把基極拉到地，開機腳位還沒設好時保證 OFF。PC817C 是光耦能隔離，但光電晶體開關慢（µs～幾十 µs），只給「到點」這種慢訊號。",
+   "plc": "跟接 NPN 近接開關同一種接法：S/S 接 +24V（漏型）。",
+   "src": "MELSEC iQ-F FX5S/FX5UJ/FX5U/FX5UC 用戶手冊（硬件篇）§5.3 p.75～77；2N3904／PC817C 開關時間為一般值（未查資料表）"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "AFIO->MAPR",
+   "bits": "TIM2_REMAP[9:8]＝01 部分重映射 1（CH1/ETR→PA15、CH2→PB3）",
+   "why": "A、B 要從 J8 上的 PA15、PB3 出來；HAL 用 __HAL_AFIO_REMAP_TIM2_PARTIAL_1()",
+   "src": "stm32f103xe.h AFIO_MAPR_TIM2_REMAP_PARTIALREMAP1；stm32f1xx_hal_gpio_ex.h；RM0008 §9.3.7 表45 p.178～179"
+  },
+  {
+   "reg": "AFIO->MAPR",
+   "bits": "SWJ_CFG[26:24]＝010 關 JTAG、留 SWD（bit25）",
+   "why": "PA15、PB3、PB4 開機是 JTAG 腳，要關 JTAG 才能當 TIM2／GPIO 用",
+   "src": "stm32f103xe.h AFIO_MAPR_SWJ_CFG_JTAGDISABLE；RM0008 §9.3.5 p.176"
+  },
+  {
+   "reg": "TIM2->CCMR1",
+   "bits": "OC1M／OC2M＝011 比對時翻轉；OC1PE／OC2PE＝1 比較值預載",
+   "why": "一段裡 A、B 各翻一次；新 CCR 等更新事件才生效",
+   "src": "stm32f103xe.h TIM_CCMR1_OC1M_0/1、TIM_CCMR1_OC1PE；stm32f1xx_hal_tim.h TIM_OCMODE_TOGGLE"
+  },
+  {
+   "reg": "TIM2->SR",
+   "bits": "CC1IF（bit1）、CC2IF（bit2）；寫 0 清、寫 1 不影響（rc_w0）",
+   "why": "中斷裡用 TIM2->SR = ~hit 只清處理過的旗標，不會誤清別的",
+   "src": "stm32f103xe.h TIM_SR_CC1IF／CC2IF；enc_out.c Enc_TIM2_ISR"
+  },
+  {
+   "reg": "TIM2->EGR",
+   "bits": "UG（bit0）＝1 產生更新事件",
+   "why": "啟動前把預載的 PSC／ARR／CCR 立刻載入、計數歸 0",
+   "src": "stm32f103xe.h TIM_EGR_UG"
+  },
+  {
+   "reg": "GPIOB->BSRR",
+   "bits": "BS4（bit4）設 Z＝1；BR4（bit20）清 Z＝0",
+   "why": "一個寫入完成，不用讀-改-寫，中斷裡最快也不會跟主迴圈打架",
+   "src": "stm32f103xe.h GPIO_BSRR_BS4／BR4；enc_out.c z_write"
+  }
+ ],
+ "why": [
+  {
+   "title": "enc_calc.c：轉速 → PSC、ARR（16 位元裝不下就拆兩段）",
+   "file": "Core/Src/enc_calc.c",
+   "code": "uint32_t EncCalc_Timing(uint32_t half_clocks, uint32_t arr_max, EncTiming *out)\n{\n  uint32_t div;      /* PSC + 1 */\n  uint32_t cnt;      /* ARR + 1 */\n\n  /* 1. 最少要數 2 下（ARR = 1），比對點才放得下 */\n  if (half_clocks < 2U)   /* ① */\n  {\n    half_clocks = 2U;\n  }\n\n  /* 2. 預除頻取「剛好讓 ARR 裝得下」的最小值 → 解析度最好\n        div = 無條件進位(half_clocks ÷ (arr_max + 1)) */\n  div = (half_clocks + arr_max) / (arr_max + 1U);   /* ② */\n  if (div < 1U)\n  {\n    div = 1U;\n  }\n  if (div > 65536U)\n  {\n    div = 65536U;   /* PSC 最大 65535 */\n  }\n\n  /* 3. 再算計數值（四捨五入），夾在 2 ～ arr_max+1 */\n  cnt = (half_clocks + div / 2U) / div;   /* ③ */\n  if (cnt < 2U)\n  {\n    cnt = 2U;\n  }\n  if (cnt > arr_max + 1U)\n  {\n    cnt = arr_max + 1U;\n  }\n\n  out->psc = div - 1U;\n  out->arr = cnt - 1U;\n  return div * cnt;   /* ④ */\n}",
+   "notes": [
+    "① 至少數 2 拍：ARR＝1 時比對點 1 才放得下（第一個比對避開 0，0 那拍是更新事件）",
+    "② 除頻取「無條件進位(拍數 ÷ 65536)」→ 剛好讓 ARR 裝得下的最小除頻，解析度最好",
+    "③ 再用四捨五入算 ARR，誤差只剩半拍",
+    "④ 回傳實際拍數＝(PSC+1)×(ARR+1)，可以拿來算實際頻率誤差（模擬測試就是這樣驗）"
+   ]
+  },
+  {
+   "title": "enc_out.c：從停止開始轉，先看 A、B 現在的電位",
+   "file": "Core/Src/enc_out.c",
+   "code": "void Enc_Start(uint32_t rpm)\n{\n  bool a_high;\n  bool b_high;\n  if (running)\n  {\n    return;\n  }\n  a_high  = (ENC_A_GPIO_Port->IDR & ENC_A_Pin) != 0U;   /* ① */\n  b_high  = (ENC_B_GPIO_Port->IDR & ENC_B_Pin) != 0U;\n  a_first = EncCalc_AFirst(core.reverse, a_high, b_high);   /* ② */\n  first_flag = a_first ? TIM_SR_CC1IF : TIM_SR_CC2IF;\n\n  write_timing(rpm_to_timing(rpm));\n  TIM2->EGR = TIM_EGR_UG;                          /* 預載值生效、計數歸 0 */   /* ③ */\n  TIM2->SR = 0U;\n  timing_new = false;\n  target_hit = false;\n  running = true;\n  TIM2->CR1 |= TIM_CR1_CEN;   /* ④ */\n}",
+   "notes": [
+    "① 輸出腳一樣讀得到 IDR：知道停下來時 A、B 各是高還是低",
+    "② 正轉時 A、B 同電位就該 A 先翻、不同就 B 先翻；反轉相反（EncCalc_AFirst）",
+    "③ UG：預載的 PSC／ARR／CCR 立刻生效、計數歸 0，第一段長度就是對的",
+    "④ 最後才開 CEN，前面全部設好才開始出脈波"
+   ]
+  },
+  {
+   "title": "app.c：到點輸出的「保持時間」在主迴圈計",
+   "file": "Core/Src/app.c",
+   "code": "static void mark_task(void)\n{\n  if (Enc_TakeMarkHit())   /* ① */\n  {\n    t_mark = Tick_Ms();   /* ② */\n    mark_active = true;\n  }\n  if (mark_active && ((Tick_Ms() - t_mark) >= par.v[P_MARK_MS]))   /* ③ */\n  {\n    Enc_MarkOff();   /* ④ */\n    mark_active = false;\n  }\n}",
+   "notes": [
+    "① 中斷到點時只把 PA8 設 1、舉旗（mark_hit），不在中斷裡等時間",
+    "② 主迴圈拿到旗子才開始計時（像 PLC 的 TON 啟動）",
+    "③ 保持時間直接查參數 MARK_MS（Modbus 34、選單都改同一個）",
+    "④ Enc_MarkOff 關閉前先看中斷是不是又到點了；又到點就不關，下一輪重新計時（高速時輸出會一直 ON）"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "RS485 站號改 2（一條線接兩台）",
+   "how": "regmap.c 的 #define SLAVE_ID 1U 改 2U；FX5U ADPRW 的站號、閘道器輪詢表的站號一起改"
+  },
+  {
+   "want": "鮑率改 19200",
+   "how": "mb_port.h 的 MB_BAUD 和 main.c MX_USART3_UART_Init 的 huart3.Init.BaudRate 兩個都要改；FX5U 485 埠參數同步改。超過 19200 時 mb_port.c 的 3.5 字元改用固定 1750 µs"
+  },
+  {
+   "want": "參數範圍、預設、選單步距",
+   "how": "params.c 的 PARAM_DEF 表改那一行（最小、最大、預設、步距、停止才能改）；表的順序＝Modbus 位址 30＋順序，不能換順序；結構改了 params.h 的 PARAM_VERSION 要 +1"
+  },
+  {
+   "want": "A 相頻率上限拉高",
+   "how": "enc_calc.h 的 ENC_FMAX_HZ 20000UL；每個邊緣都進中斷，拉高 CPU 負載跟著升，OLED／Modbus 會變慢，要自己用邏輯分析儀確認"
+  },
+  {
+   "want": "OLED 更新快一點",
+   "how": "app.c 的 DRAW_MS 200U 改小；一次畫面約 25 ms，太小會拖慢 Modbus 回應"
+  }
+ ],
+ "tries": [
+  {
+   "q": "同一條 RS485 要接第二台模擬器，把這台改成站號 2。",
+   "hint": "站號定義在暫存器表那個檔，Modbus 從站設定會用到它。",
+   "answer": "改 regmap.c 的 SLAVE_ID。改完用 Modbus Poll 讀站號 1 會逾時、讀站號 2 會回。驗證紀錄 [6] 也測過「站號 2 → 不回」，表示收到別站的問句不會搶話。",
+   "answer_code": "/* Core/Src/regmap.c　第 10 行 */\n#define SLAVE_ID   2U"
+  },
+  {
+   "q": "到點輸出保持時間預設改成 100 ms、選單一格改 10 ms。",
+   "hint": "範圍、預設、步距都在同一張參數表。",
+   "answer": "改 params.c 的 MARK ms 那一行。注意：板子如果已經 SAVE FLASH 過，開機會用 Flash 裡存的值（參數有效就不用預設）；要看到新預設，在選單把值改掉再存，或用 CubeProgrammer 抹掉參數頁 0x0807F000。",
+   "answer_code": "/* Core/Src/params.c　PARAM_DEF 表 */\n  { \"MARK ms\",      5U,  1000U,   100U,  10U, false },"
+  },
+  {
+   "q": "有些 PLC 程式要 Z「平常 ON、過 0 點那段 OFF」。只改硬體層，讓 Z 輸出反相。",
+   "hint": "邏輯層照樣算 Z 該不該 ON，只在寫腳那一刻反過來。",
+   "answer": "在 enc_out.c 的 z_write 寫腳前把 on 反相。enc_core.c（邏輯層）、Modbus 線圈 3 仍是「邏輯上的 Z」，不受影響；這就是硬體層和邏輯層分開的好處。Enc_Init 開機時會呼叫一次 z_write，所以開機電位也會跟著反過來。",
+   "answer_code": "/* Core/Src/enc_out.c　z_write 改成 */\n#define Z_ACTIVE_LOW  1U   /* 1 = Z 反相：平常 ON、過 0 點那段 OFF */\n\nstatic void z_write(bool on)\n{\n  if (Z_ACTIVE_LOW != 0U)\n  {\n    on = !on;                                             /* 反相後再寫腳 */\n  }\n  if (on)\n  {\n    ENC_Z_GPIO_Port->BSRR = ENC_Z_Pin;                    /* 設 1 */\n  }\n  else\n  {\n    ENC_Z_GPIO_Port->BSRR = (uint32_t)ENC_Z_Pin << 16U;   /* 清 0 */\n  }\n}"
+  }
+ ],
+ "checks": [
+  "待機時萬用表量 2N3904 C 腳對 PLC 0V 約 24V（OFF）；按 K1 啟動後 PLC X0、X1 燈一閃一閃",
+  "邏輯分析儀：60 rpm × PPR 1000 → A 相 1000 Hz、A 超前 B 90°；DIR 改 1 後 B 超前 A",
+  "Z 每圈一次、寬＝Z WIDTH 個計數；到點 90° 時 PA8 每圈 ON 50 ms，LED2 同步",
+  "FX5U 2 相 4 倍頻跑 1 分鐘 60 rpm：計數＝4000 × 60＝240000，跑 10 分鐘不多不少",
+  "Modbus：FC03 讀 0～16 正常；運轉中寫 PPR（31）回例外 03；寫 20＝6 → 暫存器 21＝0x8006",
+  "SAVE FLASH 後斷電重開參數還在（序列埠 param: OK）；序列埠送 wdt 約 1 秒重開，停在故障 2"
+ ],
+ "faq": [
+  {
+   "q": "PLC 計數一直是 0",
+   "a": "依序查：① 白羊座 GND 有沒有接 PLC 0V（電晶體射極電流要回去）② FX5U S/S 是不是接 +24V（漏型）③ 量 2N3904 C 腳：待機約 24V、運轉時會在 0～24V 間跳 ④ GX Works3 高速計數器參數有沒有寫進 PLC、輸入有沒有指定到你接的 X。",
+   "tags": [
+    "PLC",
+    "計數",
+    "共地",
+    "S/S"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "PLC 一圈的計數是 PPR 不是 4×PPR",
+   "a": "PLC 高速計數器設成 1 倍頻了。本機位置是 4 倍頻（一圈 4×PPR），GX Works3 改 2 相 4 倍頻就一致。",
+   "tags": [
+    "倍頻",
+    "高速計數器"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "FX5U 的 S/S 接 0V 可以嗎？",
+   "a": "不行。S/S 接 0V 是源型（給 PNP 用），NPN 開集極只會把 X 拉到 0V，沒有電流流過，PLC 永遠 OFF。本專案只做 NPN：S/S 接 +24V。要接源型輸入得改 PNP 電路（韌體不用動）。",
+   "tags": [
+    "S/S",
+    "源型",
+    "漏型",
+    "PNP"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "高速時 PLC 少數",
+   "a": "A 相上限 20 kHz；再確認 FX5U 接的是高速輸入、輸入濾波設定、線不要太長。先降到 60 rpm 確認計數對，再逐步加速找出開始掉數的頻率。",
+   "tags": [
+    "高速",
+    "掉數",
+    "頻率"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "到點輸出 X3 沒反應",
+   "a": "PC817C 方向：圓點那邊 1 腳（陽極）接 220Ω→PA8，2 腳（陰極）接白羊座 GND；對面 4 腳（集極）接 X3、3 腳（射極）接 PLC 0V。轉速快時到點保持 50 ms 也要比 X3 輸入濾波長。",
+   "tags": [
+    "PC817",
+    "到點",
+    "PA8"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "Modbus 一直逾時",
+   "a": "① J5 三組跳線帽有沒有插 ② A、B 對調試試 ③ 兩邊都是 9600、偶同位、1 停止位（STM32 字長要選 9 Bits 含同位）④ 站號 1 ⑤ FX5U 從站回應逾時設 ≥ 100 ms。看 OLED 通訊頁 OK／ERR 哪個在加：ERR 加代表收到但壞掉（同位／CRC），都不動代表根本沒收到。",
+   "tags": [
+    "Modbus",
+    "RS485",
+    "逾時",
+    "J5"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "運轉中寫參數被拒絕",
+   "a": "正常：PPR、方向運轉中不能改（例外 03）；存 Flash（命令 6）運轉中會回 ACK 0x8006，因為抹頁 20～40 ms CPU 停住，中斷會漏數。先送命令 2 停止再改。",
+   "tags": [
+    "參數",
+    "例外",
+    "Flash"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "燒錄連不上",
+   "a": "J8 pin3↔pin5 跳線（BOOT0）插上再按 RST，STM32CubeProgrammer 選 UART、115200、Even；燒完要拔跳線再按 RST 才會跑程式。序列埠工具要關 DTR/RTS（USB1 的 DTR 接 BOOT0、RTS 接 NRST）。",
+   "tags": [
+    "燒錄",
+    "BOOT0",
+    "J8"
+   ],
+   "where": "video"
+  },
+  {
+   "q": "開機 Z 就是 ON",
+   "a": "正常：開機位置＝0，Z 寬 4 個計數內都是 ON，跟真編碼器停在 0 點一樣。不想要就先送命令 7 改位置，或照「改改看」第 3 題反相。",
+   "tags": [
+    "Z",
+    "開機"
+   ],
+   "where": "tries"
+  }
+ ],
+ "wiring": {
+  "summary": "要外接：A/B/Z 三路 2N3904 開集極到 FX5U X0/X1/X2、到點 PA8 經 PC817C 到 X3、白羊座 GND 接 PLC 0V；RS485 用板上 U2 端子接 FX5U 485 埠（J5 跳線插上）。",
+  "jumpers": [
+   "J5 三組跳線帽插上：USART3（PB10 TX、PB11 RX）和方向腳 PB13 接到板上 SP3485（要用 RS485 才需要）",
+   "燒錄時 J8 pin3↔pin5 跳線（BOOT0 拉高）＋按 RST；燒完拔掉再按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "PA15（J8-30）TIM2_CH1",
+    "to": "4.7kΩ → Q1 2N3904 基極（A 相）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PB3（J8-18）TIM2_CH2",
+    "to": "4.7kΩ → Q2 2N3904 基極（B 相）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PB4（J8-9）GPIO",
+    "to": "4.7kΩ → Q3 2N3904 基極（Z 相）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA8（J8-35 或 J2-1）GPIO",
+    "to": "220Ω → PC817C 第 1 腳（到點）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "GND（J8-7／8／10）",
+    "to": "麵包板 GND 軌＝PLC 0V（一定要共地）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "Q1／Q2／Q3 集極",
+    "to": "FX5U X0／X1／X2（建議接法）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PC817C 第 4 腳（集極）",
+    "to": "FX5U X3；第 3 腳（射極）→ PLC 0V",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PB10／PB11／PB13（USART3＋DE）",
+    "to": "板上 SP3485（J5 跳線）",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "U2 pin1（A）／pin2（B）",
+    "to": "FX5U 485 埠 SDA＋RDA／SDB＋RDB；SG 接白羊座 GND",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PB6／PB7 I2C1",
+    "to": "板上 OLED（SH1106）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA2／PC7／PA3",
+    "to": "板上旋鈕 A／B／按下",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA0／PC13",
+    "to": "板上 K1／K2",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "npn_out",
+    "pin": "PA15",
+    "q": "2N3904",
+    "rb": "4.7kΩ（基極 10kΩ 到 GND）",
+    "load": "FX5U X0（S/S 接 +24V 漏型）",
+    "name": "A 相",
+    "caption": "J8-30；射極接 GND"
+   },
+   {
+    "type": "npn_out",
+    "pin": "PB3",
+    "q": "2N3904",
+    "rb": "4.7kΩ（基極 10kΩ 到 GND）",
+    "load": "FX5U X1",
+    "name": "B 相",
+    "caption": "J8-18"
+   },
+   {
+    "type": "npn_out",
+    "pin": "PB4",
+    "q": "2N3904",
+    "rb": "4.7kΩ（基極 10kΩ 到 GND）",
+    "load": "FX5U X2（預置／清 0）",
+    "name": "Z 相",
+    "caption": "J8-9"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA8 → 220Ω",
+      "b": "PC817C 1 腳（陽極）",
+      "note": "LED 約 8 mA"
+     },
+     {
+      "a": "PC817C 2 腳（陰極）",
+      "b": "白羊座 GND",
+      "note": ""
+     },
+     {
+      "a": "PC817C 4 腳（集極）",
+      "b": "FX5U X3",
+      "note": "一般輸入"
+     },
+     {
+      "a": "PC817C 3 腳（射極）",
+      "b": "PLC 0V",
+      "note": "光耦這一路是隔離的"
+     }
+    ],
+    "caption": "到點輸出：光耦（慢訊號才用）"
+   },
+   {
+    "type": "relay",
+    "pin": "PA8",
+    "module": "SRD-05VDC-SL-C 5V 1 路模組（跳 H 觸發）：IN←J2-1、VCC←J2-2 +5V、GND←J2-3",
+    "caption": "選用：要真正的乾接點時；動作約 10 ms，不能當高速訊號"
+   },
+   {
+    "type": "rs485",
+    "tx": "PB10",
+    "rx": "PB11",
+    "de": "PB13",
+    "chip": "SP3485（板上，J5 跳線）",
+    "term": "白羊座 R9 120Ω 固定；FX5U 端 110Ω",
+    "caption": "站號 1、9600 8E1"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "A 相",
+      "b": "X0",
+      "note": "高速計數 A 相（建議）"
+     },
+     {
+      "a": "B 相",
+      "b": "X1",
+      "note": "高速計數 B 相（建議）"
+     },
+     {
+      "a": "Z 相",
+      "b": "X2",
+      "note": "預置／清 0（建議）"
+     },
+     {
+      "a": "到點",
+      "b": "X3",
+      "note": "一般輸入，濾波預設 10 ms"
+     },
+     {
+      "a": "S/S",
+      "b": "+24V",
+      "note": "漏型＝給 NPN 用"
+     },
+     {
+      "a": "0V",
+      "b": "白羊座 GND",
+      "note": "共地"
+     }
+    ],
+    "caption": "FX5U 側建議接法：X0～X3 只是例子，A/B/預置實際用哪個 X 照 GX Works3 高速計數器參數（應用篇 第 26 章 p.234 起）"
+   }
+  ],
+  "breadboard": [
+   "1. 先斷電。麵包板一條藍色（－）軌當「共地」：杜邦線從白羊座 J8-7（GND）插到這條軌。",
+   "2. A 相：2N3904 平面朝自己、腳朝下（左 E、中 B、右 C），插在第 10、11、12 排的 e 孔（E＝10、B＝11、C＝12）。",
+   "3. 4.7kΩ 一腳插 b11（基極排），另一腳插 b6；杜邦線從 J8-30（PA15）插 a6。",
+   "4. 10kΩ 立著插：一腳 d11（基極）、一腳折下來插 d10（射極排）＝基極拉到地。",
+   "5. 短跳線 a10 → 藍色 GND 軌（射極接地）。",
+   "6. 先只接這一路就測：第 12 排（集極）接到 FX5U X0、24V 0V 接 GND 軌後通電，待機時萬用表量第 12 排對 GND 軌約 24V（OFF），按 K1 啟動後 X0 燈會閃。",
+   "7. B 相照抄：2N3904 插 e18／e19／e20，4.7kΩ b19↔b14，J8-18（PB3）插 a14，10kΩ d19↔d18，a18 → GND 軌。",
+   "8. Z 相照抄：2N3904 插 e26／e27／e28，4.7kΩ b27↔b22，J8-9（PB4）插 a22，10kΩ d27↔d26，a26 → GND 軌。",
+   "9. 到點：PC817C 跨在中間溝槽，圓點（1 腳）在 e34、2 腳 e35，對面 4 腳 f34、3 腳 f35。220Ω b34↔b30，J8-35（PA8）插 a30；c35 → GND 軌。",
+   "10. 接 PLC：a12 → X0、a20 → X1、a28 → X2、j34（PC817C 4 腳）→ X3、j35（3 腳）→ PLC 0V；24V 電源 0V 也拉一條到麵包板 GND 軌；FX5U 的 S/S 接 +24V。",
+   "11. （選用）繼電器模組：IN 接 J2-1、VCC 接 J2-2、GND 接 J2-3，模組跳線設 H；COM／NO 就是乾接點。",
+   "12. RS485：J5 三組跳線帽插上，U2 pin1（A）接 FX5U SDA＋RDA、pin2（B）接 SDB＋RDB、SG 接白羊座 GND（雙絞線最好）。"
+  ],
+  "parts": [
+   {
+    "name": "NPN 電晶體 2N3904",
+    "spec": "TO-92（VCEO 40V、IC 200mA）",
+    "qty": 3,
+    "note": "A、B、Z 輸出級"
+   },
+   {
+    "name": "電阻 4.7kΩ",
+    "spec": "1/4W 金屬膜 1%",
+    "qty": 3,
+    "note": "電晶體基極"
+   },
+   {
+    "name": "電阻 10kΩ",
+    "spec": "1/4W 金屬膜 1%",
+    "qty": 3,
+    "note": "基極下拉到地"
+   },
+   {
+    "name": "光耦 PC817C",
+    "spec": "DIP-4，CTR 200～400% 等級",
+    "qty": 1,
+    "note": "到點輸出"
+   },
+   {
+    "name": "電阻 220Ω",
+    "spec": "1/4W 金屬膜 1%",
+    "qty": 1,
+    "note": "光耦 LED 限流"
+   },
+   {
+    "name": "（選用）繼電器模組 SRD-05VDC-SL-C",
+    "spec": "5V 1 路、有 H/L 觸發跳線",
+    "qty": 1,
+    "note": "要真正的乾接點時"
+   },
+   {
+    "name": "（選用）USB-RS485 轉接頭",
+    "spec": "CH340／FT232 皆可，A/B 兩線",
+    "qty": 1,
+    "note": "沒有 PLC 時用電腦 Modbus Poll 測"
+   }
+  ],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 跳線＋按 RST，STM32CubeProgrammer 選 UART、115200、Even，燒 zip 最上層「專案1_直接燒錄.hex」；拔跳線按 RST → OLED 顯示 IDLE、0.00 deg。",
+   "序列埠（115200，關 DTR/RTS）看到 === 04 P1 Encoder Simulator v1.00 ===，第一次開機 param: EMPTY。",
+   "操作：K1 啟動／停止；K2 待機＝回原點、運轉中＝急停；故障時 K1 按住 2 秒復歸。按旋鈕進設定選單，SAVE FLASH 只能停止時存。",
+   "GX Works3：高速計數器設 2 相 4 倍頻（A＝X0、B＝X1，預置用 X2），參數寫入 PLC 後重新上電。",
+   "GX Works3 485 埠（FX5 MODBUS 通信篇 §6.1 p.23）：MODBUS_RTU、偶數同位、停止位元 1、9600bps、本站號 0（主站）、從站回應逾時 ≥ 100 ms；ADPRW 一次只能跑一個（§8.2 p.39），用 CASE 輪流。",
+   "沒有 PLC：USB-RS485＋Modbus Poll，讀站號 1 位址 0～16，寫 20＝1 啟動、寫 30＝300 改速。"
+  ]
+ },
+ "sources": [
+  "RM0008 Rev21：§15.3.1 p.368、§15.3.8（輸出比較、預載）、§9.3.7 表45 p.178～179（TIM2 部分重映射）、§9.3.5 p.176（JTAG/SWD）、§7.2 p.92（計時器時脈）",
+  "MELSEC iQ-F FX5S/FX5UJ/FX5U/FX5UC 用戶手冊（硬件篇）§5.3 p.75～77（輸入規格、漏型接線）",
+  "FX5 用戶手冊（應用篇）第 26 章 p.234 起（高速計數器）",
+  "FX5 用戶手冊（MODBUS 通信篇）§4.1 p.16～17、附2 p.41～42、§5.3 p.21、§6.1 p.23、§7.1 p.28～30、§8.2 p.39",
+  "stm32f103xe.h、stm32f1xx_hal_gpio_ex.h、stm32f1xx_hal_tim.h（意法半導體官方原始碼）",
+  "白羊座原理圖 V1.2（J8、J2、U2、J5）；專案1 原始碼 enc_calc.c、enc_out.c、app.c、regmap.c、params.c；驗證_專案1.txt"
+ ]
+}

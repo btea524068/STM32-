@@ -1,0 +1,487 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>專案 1　編碼器模擬器完整版</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.fld{display:inline-block;padding:3px 6px;margin:2px;border-radius:5px;font-family:monospace;font-size:14px}
+.svgw{background:#0d1012;border-radius:10px}
+select,input[type=number],input[type=text]{background:#0d1012;color:var(--ink);border:1px solid #4b5a68;border-radius:6px;padding:4px 6px;font-size:15px}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.blk{cursor:pointer}.blk:hover rect{stroke:#ffd84a;stroke-width:2}.lay{font-size:12px;fill:#9aa5ae}
+.oled{background:#000;border-radius:8px;padding:8px;display:inline-block;border:3px solid #333}
+.st{display:inline-block;padding:4px 10px;border-radius:14px;background:#2f3b46;margin:2px;font-size:14px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大型專案 · 白羊座 STM32F103VET6 · 專案 1</div><h1>編碼器模擬器完整版</h1>
+<div class="goal"><span>做出：一台獨立小設備，當 PLC 的主軸編碼器（A/B/Z、NPN 集極開路），到設定角度給一個點，OLED 設定、RS485 Modbus 讓 PLC 讀寫</span><span>用到：01 入門＋02 進階＋03 第 8 課 的模組，一個都沒有從零寫</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#arch">架構</a><a href="#live">動起來</a><a href="#time">時序</a><a href="#sfc">狀態機</a><a href="#reg">暫存器表</a><a href="#fx">FX5U</a><a href="#wire">接線</a><a href="#bom">零件</a><a href="#menu">選單</a><a href="#burn">燒錄檔</a><a href="#code">程式</a><a href="#tips">訣竅</a><a href="#assy">組裝測試</a><a href="#pass">過關</a><a href="#ext">擴充</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>2 分鐘看懂整台機器</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="arch"><h2><span class="n">1</span>系統架構：點任何一塊，看它做什麼、哪一課學的</h2>
+<div class="row"><div class="col" style="flex:2"><svg id="sv1" viewBox="0 0 760 470" class="svgw" width="760"></svg></div>
+<div class="col"><div class="card" id="ai" style="min-height:300px"><b class="y">點左邊的方塊</b><br>黃框 = 邏輯層（純計算，電腦上能測）<br>藍框 = 硬體層（碰暫存器）<br>灰 = 外面的東西</div></div></div>
+<div class="tip">規則跟 PLC 一樣：<b>誰下命令都走同一個入口</b>。K1/K2、旋鈕選單、Modbus、序列埠 → <span class="mono">Reg_Command()</span> → 狀態機。像 HMI 按鈕、外部按鈕、上位機都寫同一個 M 點，不會打架。</div>
+<script>
+const AB=[
+ ['in','K1／K2／旋鈕',20,30,150,46,'h','key.c 去彈跳＋上升沿、knob.c 1 ms 讀 A/B 查表解碼。K1 啟動／停止（故障按住 2 秒復歸）；K2 待機回原點、運轉中急停；旋鈕轉換頁、按進選單。','01 第 2 課 按鍵、第 7 課 旋鈕','key.c、knob.c'],
+ ['oled','OLED 1.3"',20,100,150,46,'h','SH1106 I2C1 400 kHz。主畫面大字角度、位置頁、通訊頁、設定選單。整頁送一次約 25 ms，所以每 200 ms 才畫一次。','01 第 6 課 OLED','oled.c、font.c'],
+ ['beep','蜂鳴器',20,170,150,40,'h','TIM7 中斷翻 PC3：按鍵嗶一聲、存檔嗶兩聲、故障嗶三聲。','01 第 5 課（PC3 沒計時器通道，用 TIM7）','beep.c'],
+ ['con','USB1 序列埠',20,234,150,46,'h','115200：st 看狀態、r 讀／w 寫暫存器（跟 Modbus 同一套規則）、boot 進 Bootloader。','01 第 4 課、03 第 8 課（boot）','console.c、boot_req.c'],
+ ['tick','TIM6 1 ms',20,304,150,40,'h','時基：HAL_GetTick 以外，自己的 1 ms 中斷掃按鍵、旋鈕、蜂鳴器計時。','01 第 3 課','tick.c'],
+ ['wdg','IWDG 看門狗',20,368,150,46,'h','主迴圈每圈餵；卡住約 1 秒自動重開，開機看到是看門狗重開 → 停在故障 2，PLC 讀得到。','02 第 8 課','wdg.c'],
+ ['menu','選單 menu',220,30,150,46,'l','監看頁 3 頁＋設定 14 項。範圍、步距都查 params.c 那張表；PPR／方向運轉中鎖住（跟 Modbus 同一條規則）。電腦上測 15 項。','02 第 8 課 選單 → 改成「表驅動」','menu.c'],
+ ['par','參數表 params',220,110,150,46,'l','10 個參數的最小／最大／預設／步距／停止才能改。選單、Modbus、Flash 檢查共用一張表，範圍只寫一次。','新（02 第 8 課 param_valid 的延伸）','params.c'],
+ ['mc','狀態機 machine',220,190,150,56,'l','待機／運轉／回原點(定位)／故障，像 SFC。加減速、回原點逾時、轉速被 20 kHz 壓住都在這裡。','02 第 8 課 狀態機（改寫成編碼器用）','machine.c'],
+ ['reg','暫存器表 regmap',220,280,150,56,'l','Modbus 的「軟元件分配表」：0～19 狀態、20 命令、30～39 參數、線圈 0～4。例外碼 02／03 規則。v1.00 編號固定。','02 第 6 課 回呼表 → 本專案的表','regmap.c'],
+ ['calc','換算 enc_calc',220,370,150,46,'l','rpm → PSC/ARR、角度 ↔ 計數、20 kHz 轉速上限。','白羊座編碼器模擬器 v1.0（沿用＋擴充）','enc_calc.c'],
+ ['core','邊緣處理 enc_core',410,30,150,56,'l','每個 A/B 邊緣：位置 ±1、圈數、Z 寬度、到點、到目標停。在中斷裡跑，但本身是純邏輯 → 電腦上一個邊緣一個邊緣測。','新（v1.0 中斷的邏輯抽出來）','enc_core.c'],
+ ['out','TIM2 編碼器輸出',410,110,150,66,'h','輸出比較「比對時翻轉」：A=PA15、B=PB3 由硬體翻（沒抖動）。CC1/CC2 中斷數每個邊緣、寫 Z=PB4、到點=PA8。','v1.0＋02 第 5 課（TIM2 重映射）','enc_out.c'],
+ ['mb','Modbus RTU',410,200,150,56,'h','USART3＋DMA＋IDLE 收一包、CRC16、等 3.5 字元回、PB13 方向腳等 TC 才切回收。','02 第 6 課（原封不動）','modbus_rtu.c、mb_port.c、crc16.c'],
+ ['fl','Flash 參數',410,280,150,56,'h','頁 0x0807F000（倒數第二頁）：魔術字＋版本＋長度＋CRC。壞資料一律用預設值。最後一頁留給 Bootloader 有效標記。','02 第 8 課＋03 第 8 課 分區','param_flash.c'],
+ ['bl','Bootloader',410,370,150,46,'h','同一份程式出兩個檔：直接燒 hex（0x08000000）、給 Bootloader 的 bin（0x08004000、VTOR）。','03 第 8 課','system_stm32f1xx.c、兩個 .ld'],
+ ['if','介面電路',600,90,140,56,'x','3.3 V 推不動 24 V 輸入：A/B/Z 用 NPN 電晶體（快），到點用 PC817 光耦（隔離）。見「接線」。','本專案','（硬體）'],
+ ['plc','PLC 高速計數器',600,190,140,56,'x','FX5U X0～X5（32M）／X0～X7 是 200 kHz 高速輸入（硬體篇 p.75）。2 相 4 倍頻計數 = 本機 4×PPR 一圈。','FX5 硬體篇 §5.3','（PLC）'],
+ ['gw','PLC／閘道器',600,290,140,56,'x','FX5U 內建 RS-485 用 ADPRW 讀寫；或 04 專案 2 的 H563ZI 乙太網閘道器輪詢這台。','02 第 6 課、04 專案 2','（外部）'],
+];
+const AL=[['in','menu'],['menu','mc'],['menu','par'],['reg','mc'],['con','reg'],['mc','out'],['out','core'],['calc','out'],['out','if'],['if','plc'],['mb','reg'],['mb','gw'],['par','fl'],['in','mc']];
+(function(){const sv=$('sv1');let o='<defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#9aa5ae"/></marker></defs>';
+const P={};AB.forEach(b=>P[b[0]]=b);
+o+='<text x="95" y="20" class="lay" text-anchor="middle">人機／系統</text><text x="295" y="20" class="lay" text-anchor="middle">邏輯層（app.c 串起來）</text><text x="485" y="20" class="lay" text-anchor="middle">硬體層</text><text x="670" y="20" class="lay" text-anchor="middle">外面</text>';
+AL.forEach(([a,b])=>{const A=P[a],B=P[b];const ax=A[2]+A[4]/2,ay=A[3]+A[5]/2,bx=B[2]+B[4]/2,by=B[3]+B[5]/2;
+ let x1=ax,y1=ay,x2=bx,y2=by;if(Math.abs(bx-ax)>40){x1=ax+(bx>ax?A[4]/2:-A[4]/2);x2=bx-(bx>ax?B[4]/2:-B[4]/2);}else{y1=ay+(by>ay?A[5]/2:-A[5]/2);y2=by-(by>ay?B[5]/2:-B[5]/2);}
+ o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#5b6670" stroke-width="1.6" marker-end="url(#ar)"/>`;});
+AB.forEach(b=>{const col=b[6]=='l'?'#ffd84a':(b[6]=='h'?'#7fd0ff':'#9aa5ae');
+ o+=`<g class="blk" onclick="ainfo('${b[0]}')"><rect x="${b[2]}" y="${b[3]}" width="${b[4]}" height="${b[5]}" rx="8" fill="#252c33" stroke="${col}" stroke-width="1.4"/><text x="${b[2]+b[4]/2}" y="${b[3]+b[5]/2+5}" fill="#e9ecef" font-size="14" text-anchor="middle">${b[1]}</text></g>`;});
+sv.innerHTML=o;})();
+function ainfo(id){const b=AB.find(x=>x[0]==id);$('ai').innerHTML=`<div class="big" style="font-size:20px">${b[1]}</div><p>${b[7]}</p><p><span class="y">哪一課學的：</span>${b[8]}</p><p><span class="b">檔案：</span><span class="mono">${b[9]}</span></p><p class="m">${b[6]=='l'?'邏輯層：不 include main.h、不碰暫存器 → 模擬測試直接編譯這個檔':(b[6]=='h'?'硬體層：換板子只改這種檔':'板子外面')}</p>`;}
+</script></section>
+
+<section id="live"><h2><span class="n">2</span>動起來看：伺服軸轉、A/B/Z 出去、PLC 計數、到點亮燈</h2>
+<canvas id="c2" width="1000" height="380"></canvas>
+<div class="row" style="margin-top:8px"><div class="col"><label>轉速（慢動作）<span id="l2r" class="y"></span></label><input type="range" id="r2" min="1" max="60" value="12" oninput="lv()">
+<label>PPR（看得清楚用小的）<select id="p2" onchange="lv(1)"><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label>
+<label>到點角度 <span id="l2m" class="y"></span></label><input type="range" id="m2" min="0" max="359" value="90" oninput="lv()"></div>
+<div class="col"><button class="btn" onclick="cmd2('start')">K1 啟動／停止</button> <button class="btn" onclick="cmd2('home')">K2 回原點</button> <button class="btn" onclick="cmd2('dir')">換方向（停止時）</button>
+<p class="mono" id="t2"></p><div class="card">PLC 那邊看到的：<b>計數 = 4 × PPR × 圈數</b>（2 相 4 倍頻）。到點角度一到，PA8 出一個點（保持 50 ms），LED2 跟著亮。Z 每圈一次，PLC 可以拿來預置（清 0）。</div></div></div></section>
+<script>
+let L={rpm:12,ppr:8,mark:90,run:false,rev:false,home:false,pos:0,tot:0,acc:0,mk:0,mkT:-1,hist:[],t:0};
+function lv(r){L.rpm=+$('r2').value;L.mark=+$('m2').value;$('l2r').textContent=L.rpm+' rpm';$('l2m').textContent=L.mark+'°';if(r){if(L.run){$('p2').value=L.ppr;}else{L.ppr=+$('p2').value;L.pos=0;}}}
+function cmd2(c){if(c=='start'){L.run=!L.run;L.home=false;}if(c=='home'&&!L.run){L.home=true;L.run=true;}if(c=='dir'&&!L.run)L.rev=!L.rev;}
+function ab(p){const q=((p%4)+4)%4;return [[0,0],[1,0],[1,1],[0,1]][q];}
+function tick2(){const cpr=4*L.ppr;const dt=1/60;L.t+=dt;
+ if(L.run){const sp=(L.home?Math.min(L.rpm,6):L.rpm)/60*cpr*dt;L.acc+=sp;
+  while(L.acc>=1){L.acc-=1;L.pos+=L.rev?-1:1;L.tot+=L.rev?-1:1;L.pos=(L.pos+cpr)%cpr;
+   const mp=Math.round(L.mark/360*cpr)%cpr;if(L.pos==mp){L.mk++;L.mkT=L.t;}
+   if(L.home&&L.pos==0){L.run=false;L.home=false;L.acc=0;break;}}}
+ const [a,b]=ab(L.pos);const z=L.pos<1?1:0;const m=(L.mkT>=0&&L.t-L.mkT<0.05*6)?1:0;
+ L.hist.push([a,b,z,m]);if(L.hist.length>360)L.hist.shift();draw2(a,b,z,m);}
+function draw2(a,b,z,m){const [g,W,H]=cx('c2');const cpr=4*L.ppr;const ang=L.pos/cpr*2*Math.PI;
+ const X=150,Y=190,R=120;g.fillStyle='#0d1012';g.fillRect(0,0,W,H);
+ txt(g,'伺服軸（模擬）',X,30,'#9aa5ae',14,'center');
+ g.save();g.translate(X,Y);g.rotate(ang);g.fillStyle='#2f3b46';g.beginPath();g.arc(0,0,R,0,7);g.fill();
+ for(let i=0;i<L.ppr;i++){g.save();g.rotate(i/L.ppr*2*Math.PI);g.fillStyle='#0d1012';g.fillRect(-6,-R+4,12,22);g.restore();}
+ g.fillStyle='#ffd84a';g.fillRect(-3,-R-2,6,30);g.restore();
+ g.strokeStyle='#ff5a4e';g.lineWidth=3;const ma=L.mark/180*Math.PI;ln(g,[[X+Math.sin(ma)*(R+6),Y-Math.cos(ma)*(R+6)],[X+Math.sin(ma)*(R+24),Y-Math.cos(ma)*(R+24)]],'#ffa94d',4);
+ txt(g,'到點 '+L.mark+'°',X+Math.sin(ma)*(R+30),Y-Math.cos(ma)*(R+30),'#ffa94d',13,'center');
+ txt(g,'0° Z',X,Y-R-14,'#ffd84a',13,'center');
+ txt(g,(L.pos/cpr*360).toFixed(1)+'°',X,Y+8,'#e9ecef',26,'center');
+ // 波形
+ const x0=330,w=440,rows=[['A  PA15',0,'#ffd84a'],['B  PB3',1,'#7fd0ff'],['Z  PB4',2,'#4cc27a'],['到點 PA8',3,'#ffa94d']];
+ rows.forEach((r,i)=>{const y=60+i*62;txt(g,r[0],x0,y-12,r[2],13);const pts=[];L.hist.forEach((hh,k)=>{const xx=x0+k*w/360;const yy=y+28-hh[r[1]]*26;pts.push([xx,yy]);});if(pts.length)ln(g,pts,r[2],2);});
+ // PLC
+ g.fillStyle='#252c33';g.fillRect(800,40,180,300);txt(g,'FX5U',890,66,'#e9ecef',16,'center');
+ txt(g,'高速計數器',890,100,'#9aa5ae',13,'center');txt(g,String(L.tot),890,134,'#ffd84a',26,'center');
+ txt(g,'= 4×'+L.ppr+'×圈數',890,156,'#9aa5ae',12,'center');
+ [['X0 A',a],['X1 B',b],['X2 Z',z],['X3 到點',m]].forEach((q,i)=>{g.fillStyle=q[1]?'#4cc27a':'#3a444d';g.beginPath();g.arc(830,190+i*34,9,0,7);g.fill();txt(g,q[0],850,195+i*34,'#e9ecef',13);});
+ $('t2').textContent=`位置 ${L.pos}/${cpr}　累計 ${L.tot}　到點次數 ${L.mk}　${L.run?(L.home?'回原點中':'運轉'):'待機'}　${L.rev?'反轉':'正轉'}`;}
+lv(1);setInterval(tick2,1000/60);tick2();
+</script>
+
+<section id="time"><h2><span class="n">3</span>時序：計時器怎麼「自己」生出 A/B，中斷在什麼時候進來</h2>
+<canvas id="c3" width="1000" height="360"></canvas>
+<div class="row" style="margin-top:8px"><div class="col"><label>轉速 rpm <span id="l3r" class="y"></span></label><input type="range" id="r3" min="1" max="6000" value="600" oninput="t3()">
+<label>PPR <input type="number" id="p3" value="1000" min="1" max="10000" oninput="t3()" style="width:90px"></label></div>
+<div class="col"><table id="tb3"></table></div></div>
+<ol class="steps"><li>TIM2 從 0 數到 <b>ARR</b> 再回 0，這一圈叫「一段」= A 相<b>半個週期</b>。數到 <b>CCR1</b> 時 A（PA15）自己翻、數到 <b>CCR2</b> 時 B（PB3）自己翻：CCR 一個在第 1 拍、一個在半段後 → 差 90°（RM0008 §15.3.8）</li>
+<li>A、B 由硬體翻，<b>CPU 忙不忙都不影響</b>，邊緣只會落在 72 MHz ÷ (PSC+1) 的格子上（PSC=0 時 13.9 ns）</li>
+<li>每翻一次 TIM2 進一次中斷（CC1IF、CC2IF）→ 位置 ±1、Z、到點在中斷裡寫腳位 → 比 A/B <b>晚約 1 µs</b>（推算：進中斷 12 拍＋約 40 個指令，Flash 2 等待）</li>
+<li>換速：PSC、ARR、CCR 都有預載，寫進去要等「數到 ARR 回 0」那一刻才一起生效 → 換速不會出現半個怪週期（模擬測試第 3 組）</li>
+<li>上限 <b>A 相 20 kHz</b>：每秒 8 萬個邊緣 = 8 萬次中斷，每次約 1.5～2 µs → CPU 約 12～16%；再快中斷間隔（12.5 µs）就太擠，Modbus、OLED 會被拖慢</li></ol></section>
+<script>
+function tm(rpm,ppr){const half=Math.round(72e6*30/(rpm*ppr));let div=Math.ceil(half/65536);if(div<1)div=1;if(div>65536)div=65536;let cnt=Math.round(half/div);if(cnt<2)cnt=2;if(cnt>65536)cnt=65536;return {half,psc:div-1,arr:cnt-1,real:div*cnt};}
+function t3(){let rpm=+$('r3').value,ppr=Math.max(1,Math.min(10000,+$('p3').value||1));const lim=Math.min(6000,Math.floor(20000*60/ppr));const lt=rpm>lim;if(lt)rpm=lim;
+ $('l3r').textContent=$('r3').value+(lt?' → 被壓到 '+lim:'');const T=tm(rpm,ppr);const f=rpm*ppr/60;
+ const rows=[['A 相頻率',f.toFixed(1)+' Hz'],['PSC／ARR',T.psc+' ／ '+T.arr],['CCR 先／後','1 ／ '+(1+Math.floor((T.arr+1)/2))],['半週期（一段）',(T.real/72).toFixed(2)+' µs'],['邊緣間隔（1/4 週期）',(T.real/144).toFixed(2)+' µs'],['中斷次數',Math.round(4*f)+' 次/秒'],['CPU 約',(4*f*1.7e-6*100).toFixed(1)+' %'],['這個 PPR 最高',lim+' rpm']];
+ $('tb3').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td class="mono y">${r[1]}</td></tr>`).join('');
+ const [g,W,H]=cx('c3');g.fillStyle='#0d1012';g.fillRect(0,0,W,H);const x0=110,w=860,seg=w/4;
+ // 計數器鋸齒
+ txt(g,'TIM2 CNT',10,60,'#9aa5ae',13);for(let k=0;k<4;k++){ln(g,[[x0+k*seg,90],[x0+(k+1)*seg,20],[x0+(k+1)*seg,90]],'#5b6670',2);}
+ const c2=0.5;g.setLineDash([4,4]);ln(g,[[x0,85],[x0+w,85]],'#ffd84a',1);ln(g,[[x0,55],[x0+w,55]],'#7fd0ff',1);g.setLineDash([]);
+ txt(g,'CCR1=1',x0+w+4,89,'#ffd84a',11);txt(g,'CCR2',x0+w+4,59,'#7fd0ff',11);txt(g,'ARR='+T.arr,x0+w-60,16,'#9aa5ae',11);
+ const sig=[['A',150,'#ffd84a',0],['B',200,'#7fd0ff',c2],['Z',250,'#4cc27a',-1],['中斷',300,'#ff5a4e',-2]];
+ let a=0;const pa=[[x0,150]];for(let k=0;k<4;k++){const x=x0+k*seg+2;pa.push([x,150-a*30]);a^=1;pa.push([x,150-a*30]);}pa.push([x0+w,150-a*30]);ln(g,pa,'#ffd84a',2);
+ let b=0;const pb=[[x0,200]];for(let k=0;k<4;k++){const x=x0+k*seg+seg/2;pb.push([x,200-b*30]);b^=1;pb.push([x,200-b*30]);}pb.push([x0+w,200-b*30]);ln(g,pb,'#7fd0ff',2);
+ ln(g,[[x0,250],[x0+seg+10,250],[x0+seg+10,220],[x0+3*seg+10,220],[x0+3*seg+10,250],[x0+w,250]],'#4cc27a',2);
+ for(let k=0;k<4;k++){[2,seg/2].forEach(d=>{g.fillStyle='#ff5a4e';g.fillRect(x0+k*seg+d+6,280,6,22);});}
+ sig.forEach(s=>txt(g,s[0],10,s[1]-8,s[2],14));
+ txt(g,'← 一段 = 半週期 '+(T.real/72).toFixed(1)+' µs →',x0+seg/2,120,'#9aa5ae',12,'center');
+ txt(g,'Z 寬 4 計數（例）：在中斷裡寫，比 A 晚約 1 µs',x0+seg+20,215,'#4cc27a',12);
+ txt(g,'每個紅塊 = 一次 TIM2 中斷（位置 ±1）',x0,330,'#ff5a4e',12);
+}
+t3();
+</script>
+
+<section id="sfc"><h2><span class="n">4</span>狀態機：像 SFC，按按鈕看它怎麼走</h2>
+<div class="row"><div class="col" style="flex:2"><svg id="sv4" viewBox="0 0 640 300" class="svgw" width="640"></svg></div>
+<div class="col"><div style="display:flex;flex-wrap:wrap;gap:6px">
+<button class="btn" onclick="sm('START')">1 啟動</button><button class="btn" onclick="sm('STOP')">2 停止</button><button class="btn" onclick="sm('HOME')">3 回原點</button><button class="btn" onclick="sm('GOTO')">4 定位起始角</button>
+<button class="btn" onclick="sm('RESET')">5 復歸</button><button class="btn" onclick="sm('SAVE')">6 存參數</button><button class="btn" onclick="sm('ESTOP')">8 急停</button>
+<button class="btn" onclick="sm('ARRIVE')">（到目標了）</button><button class="btn" onclick="sm('TIMEOUT')">（定位逾時）</button></div>
+<label style="display:block;margin-top:8px"><input type="checkbox" id="sm1"> 啟動模式 1（先定位到起始角度再轉）</label>
+<p class="mono" id="m4"></p></div></div>
+<table><tr><th>步</th><th>輸出</th><th>轉移條件</th></tr>
+<tr><td>0 待機</td><td>不出脈波</td><td>啟動 → 運轉（模式 1 → 先定位）；回原點／定位 → 回原點</td></tr>
+<tr><td>1 運轉</td><td>加減速到設定轉速（被 20 kHz 壓住時 FLAGS b6）</td><td>停止 → 減速到 0 → 待機；急停 → 立刻待機</td></tr>
+<tr><td>2 回原點/定位</td><td>回原點速度，到目標中斷裡立刻停</td><td>到目標 → 待機（或接著運轉）；超過「兩圈時間＋2 秒」→ 故障 1</td></tr>
+<tr><td>3 故障</td><td>不出脈波、LED1、嗶三聲</td><td>復歸（K1 按住 2 秒／命令 5／線圈 4 OFF）→ 待機</td></tr></table>
+<div class="tip">命令被拒絕不是錯：例如運轉中存參數 → 暫存器 21 讀到 <span class="mono">0x8006</span>（最高位 = 拒絕）。存 Flash 抹頁時 CPU 停 20～40 ms，中斷會漏數邊緣，所以<b>只准停止時存</b>。</div>
+<script>
+let S={st:0,run_after:false};const SN=['待機','運轉','回原點/定位','故障'];const SP=[[110,120],[380,44],[380,200],[110,276]];
+function d4(msg){let o='<defs><marker id="a4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#9aa5ae"/></marker></defs>';
+ [[0,1,'啟動'],[1,0,'停止／急停'],[0,2,'回原點／定位'],[2,0,'到目標'],[2,1,'模式1 到起始角'],[2,3,'逾時'],[3,0,'復歸']].forEach(([a,b,lb])=>{const A=SP[a],B=SP[b];let dx=B[0]-A[0],dy=B[1]-A[1];const L=Math.hypot(dx,dy);const nx=-dy/L*9,ny=dx/L*9;
+  const t=Math.min(dx?66/Math.abs(dx):9,dy?28/Math.abs(dy):9);const x1=A[0]+dx*t+nx,y1=A[1]+dy*t+ny,x2=B[0]-dx*t+nx,y2=B[1]-dy*t+ny;
+  o+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9aa5ae" stroke-width="1.8" marker-end="url(#a4)"/>`;
+  const mx=(x1+x2)/2+nx*1.6,my=(y1+y2)/2+ny*1.6+4;o+=`<text x="${mx}" y="${my}" font-size="12" fill="#ffd84a" text-anchor="middle">${lb}</text>`;});
+ SP.forEach((p,i)=>{const on=i==S.st;o+=`<rect x="${p[0]-62}" y="${p[1]-24}" width="124" height="48" rx="10" fill="${on?(i==3?'#ff5a4e':'#ffd84a'):'#252c33'}" stroke="#9aa5ae"/><text x="${p[0]}" y="${p[1]+6}" font-size="16" text-anchor="middle" fill="${on?'#111':'#e9ecef'}">${i} ${SN[i]}</text>`;});
+ $('sv4').innerHTML=o;$('m4').textContent=msg||'';}
+function sm(c){const st=S.st;let ok=true,m='';
+ if(c=='ESTOP'){if(st!=3)S.st=0;m='急停：立刻停';}
+ else if(c=='STOP'){if(st==1)m='減速到 0 → 待機';if(st==2){m='定位中直接停';}if(st!=3)S.st=0;}
+ else if(st==0){if(c=='START'){if($('sm1').checked){S.st=2;S.run_after=true;m='模式 1：先定位到起始角度';}else{S.st=1;m='加速中…';}}
+  else if(c=='HOME'||c=='GOTO'){S.st=2;S.run_after=false;m=c=='HOME'?'低速走到位置 0':'低速走到起始角度';}
+  else if(c=='SAVE'){m='存進 Flash 0x0807F000';}else if(c=='RESET'){m='沒有故障，不用復歸';}else ok=false;}
+ else if(st==1){if(c=='START'||c=='RESET'){m='已經在轉';}else ok=false;}
+ else if(st==2){if(c=='ARRIVE'){S.st=S.run_after?1:0;m=S.run_after?'到起始角度 → 接著運轉':'到了，停';S.run_after=false;}else if(c=='TIMEOUT'){S.st=3;m='故障 1：回原點逾時';}else if(c=='START'||c=='RESET'){m='定位中';}else ok=false;}
+ else if(st==3){if(c=='RESET'){S.st=0;m='復歸 → 待機';}else ok=false;}
+ if(!ok)m='拒絕 → CMD_ACK 最高位 = 1';d4(m);}
+d4('');
+</script></section>
+
+<section id="reg"><h2><span class="n">5</span>Modbus 暫存器表 v1.00（站號 1、9600 8E1；編號固定，04 專案 2 閘道器照這張表）</h2>
+<div class="row"><div class="col"><div class="card">功能碼 03／06／10／01／05（沒有 04）・位址從 0 算・32 位元<b>低字在前</b>（跟三菱 D 區 32 位元一樣：D107＝低、D108＝高）・一次讀 0～16 共 17 個：回應 39 位元組，9600 bps 約 45 ms</div></div>
+<div class="col"><div class="card">例外碼（FX5 MODBUS 通信篇 附2 p.41～42）：<b>02</b> 位址不存在或唯讀、<b>03</b> 數值超範圍／運轉中改 PPR、方向。FC10 逐個寫，第一個被拒就停，前面已寫的不還原。</div></div></div>
+<h3>狀態區 0～19（唯讀，寫 → 例外 02）</h3><table><tr><th>位址</th><th>顯示</th><th>名稱</th><th>單位</th><th>內容</th></tr><tr><td>0</td><td class="m">40001</td><td class="mono">STATE</td><td>0～3</td><td>0 待機、1 運轉、2 回原點/定位、3 故障</td></tr><tr><td>1</td><td class="m">40002</td><td class="mono">FAULT</td><td>0～3</td><td>0 無、1 回原點逾時、2 看門狗重開過、3 參數存檔失敗</td></tr><tr><td>2</td><td class="m">40003</td><td class="mono">POS</td><td>0～4×PPR−1</td><td>本圈位置（4 倍頻計數）</td></tr><tr><td>3</td><td class="m">40004</td><td class="mono">ANGLE_X100</td><td>0～35999</td><td>角度 ×100（9000 = 90.00°）</td></tr><tr><td>4</td><td class="m">40005</td><td class="mono">RPM_NOW</td><td>rpm</td><td>目前轉速（加減速中會變）</td></tr><tr><td>5</td><td class="m">40006</td><td class="mono">FREQ_HZ</td><td>Hz</td><td>目前 A 相頻率</td></tr><tr><td>6</td><td class="m">40007</td><td class="mono">TURNS</td><td>int16</td><td>圈數（正轉經過 0 +1、反轉 −1）</td></tr><tr><td>7</td><td class="m">40008</td><td class="mono">TOTAL_L</td><td>int32 低字</td><td>累計位置（有正負）</td></tr><tr><td>8</td><td class="m">40009</td><td class="mono">TOTAL_H</td><td>int32 高字</td><td></td></tr><tr><td>9</td><td class="m">40010</td><td class="mono">MARK_CNT</td><td>次</td><td>到點次數</td></tr><tr><td>10</td><td class="m">40011</td><td class="mono">FLAGS</td><td>位元</td><td>b0 輸出中、b1 反轉、b2 到點 ON、b3 Z ON、b4 已回原點、b5 參數未存、b6 被 20 kHz 壓住、b7 開機用預設參數、b8 看門狗重開、b9 加減速中</td></tr><tr><td>11</td><td class="m">40012</td><td class="mono">FW_VER</td><td>0x0100</td><td>版本 1.00</td></tr><tr><td>12</td><td class="m">40013</td><td class="mono">UPTIME_S</td><td>秒</td><td>開機秒數（閘道器心跳）</td></tr><tr><td>13</td><td class="m">40014</td><td class="mono">MB_OK</td><td>次</td><td>正常回應包數</td></tr><tr><td>14</td><td class="m">40015</td><td class="mono">MB_ERR</td><td>次</td><td>收壞的包（CRC／同位／框架）</td></tr><tr><td>15</td><td class="m">40016</td><td class="mono">FMAX_HZ</td><td>20000</td><td>A 相頻率上限</td></tr><tr><td>16</td><td class="m">40017</td><td class="mono">RPM_LIMIT</td><td>rpm</td><td>目前 PPR 下最高轉速 = 20000×60÷PPR（≤6000）</td></tr><tr><td>17～19</td><td class="m"></td><td class="mono">保留</td><td></td><td>讀到 0</td></tr></table><h3>命令區 20～29</h3><table><tr><th>位址</th><th>顯示</th><th>名稱</th><th>讀寫</th><th>內容</th></tr><tr><td>20</td><td class="m">40021</td><td class="mono">CMD</td><td>寫</td><td>1 啟動、2 停止（減速）、3 回原點、4 定位起始角、5 故障復歸、6 存 Flash、7 位置歸零（不出脈波）、8 急停；讀回 0；其他值 → 例外 03</td></tr><tr><td>21</td><td class="m">40022</td><td class="mono">CMD_ACK</td><td>唯讀</td><td>最後一個命令；被拒絕 +0x8000</td></tr><tr><td>22</td><td class="m">40023</td><td class="mono">CMD_SEQ</td><td>唯讀</td><td>命令次數（寫完比對 +1）</td></tr><tr><td>23～29</td><td class="m"></td><td class="mono">保留</td><td></td><td>讀到 0</td></tr></table><h3>參數區 30～49（讀寫；改了立刻生效，命令 6 才存 Flash）</h3><table><tr><th>位址</th><th>顯示</th><th>名稱</th><th>範圍</th><th>預設</th><th>說明</th></tr><tr><td>30</td><td class="m">40031</td><td class="mono">SPEED_RPM</td><td>1～6000</td><td>60</td><td></td></tr><tr><td>31</td><td class="m">40032</td><td class="mono">PPR</td><td>1～10000</td><td>1000</td><td>停止才能改</td></tr><tr><td>32</td><td class="m">40033</td><td class="mono">DIR</td><td>0/1</td><td>0</td><td>0 正轉（A 超前 B）、1 反轉；停止才能改</td></tr><tr><td>33</td><td class="m">40034</td><td class="mono">MARK_ANGLE_X100</td><td>0～35999</td><td>9000</td><td>到點角度</td></tr><tr><td>34</td><td class="m">40035</td><td class="mono">MARK_MS</td><td>5～1000</td><td>50</td><td>到點輸出保持 ms</td></tr><tr><td>35</td><td class="m">40036</td><td class="mono">START_ANGLE_X100</td><td>0～35999</td><td>0</td><td>起始角度</td></tr><tr><td>36</td><td class="m">40037</td><td class="mono">START_MODE</td><td>0/1</td><td>0</td><td>1 = 啟動時先定位到起始角度</td></tr><tr><td>37</td><td class="m">40038</td><td class="mono">HOME_RPM</td><td>1～600</td><td>30</td><td>回原點／定位速度</td></tr><tr><td>38</td><td class="m">40039</td><td class="mono">ACCEL_MS</td><td>0～10000</td><td>500</td><td>0→設定轉速的時間，0 = 不加減速</td></tr><tr><td>39</td><td class="m">40040</td><td class="mono">Z_WIDTH</td><td>1～1000</td><td>4</td><td>Z 寬（計數），最多半圈</td></tr><tr><td>40～49</td><td class="m"></td><td class="mono">保留</td><td></td><td></td><td>讀 0、寫 → 例外 02</td></tr></table><h3>線圈（01 讀／05 寫）</h3><table><tr><th>位址</th><th>名稱</th><th>讀</th><th>寫</th></tr><tr><td>0</td><td>RUN</td><td>運轉中</td><td>ON 啟動、OFF 停止</td></tr><tr><td>1</td><td>HOME</td><td>回原點中</td><td>ON 回原點</td></tr><tr><td>2</td><td>MARK</td><td>到點輸出</td><td>唯讀（02）</td></tr><tr><td>3</td><td>ZPHASE</td><td>Z 相</td><td>唯讀（02）</td></tr><tr><td>4</td><td>FAULT</td><td>故障中</td><td>OFF 復歸（ON → 03）</td></tr></table>
+</section>
+<section id="fx"><h2><span class="n">6</span>FX5U 當主站讀寫（RS-485 內建埠，跟 02 第 6 課同一套）</h2>
+<div class="row"><div class="col"><h3>GX Works3 參數（FX5 MODBUS 通信篇 §6.1 p.23）</h3>
+<ol class="steps"><li>導覽視窗 → 參數 → FX5UCPU → 模組參數 → 485 序列埠</li><li>通訊協定格式：MODBUS_RTU 通訊；同位：偶數；停止位元：1bit；鮑率：9600bps</li><li>本站號 0（主站）；從站回應逾時 ≥ 100 ms（本機最慢約 30 ms 回：3.5 字 4 ms＋OLED 刷新最多 25 ms）</li><li>接線：SDA＋RDA 接 U2 pin1（A）、SDB＋RDB 接 pin2（B）、SG 接 GND；FX5U 終端 110 Ω（§5.3 p.21）</li></ol>
+<p class="m">參數項目名稱照簡中手冊轉繁體，繁中版 GX Works3 用字可能略不同。</p></div>
+<div class="col"><h3>FX5U 主站程式（ST）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>(* FX5U ST：輪詢 04 專案 1 編碼器模擬器（站號 1）
+   ADPRW(驅動, 站號, 功能碼, Modbus位址, 點數, 存放/來源, 狀態3點)
+   狀態：+0 執行中、+1 正常結束、+2 異常結束（FX5 MODBUS 通信篇 §7.1 p.28～30） *)
+CASE D500 OF
+  0:  (* 讀狀態 0～16 → D100～D116 *)
+      M0 := TRUE;
+      IF M11 OR M12 THEN
+        M0 := FALSE;
+        D500 := 1;
+      END_IF;
+  1:  (* D400 不是 0 才下命令（1 啟動、2 停止、3 回原點…） *)
+      IF D400 = 0 THEN
+        D500 := 0;
+      ELSE
+        M3 := TRUE;
+        IF M41 OR M42 THEN
+          M3 := FALSE;
+          D400 := 0;
+          D500 := 0;
+        END_IF;
+      END_IF;
+END_CASE;
+ADPRW(M0, 1, 16#03, 0, 17, D100, M10);
+ADPRW(M3, 1, 16#06, 20, 0, D400, M40);   (* 06 點數填 0（§7.1 p.29） *)
+(* 改參數：D300～D309 → 位址 30～39，一次寫 10 個（排進 CASE 當第 2 步）
+ADPRW(M2, 1, 16#10, 30, 10, D300, M30); *)</pre></div></div>
+<div class="tip">ADPRW 一次只能跑一個（§8.2 p.39），所以用 CASE 一步一步輪：讀狀態 → 有命令才寫 → 回到讀。角度 D103 ÷ 100 = 度；累計位置用 D107（32 位元，DINT）。</div></section>
+
+<section id="wire"><h2><span class="n">7</span>接線：3.3 V 推 24 V 的 PLC 輸入（只做 NPN 集極開路）</h2>
+<svg viewBox="0 0 1000 560" class="svgw" width="1000"><g font-family="sans-serif" font-size="13"><rect x="10" y="20" width="190" height="520" rx="6" fill="#252c33" stroke="#9aa5ae"/><text x="20" y="46" fill="#7fd0ff" font-size="15" text-anchor="start">白羊座（J8／J2／U2）</text><text x="20" y="95" fill="#ffd84a" font-size="13" text-anchor="start">J8-30 PA15　A</text><path d="M200 90 L250 90" stroke="#ffd84a" stroke-width="2" fill="none" /><rect x="250" y="80" width="56" height="20" rx="6" fill="#1b2126" stroke="#ffd84a"/><text x="278" y="95" fill="#ffd84a" font-size="11" text-anchor="middle">4.7kΩ</text><path d="M306 90 L370 90" stroke="#ffd84a" stroke-width="2" fill="none" /><circle cx="392" cy="90" r="24" fill="#1b2126" stroke="#e9ecef" stroke-width="2"/><text x="392" y="94" fill="#e9ecef" font-size="10" text-anchor="middle">2N3904</text><text x="360" y="84" fill="#9aa5ae" font-size="11" text-anchor="start">B</text><path d="M404 70 L404 46 L760 46" stroke="#ffd84a" stroke-width="2" fill="none" /><text x="410" y="60" fill="#9aa5ae" font-size="11" text-anchor="start">C</text><path d="M404 110 L404 140" stroke="#9aa5ae" stroke-width="2" fill="none" /><text x="410" y="128" fill="#9aa5ae" font-size="11" text-anchor="start">E</text><path d="M340 90 L340 104" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><rect x="330" y="104" width="20" height="24" rx="6" fill="#1b2126" stroke="#9aa5ae"/><text x="318" y="120" fill="#9aa5ae" font-size="10" text-anchor="end">10k</text><path d="M340 128 L340 140 L404 140" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><text x="752" y="42" fill="#ffd84a" font-size="13" text-anchor="end">X0　A 相</text><text x="20" y="195" fill="#7fd0ff" font-size="13" text-anchor="start">J8-18 PB3　B</text><path d="M200 190 L250 190" stroke="#7fd0ff" stroke-width="2" fill="none" /><rect x="250" y="180" width="56" height="20" rx="6" fill="#1b2126" stroke="#7fd0ff"/><text x="278" y="195" fill="#7fd0ff" font-size="11" text-anchor="middle">4.7kΩ</text><path d="M306 190 L370 190" stroke="#7fd0ff" stroke-width="2" fill="none" /><circle cx="392" cy="190" r="24" fill="#1b2126" stroke="#e9ecef" stroke-width="2"/><text x="392" y="194" fill="#e9ecef" font-size="10" text-anchor="middle">2N3904</text><text x="360" y="184" fill="#9aa5ae" font-size="11" text-anchor="start">B</text><path d="M404 170 L404 146 L760 146" stroke="#7fd0ff" stroke-width="2" fill="none" /><text x="410" y="160" fill="#9aa5ae" font-size="11" text-anchor="start">C</text><path d="M404 210 L404 240" stroke="#9aa5ae" stroke-width="2" fill="none" /><text x="410" y="228" fill="#9aa5ae" font-size="11" text-anchor="start">E</text><path d="M340 190 L340 204" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><rect x="330" y="204" width="20" height="24" rx="6" fill="#1b2126" stroke="#9aa5ae"/><text x="318" y="220" fill="#9aa5ae" font-size="10" text-anchor="end">10k</text><path d="M340 228 L340 240 L404 240" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><text x="752" y="142" fill="#7fd0ff" font-size="13" text-anchor="end">X1　B 相</text><text x="20" y="295" fill="#4cc27a" font-size="13" text-anchor="start">J8-9 PB4　Z</text><path d="M200 290 L250 290" stroke="#4cc27a" stroke-width="2" fill="none" /><rect x="250" y="280" width="56" height="20" rx="6" fill="#1b2126" stroke="#4cc27a"/><text x="278" y="295" fill="#4cc27a" font-size="11" text-anchor="middle">4.7kΩ</text><path d="M306 290 L370 290" stroke="#4cc27a" stroke-width="2" fill="none" /><circle cx="392" cy="290" r="24" fill="#1b2126" stroke="#e9ecef" stroke-width="2"/><text x="392" y="294" fill="#e9ecef" font-size="10" text-anchor="middle">2N3904</text><text x="360" y="284" fill="#9aa5ae" font-size="11" text-anchor="start">B</text><path d="M404 270 L404 246 L760 246" stroke="#4cc27a" stroke-width="2" fill="none" /><text x="410" y="260" fill="#9aa5ae" font-size="11" text-anchor="start">C</text><path d="M404 310 L404 340" stroke="#9aa5ae" stroke-width="2" fill="none" /><text x="410" y="328" fill="#9aa5ae" font-size="11" text-anchor="start">E</text><path d="M340 290 L340 304" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><rect x="330" y="304" width="20" height="24" rx="6" fill="#1b2126" stroke="#9aa5ae"/><text x="318" y="320" fill="#9aa5ae" font-size="10" text-anchor="end">10k</text><path d="M340 328 L340 340 L404 340" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><text x="752" y="242" fill="#4cc27a" font-size="13" text-anchor="end">X2　Z 相</text><path d="M200 500 L470 500" stroke="#9aa5ae" stroke-width="3" fill="none" /><text x="20" y="505" fill="#9aa5ae" font-size="13" text-anchor="start">J8-7/8/10　GND</text><path d="M404 140 L470 140" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><path d="M404 240 L470 240" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><path d="M404 340 L470 340" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><path d="M470 140 L470 500" stroke="#9aa5ae" stroke-width="3" fill="none" /><path d="M470 500 L720 500 L720 506 L760 506" stroke="#9aa5ae" stroke-width="3" fill="none" /><text x="215" y="530" fill="#9aa5ae" font-size="12" text-anchor="start">白羊座 GND ＝ PLC 0V（三個電晶體的射極電流從這裡回去，一定要共地）</text><text x="20" y="395" fill="#ffa94d" font-size="13" text-anchor="start">J8-35 PA8　到點</text><path d="M200 390 L250 390" stroke="#ffa94d" stroke-width="2" fill="none" /><rect x="250" y="380" width="56" height="20" rx="6" fill="#1b2126" stroke="#ffa94d"/><text x="278" y="395" fill="#ffa94d" font-size="11" text-anchor="middle">220Ω</text><path d="M306 390 L560 390" stroke="#ffa94d" stroke-width="2" fill="none" /><rect x="560" y="366" width="110" height="80" rx="6" fill="#2c1d2c" stroke="#ffa94d"/><text x="615" y="384" fill="#ffa94d" font-size="13" text-anchor="middle">PC817C</text><text x="566" y="395" fill="#e9ecef" font-size="11" text-anchor="start">1</text><text x="566" y="434" fill="#e9ecef" font-size="11" text-anchor="start">2</text><text x="660" y="395" fill="#e9ecef" font-size="11" text-anchor="start">4</text><text x="660" y="434" fill="#e9ecef" font-size="11" text-anchor="start">3</text><path d="M560 430 L520 430 L520 500" stroke="#9aa5ae" stroke-width="1.5" fill="none" /><text x="526" y="452" fill="#9aa5ae" font-size="11" text-anchor="start">2 陰極→GND</text><path d="M670 390 L760 390" stroke="#ffa94d" stroke-width="2" fill="none" /><text x="752" y="384" fill="#ffa94d" font-size="13" text-anchor="end">X3　到點</text><path d="M670 430 L730 430 L730 500 L760 500" stroke="#c9b6ff" stroke-width="2" fill="none" stroke-dasharray="6 3"/><text x="724" y="460" fill="#c9b6ff" font-size="11" text-anchor="end">3 射極 → PLC 0V</text><text x="724" y="476" fill="#c9b6ff" font-size="11" text-anchor="end">（隔離）</text><rect x="212" y="430" width="246" height="44" rx="6" fill="#1b2126" stroke="#c9b6ff"/><text x="220" y="448" fill="#c9b6ff" font-size="11" text-anchor="start">選配：5V 繼電器模組（跳 H 觸發）</text><text x="220" y="466" fill="#e9ecef" font-size="11" text-anchor="start">IN←J2-1 PA8、VCC←J2-2 +5V、GND←J2-3</text><rect x="760" y="20" width="230" height="520" rx="6" fill="#252c33" stroke="#ffd84a"/><text x="772" y="46" fill="#ffd84a" font-size="15" text-anchor="start">FX5U（漏型輸入）</text><text x="772" y="72" fill="#9aa5ae" font-size="12" text-anchor="start">S/S ── 24V（漏型：手冊 p.77 圖）</text><text x="772" y="118" fill="#9aa5ae" font-size="11" text-anchor="start">X0～X5：200 kHz 輸入（32M）</text><text x="772" y="134" fill="#9aa5ae" font-size="11" text-anchor="start">ON ≥ 3.5 mA、OFF ≤ 1.5 mA</text><text x="772" y="152" fill="#9aa5ae" font-size="11" text-anchor="start">上升/下降 ≤ 1.25 µs（硬體篇 p.75）</text><text x="772" y="410" fill="#9aa5ae" font-size="11" text-anchor="start">X3 一般輸入（濾波預設 10 ms）</text><text x="772" y="505" fill="#e9ecef" font-size="14" text-anchor="start">0V</text><rect x="780" y="250" width="190" height="96" rx="6" fill="#1b2126" stroke="#7fd0ff"/><text x="790" y="270" fill="#7fd0ff" font-size="13" text-anchor="start">RS-485（內建）</text><text x="790" y="292" fill="#e9ecef" font-size="12" text-anchor="start">SDA＋RDA ── U2 pin1 A</text><text x="790" y="312" fill="#e9ecef" font-size="12" text-anchor="start">SDB＋RDB ── U2 pin2 B</text><text x="790" y="332" fill="#e9ecef" font-size="12" text-anchor="start">SG ── 白羊座 GND</text></g></svg>
+<div class="row"><div class="col"><h3>為什麼 A/B/Z 用電晶體、到點用光耦</h3><ul>
+<li>FX5U 漏型輸入：輸入端 X 被拉到 0V = ON，要吸 <b>5.3 mA</b>（X0～X17，硬體篇 §5.3 p.75），STM32 腳 3.3 V 直接接會被 24 V 灌壞。</li>
+<li><b>2N3904</b>：基極 4.7 kΩ → I<sub>B</sub> ≈ (3.3−0.7)÷4.7k ≈ 0.55 mA，要吸 5.3 mA 只要 β ≈ 10，一定飽和；開關不到 1 µs，符合高速輸入「上升/下降 ≤ 1.25 µs」。10 kΩ 把基極拉到地：板子重開、腳位還沒設好時保證 OFF。</li>
+<li><b>PC817C</b>：光耦隔離（到點常接到別的迴路、繼電器），但光電晶體開關慢（µs～幾十 µs），所以只給「到點」這種慢訊號，不給 A/B。220 Ω → LED 約 8 mA，C 等級 CTR 200～400% 夠吸 5.3 mA。</li>
+<li>乾接點：要真的「無電壓接點」就加 5V 繼電器模組（J2 剛好有 PA8、+5V、GND 三針）；繼電器動作約 10 ms，PLC 端別拿它當高速訊號。</li></ul></div>
+<div class="col"><h3>腳位一覽</h3><table><tr><th>訊號</th><th>MCU 腳</th><th>白羊座</th><th>PLC 例</th></tr>
+<tr><td class="y">A</td><td>PA15 TIM2_CH1（部分重映射 1）</td><td>J8-30</td><td>X0</td></tr><tr><td class="b">B</td><td>PB3 TIM2_CH2</td><td>J8-18</td><td>X1</td></tr>
+<tr><td class="ok">Z</td><td>PB4 GPIO</td><td>J8-9</td><td>X2（預置／清 0）</td></tr><tr><td style="color:#ffa94d">到點</td><td>PA8 GPIO</td><td>J8-35／J2-1</td><td>X3</td></tr>
+<tr><td>GND</td><td></td><td>J8-7、8、10</td><td>0V</td></tr><tr><td>RS485 A/B</td><td>USART3 PB10/PB11、PB13 方向</td><td>U2 pin1/2（J5 三組跳線插上）</td><td>SDA·RDA／SDB·RDB</td></tr></table>
+<p class="m">X0～X3 只是例子：FX5U 高速計數器的 A/B/預置要用哪幾個輸入，照 GX Works3「高速計數器」參數畫面（應用篇 第 26 章 p.234 起）。PA15/PB3/PB4 要關 JTAG 才放得出來（程式已做）。</p></div></div></section>
+
+<section id="bom"><h2><span class="n">8</span>要另外買的零件（板子、麵包板、杜邦線你已經有）</h2>
+<table><tr><th>零件</th><th>規格</th><th>數量</th><th>用在</th></tr>
+<tr><td>NPN 電晶體</td><td>2N3904，TO-92（V<sub>CEO</sub> 40 V、I<sub>C</sub> 200 mA）</td><td>3</td><td>A、B、Z 輸出級</td></tr>
+<tr><td>電阻</td><td>4.7 kΩ，1/4 W 金屬膜 1%</td><td>3</td><td>電晶體基極</td></tr>
+<tr><td>電阻</td><td>10 kΩ，1/4 W 金屬膜 1%</td><td>3</td><td>基極下拉到地</td></tr>
+<tr><td>光耦</td><td>PC817C（CTR 200～400% 等級），DIP-4</td><td>1</td><td>到點輸出</td></tr>
+<tr><td>電阻</td><td>220 Ω，1/4 W 金屬膜 1%</td><td>1</td><td>光耦 LED 限流</td></tr>
+<tr><td>（選配）繼電器模組</td><td>5V 1 路、SRD-05VDC-SL-C、有 H/L 觸發跳線</td><td>1</td><td>真正的乾接點</td></tr>
+<tr><td>（選配）USB-RS485 轉接頭</td><td>CH340／FT232 晶片皆可，A/B 兩線</td><td>1</td><td>沒有 PLC 時用電腦 Modbus Poll 測</td></tr></table>
+<p class="m">2N3904 腳位（平面朝自己、腳朝下）：左 E、中 B、右 C。PC817：圓點那邊 1 陽極、2 陰極，對面 3 射極、4 集極。</p></section>
+
+<section id="menu"><h2><span class="n">9</span>OLED 選單操作（點按鈕，跟真的板子同一套邏輯）</h2>
+<div class="row"><div class="col"><div class="oled"><canvas id="c9" width="256" height="128"></canvas></div>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn" onclick="mi(-1,0)">↺ 旋鈕左</button><button class="btn" onclick="mi(1,0)">旋鈕右 ↻</button><button class="btn" onclick="mi(3,0)">快轉 ↻↻↻</button><button class="btn" onclick="mi(0,1)">● 按旋鈕</button><button class="btn" onclick="mk(1)">K1</button><button class="btn" onclick="mk(2)">K2</button></div></div>
+<div class="col"><table><tr><th>在哪</th><th>旋鈕轉</th><th>旋鈕按</th></tr><tr><td>監看頁</td><td>換頁：主畫面 → 位置 → 通訊</td><td>進設定選單</td></tr>
+<tr><td>選單（&gt;）</td><td>上下選項目</td><td>開始改值（* ）／執行動作</td></tr><tr><td>改值（*）</td><td>±1 步距；轉很快 ×10</td><td>確定</td></tr></table>
+<p>K1：啟動／停止　K2：待機 = 回原點、運轉中 = 急停　故障時 K1 按住 2 秒復歸。<br>改的值<b>立刻生效</b>（跟 Modbus 寫入一樣），要斷電還在就選 <b>SAVE FLASH</b>（只能停止時存）。PPR、方向運轉中鎖住（LOCKED）。</p></div></div>
+<script>
+const PD=[['SPEED rpm',1,6000,60,10,0],['PPR',1,10000,1000,100,1],['DIR',0,1,0,1,1],['MARK deg',0,35999,9000,100,0],['MARK ms',5,1000,50,5,0],['START deg',0,35999,0,100,0],['START MD',0,1,0,1,0],['HOME rpm',1,600,30,5,0],['ACCEL ms',0,10000,500,100,0],['Z WIDTH',1,1000,4,1,0]];
+const IT=PD.map(p=>p[0]).concat(['GOTO START','ZERO POS','SAVE FLASH','EXIT']);
+let M={page:0,set:false,cur:0,ed:false,v:PD.map(p=>p[3]),run:false,msg:'',ang:0};
+function fv(i){const v=M.v[i];if(i==3||i==5)return (v/100).toFixed(2);if(i==2)return v?'REV':'FWD';if(i==6)return v?'GOTO':'CUR';return String(v);}
+function mi(st,pr){if(!M.set){if(st){M.page=((M.page+st)%3+3)%3;}if(pr){M.set=true;M.cur=0;M.ed=false;}return d9();}
+ if(M.ed){if(PD[M.cur][5]&&M.run){M.ed=false;M.msg='LOCKED: STOP';return d9();}if(pr){M.ed=false;return d9();}
+  if(st){const p=PD[M.cur];const mul=Math.abs(st)>=3?10:1;M.v[M.cur]=Math.max(p[1],Math.min(p[2],M.v[M.cur]+st*p[4]*mul));}return d9();}
+ if(st)M.cur=Math.max(0,Math.min(IT.length-1,M.cur+st));
+ if(pr){if(M.cur<10){if(PD[M.cur][5]&&M.run){M.msg='LOCKED: STOP';}else M.ed=true;}else if(M.cur==13)M.set=false;else if(M.cur==12)M.msg=M.run?'SAVE: STOP 1st':'SAVED';else if(M.cur==11)M.msg=M.run?'STOP FIRST':'POS = 0';else M.msg='GOTO START';}
+ d9();}
+function mk(k){if(k==1)M.run=!M.run;if(k==2&&M.run)M.run=false;M.msg=k==1?(M.run?'':'STOP'):(M.run?'':'HOME');d9();}
+function d9(){const [g,W,H]=cx('c9');g.fillStyle='#000';g.fillRect(0,0,W,H);g.fillStyle='#9fe3ff';g.font='22px monospace';g.textBaseline='top';
+ const line=(r,s)=>g.fillText(s,4,r*32+4);
+ if(M.set){let f=Math.max(0,Math.min(IT.length-4,M.cur-1));for(let r=0;r<4;r++){const i=f+r;const mk=i==M.cur?(M.ed?'*':'>'):' ';line(r,i<10?(mk+IT[i].padEnd(9)+fv(i).padStart(6)):(mk+IT[i]));}}
+ else if(M.page==0){line(0,(M.run?'RUN  ':'IDLE ')+(M.v[2]?'<':'>')+String(M.run?M.v[0]:0).padStart(5)+'rpm');g.font='bold 44px monospace';g.fillText((M.ang/100).toFixed(2).padStart(6),4,36);g.font='22px monospace';g.fillText('deg',200,52);line(3,M.msg||('P'+String(M.v[1]).padEnd(5)+' MK'+(M.v[3]/100).toFixed(2)));}
+ else if(M.page==1){line(0,'POS '+String(Math.round(M.ang/36000*4*M.v[1])).padStart(5)+'/'+4*M.v[1]);line(1,'TOT        1234');line(2,'TRN      0 Z0H');line(3,'    0Hz MK    3');}
+ else {line(0,'RS485 ID1 9600');line(1,'8E1 OK      27');line(2,'ERR    0 EX   1');line(3,'ACK0001 SEQ   5');}}
+setInterval(()=>{if(M.run){M.ang=(M.ang+Math.round(M.v[0]*6*0.2))%36000;if(!M.set&&M.page==0)d9();}},200);d9();
+</script></section>
+
+<section id="burn"><h2><span class="n">10</span>兩種燒錄檔：直接燒 hex、給 Bootloader 的 bin</h2>
+<div class="row"><div class="col"><svg viewBox="0 0 420 330" class="svgw" width="420"><g font-family="monospace" font-size="13">
+<text x="10" y="20" fill="#9aa5ae" font-family="sans-serif">內建 Flash 512 KB（每頁 2 KB）</text>
+<rect x="150" y="34" width="160" height="70" fill="#3a2f12" stroke="#ffd84a"/><text x="230" y="64" fill="#ffd84a" text-anchor="middle">Bootloader 16 KB</text><text x="230" y="84" fill="#9aa5ae" text-anchor="middle" font-size="11">（只有用 BL 時）</text>
+<rect x="150" y="104" width="160" height="160" fill="#132a3a" stroke="#7fd0ff"/><text x="230" y="170" fill="#7fd0ff" text-anchor="middle">應用程式</text><text x="230" y="190" fill="#9aa5ae" text-anchor="middle" font-size="11">本專案約 36 KB</text>
+<rect x="150" y="264" width="160" height="26" fill="#1d4a2c" stroke="#4cc27a"/><text x="230" y="282" fill="#4cc27a" text-anchor="middle" font-size="12">參數 頁 254</text>
+<rect x="150" y="290" width="160" height="26" fill="#4a1d1d" stroke="#ff5a4e"/><text x="230" y="308" fill="#ff5a4e" text-anchor="middle" font-size="12">BL 有效標記 頁 255</text>
+<g fill="#e9ecef" font-size="12"><text x="140" y="40" text-anchor="end">0x0800 0000</text><text x="140" y="110" text-anchor="end">0x0800 4000</text><text x="140" y="270" text-anchor="end">0x0807 F000</text><text x="140" y="296" text-anchor="end">0x0807 F800</text><text x="140" y="322" text-anchor="end">0x0808 0000</text></g>
+</g></svg></div>
+<div class="col"><table><tr><th></th><th>專案1_直接燒錄.hex</th><th>專案1_給Bootloader.bin</th></tr>
+<tr><td>起點</td><td>0x08000000</td><td>0x08004000</td></tr><tr><td>連結檔</td><td class="mono">STM32F103XE_DIRECT.ld<br>LENGTH = 508K</td><td class="mono">STM32F103XE_BOOTAPP.ld<br>ORIGIN 0x08004000、492K</td></tr>
+<tr><td>向量表</td><td>原位</td><td>編譯加 <span class="mono">-DBOOTLOADER_APP</span> → SystemInit 寫 VTOR = 0x08004000</td></tr>
+<tr><td>怎麼燒</td><td>J8 pin3↔pin5（BOOT0）＋RST，STM32CubeProgrammer 選 UART</td><td>03 第 8 課 燒錄工具.html 送檔（程式收到 <span class="mono">boot</span> 會自己進 Bootloader）</td></tr>
+<tr><td>大小</td><td>Flash 36,428 B、RAM 4,596 B</td><td>Flash 36,440 B、RAM 4,596 B</td></tr></table>
+<div class="tip">兩個版本程式都停在 0x0807F000 之前（看 .map 的 .data 載入位址＋長度）；參數頁 0x0807F000 Bootloader 更新時不會抹（它只抹到程式長度為止），所以更新韌體後參數還在。</div>
+<div class="warn">直接燒 hex 會蓋掉 Bootloader（如果你之前燒過）。要回 Bootloader 路線，重新燒 03 第 8 課的 bootloader.hex 再送 bin。</div></div></div></section>
+<section id="code"><h2><span class="n">11</span>程式重點（完整原始碼在 zip 的 Core/）</h2><div class="row"><div class="col"><h3>enc_out.c：TIM2 中斷（硬體層）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> on_edge(<span class="k">void</span>)
+{
+  <span class="k">uint8_t</span> ev = <span class="f">EncCore_Edge</span>(&amp;core);
+  <span class="k">if</span> ((ev &amp; EV_Z_ON) != 0U)
+  {
+    z_write(<span class="k">true</span>);
+  }
+  <span class="k">if</span> ((ev &amp; EV_Z_OFF) != 0U)
+  {
+    z_write(<span class="k">false</span>);
+  }
+  <span class="k">if</span> ((ev &amp; EV_MARK) != 0U)
+  {
+    mark_write(<span class="k">true</span>);
+    mark_hit = <span class="k">true</span>;
+  }
+  <span class="k">if</span> ((ev &amp; EV_TARGET) != 0U)
+  {
+    TIM2-&gt;CR1 &amp;= ~TIM_CR1_CEN;   <span class="c">/* 到目標：立刻停（下一個邊緣還沒到） */</span>
+    running = <span class="k">false</span>;
+    timing_new = <span class="k">false</span>;
+    target_hit = <span class="k">true</span>;
+  }
+}
+
+<span class="k">void</span> <span class="f">Enc_TIM2_ISR</span>(<span class="k">void</span>)
+{
+  <span class="k">uint32_t</span> sr  = TIM2-&gt;SR;
+  <span class="k">uint32_t</span> hit = sr &amp; (TIM_SR_CC1IF | TIM_SR_CC2IF);
+  <span class="k">uint32_t</span> second_flag = (first_flag == TIM_SR_CC1IF) ? TIM_SR_CC2IF : TIM_SR_CC1IF;
+
+  TIM2-&gt;SR = ~hit;                         <span class="c">/* 寫 0 清旗標（rc_w0），其他位元寫 1 不影響 */</span>
+
+  <span class="k">if</span> ((hit &amp; first_flag) != 0U)
+  {
+    on_edge();
+    <span class="c">/* 換速：每段第一個邊緣剛過，離下一次更新事件還有將近一整段，這時寫預載最安全 */</span>
+    <span class="k">if</span> (timing_new &amp;&amp; running)
+    {
+      EncTiming t;
+      t.psc = timing_want.psc;
+      t.arr = timing_want.arr;
+      write_timing(t);
+      timing_new = <span class="k">false</span>;
+    }
+  }
+  <span class="k">if</span> (((hit &amp; second_flag) != 0U) &amp;&amp; running)
+  {
+    on_edge();
+  }
+}</pre></div><div class="col"><h3>enc_core.c：一個邊緣（邏輯層，電腦上測）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint8_t</span> <span class="f">EncCore_Edge</span>(EncCore *c)
+{
+  <span class="k">uint8_t</span> ev = 0U;
+  <span class="k">bool</span>    z_new;
+
+  <span class="c">/* 1. 位置 */</span>
+  <span class="k">if</span> (!c-&gt;reverse)
+  {
+    c-&gt;pos++;
+    c-&gt;total++;
+    <span class="k">if</span> (c-&gt;pos &gt;= c-&gt;cpr)
+    {
+      c-&gt;pos = 0U;
+      c-&gt;turns++;
+      ev |= EV_ZERO;
+    }
+  }
+  <span class="k">else</span>
+  {
+    c-&gt;total--;
+    <span class="k">if</span> (c-&gt;pos == 0U)
+    {
+      c-&gt;pos = c-&gt;cpr - 1U;
+      c-&gt;turns--;
+      ev |= EV_ZERO;
+    }
+    <span class="k">else</span>
+    {
+      c-&gt;pos--;
+    }
+  }
+
+  <span class="c">/* 2. Z 相：狀態有變才告訴硬體層 */</span>
+  z_new = (c-&gt;pos &lt; c-&gt;z_width);
+  <span class="k">if</span> (z_new != c-&gt;z_on)
+  {
+    c-&gt;z_on = z_new;
+    ev |= z_new ? EV_Z_ON : EV_Z_OFF;
+  }
+
+  <span class="c">/* 3. 到點 */</span>
+  <span class="k">if</span> (c-&gt;pos == c-&gt;mark_pos)
+  {
+    c-&gt;mark_cnt++;
+    ev |= EV_MARK;
+  }
+
+  <span class="c">/* 4. 到目標就停（用一次就清掉） */</span>
+  <span class="k">if</span> (c-&gt;pos == c-&gt;target)
+  {
+    c-&gt;target = ENC_NO_TARGET;
+    ev |= EV_TARGET;
+  }
+  <span class="k">return</span> ev;
+}</pre></div></div><div class="row"><div class="col"><h3>regmap.c：寫入規則（例外 02／03）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>MbErr <span class="f">Reg_Write</span>(<span class="k">uint16_t</span> addr, <span class="k">uint16_t</span> v)
+{
+  <span class="k">if</span> (addr == REG_CMD)
+  {
+    <span class="k">if</span> ((v == 0U) || (v &gt; (<span class="k">uint16_t</span>)CMD_MAX))
+    {
+      <span class="k">return</span> MB_EX_ILLEGAL_VALUE;        <span class="c">/* 不認得的命令碼 */</span>
+    }
+    (<span class="k">void</span>)<span class="f">Reg_Command</span>(v);                <span class="c">/* 被拒絕看 21 CMD_ACK（通訊本身是成功的） */</span>
+    <span class="k">return</span> MB_OK;
+  }
+  <span class="k">if</span> ((addr &gt;= REG_PARAM0) &amp;&amp; (addr &lt; (REG_PARAM0 + (<span class="k">uint16_t</span>)P_COUNT)))
+  {
+    ParamId id = (ParamId)(addr - REG_PARAM0);
+    <span class="k">if</span> (!<span class="f">Param_InRange</span>(id, v))
+    {
+      <span class="k">return</span> MB_EX_ILLEGAL_VALUE;
+    }
+    <span class="k">if</span> (PARAM_DEF[id].stop_only &amp;&amp; rm-&gt;moving())
+    {
+      <span class="k">return</span> MB_EX_ILLEGAL_VALUE;        <span class="c">/* PPR、方向：運轉中不能改 */</span>
+    }
+    <span class="k">if</span> (rm-&gt;par-&gt;v[id] != v)
+    {
+      rm-&gt;par-&gt;v[id] = v;
+      rm-&gt;param_changed(id);
+    }
+    <span class="k">return</span> MB_OK;
+  }
+  <span class="k">return</span> MB_EX_ILLEGAL_ADDRESS;          <span class="c">/* 狀態區唯讀、保留位址 */</span>
+}</pre></div><div class="col"><h3>app.c：主迴圈＝PLC 掃描</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  MFeedback fb;
+  EncSnap   s;
+
+  <span class="f">Wdg_Feed</span>();                          <span class="c">/* 每圈餵狗：卡住 1 秒就重開 */</span>
+
+  <span class="f">MbPort_Poll</span>();                       <span class="c">/* Modbus：收到一包就處理（裡面會呼叫 regmap） */</span>
+  console_task();
+  key_task();
+  menu_task();
+
+  <span class="c">/* 狀態機一步：回報 → 計算 → 輸出 */</span>
+  <span class="f">Enc_GetSnap</span>(&amp;s);
+  fb.pos = s.pos;
+  fb.target_hit = <span class="f">Enc_TakeTargetHit</span>();
+  <span class="f">Machine_Step</span>(&amp;mc, &amp;par, &amp;fb, <span class="f">Tick_Ms</span>());
+  drive_encoder();
+
+  <span class="k">if</span> (mc.st != st_prev)
+  {
+    printf("state %s -&gt; %s\n", <span class="f">Machine_Name</span>(st_prev), <span class="f">Machine_Name</span>(mc.st));
+    <span class="k">if</span> (mc.st == ST_FAULT)
+    {
+      beeps(3U, BEEP_FAULT_HZ);
+    }
+    st_prev = mc.st;
+  }
+
+  mark_task();
+  refresh_status();
+  led_task();
+  beep_task();
+
+  <span class="k">if</span> (oled_ok &amp;&amp; <span class="f">Tick_Every</span>(&amp;t_draw, DRAW_MS))
+  {
+    draw();
+  }
+}</pre></div></div></section><section id="tips"><h2><span class="n">✎</span>把很多課的模組組成一個大專案：訣竅</h2><ol class="steps"><li><b>先定暫存器表、編號永遠不改</b>：別人（PLC、閘道器、HMI）照表寫程式，表就是合約。留保留位址給以後。</li><li><b>命令只有一個入口</b>：按鍵、選單、Modbus、序列埠都呼叫 Reg_Command()，ACK／SEQ 一定一致，也不會兩邊各寫一套規則。</li><li><b>參數用一張表</b>（params.c）：範圍、預設、步距、停止才能改——選單、Modbus、Flash 檢查都查同一張，改範圍只改一行。</li><li><b>純邏輯抽出來</b>：enc_core、machine、menu、regmap 不碰暫存器 → 電腦上 93 項模擬，上板前就抓到錯。</li><li><b>中斷只做最少</b>：邊緣中斷只數位置、寫 Z／到點、停計時器；印字、Flash、OLED 全在主迴圈。</li><li><b>會危險的動作加條件</b>：運轉中不准改 PPR、方向、存 Flash（Flash 抹頁會讓中斷停 20～40 ms → 漏數）。</li><li><b>舊模組原封不動</b>：modbus_rtu、mb_port、crc16、key、knob、oled 都是 02／01 的檔直接複製；只改 param_flash 的頁位址一行。</li><li><b>除錯順序</b>：序列埠 st → 邏輯分析儀看 A/B/Z → 萬用表量電晶體 C 腳 → PLC 計數；Modbus 不通看 OLED 通訊頁 OK／ERR 哪個在動。</li></ol></section><section id="assy"><h2><span class="n">✎</span>組裝與測試步驟</h2><ol class="steps"><li>零件照「接線」焊或插麵包板：先只接 A 一路（PA15 → 4.7k → 2N3904），萬用表量：板子待機時 C 對 0V 是 24 V（OFF）</li><li>燒「專案1_直接燒錄.hex」（J8 pin3↔pin5 跳線＋RST，CubeProgrammer UART 115200 Even）→ 拔跳線按 RST：OLED 顯示 IDLE、0.00 deg、P1000 MK 90.00</li><li>序列埠（115200，關 DTR/RTS）看到 <span class="mono">=== 04 P1 Encoder Simulator v1.00 ===</span>、<span class="mono">param: EMPTY</span>（第一次）</li><li>有邏輯分析儀：CH0 夾 J8-30（A）、CH1 夾 J8-18（B）、CH2 夾 J8-9（Z）、CH3 夾 J8-35（到點），GND 夾 J8-7。K1 啟動：60 rpm×1000 = 1000 Hz、A 超前 B 90°、Z 每秒 1 次、到點每秒 1 次 50 ms</li><li>選單把 SPEED 轉到 600 → 10 kHz；轉到 6000 → 實際被壓在 1200 rpm（主畫面顯示 1200、FLAGS b6）</li><li>接 PLC：GX Works3 高速計數器設 2 相 4 倍頻（A=X0、B=X1），PLC 跑 1 分鐘 60 rpm → 計數 = 4000×60 = 240000；反轉 → 往下數</li><li>RS485：U2 接 FX5U 485 埠（或 USB-RS485 ＋ Modbus Poll）。讀 0～16、寫 20 = 1 啟動、寫 30 = 300 改速，OLED 通訊頁 OK 一直加</li><li>SAVE FLASH → 斷電再開：參數還在（序列埠 param: OK）</li><li>看門狗：序列埠送 <span class="mono">wdt</span>（故意不餵狗）→ 約 1 秒重開 → 主畫面 FAULT 2、暫存器 1 = 2、FLAGS b8 → K1 按住 2 秒復歸</li><li>要走 Bootloader：先燒 03 第 8 課 bootloader.hex，之後用 燒錄工具.html 送「專案1_給Bootloader.bin」</li></ol></section><section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">A/B 頻率 = rpm × PPR ÷ 60（邏輯分析儀或 PLC 頻率量測）、A 超前 B 90°（正轉）</label></li><li><label><input type="checkbox">DIR 改 1（停止時）→ B 超前 A；PLC 計數往下數</label></li><li><label><input type="checkbox">Z 每圈一次、寬 = Z WIDTH 個計數（預設 4 = 一個 A 週期）</label></li><li><label><input type="checkbox">到點角度 90° → PA8 每圈亮一次 50 ms、LED2 同步；MARK_CNT（暫存器 9）+1</label></li><li><label><input type="checkbox">K2 回原點：低速轉到 0 自動停，位置頁顯示 H（已回原點）</label></li><li><label><input type="checkbox">START MD 改 GOTO、START deg 180 → 按 K1 先慢慢轉到 180° 再加速</label></li><li><label><input type="checkbox">PLC 高速計數器一圈正好 4×PPR，跑 10 分鐘不多不少</label></li><li><label><input type="checkbox">Modbus：FC03 讀 0～16 正常；運轉中寫 PPR → 例外 03；寫 20 = 6 → 暫存器 21 = 0x8006</label></li><li><label><input type="checkbox">SAVE FLASH 後斷電重開，參數還在；Flash 資料故意弄壞（燒一次別的程式再燒回來不會壞，要用 CubeProgrammer 改 0x0807F008 一個位元組）→ 開機用預設值、FLAGS b7</label></li><li><label><input type="checkbox">序列埠送 wdt → 約 1 秒自動重開，開機停在故障 2（FLAGS b8），A/B 在當機那 1 秒內照樣由硬體輸出</label></li><li><label><input type="checkbox">給 Bootloader 的 bin 用燒錄工具送進去能開機、序列埠 boot 能回 Bootloader</label></li></ul></section><section id="ext"><h2><span class="n">＋</span>擴充方向</h2><ul><li>加速度曲線：S 曲線（現在是直線加速）——machine.c 的 ramp() 換掉就好</li><li>差動輸出（AM26LS31）、PNP 輸出：只改介面電路，韌體不動（這次照你的要求只做 NPN）</li><li>更高頻率：A/B 照樣硬體產生，位置改用另一個計時器「編碼器模式」數回授（02 第 5 課）就不用每邊進中斷，上限可到數百 kHz</li><li>外部同步：用 PLC 的脈波當主軸（電子齒輪），STM32 依比例輸出 A/B ——就是伺服的主從同步</li><li>接到 04 專案 2 乙太網閘道器：上位機用 Modbus TCP／SLMP／MQTT 看這台的角度、下命令（暫存器表已固定）</li><li>多台：RS485 改站號（regmap.c 的 SLAVE_ID 做成參數），閘道器一條線輪詢多台</li></ul></section><section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li><b>沒有在你的板子、PLC 上實測</b>：編譯 0 警告、.map 檢查、電腦模擬 93 項全過；腳位照白羊座原理圖 V1.2，電路數值照 FX5U 硬體篇 p.75 輸入規格推算</li><li>A 相頻率上限定 20 kHz（每秒 8 萬次中斷）；中斷時間 1.5～2 µs 是照指令數推算，沒有實測。Z、到點比 A/B 晚約 1 µs（推算）</li><li>位置是 4 倍頻計數（一圈 4×PPR），跟 FX5U 2 相 4 倍頻一致；若 PLC 設 1 倍頻，PLC 一圈 = PPR</li><li>開機位置 = 0，所以 Z 一開機是 ON（跟真編碼器停在 0 點一樣）；改 PPR 會把位置歸 0、清「已回原點」</li><li>回原點／定位都照目前方向走，最多不到一圈；逾時 = 回原點速度轉兩圈的時間＋2 秒</li><li>到點輸出保持 50 ms；轉速快到一圈 < 2×保持時間時，PA8 幾乎一直亮 → 縮短 MARK ms 或 PLC 用上升沿</li><li>FX5U 輸入 X0～X3 只是例子；高速計數器參數畫面名稱沒有逐字核對（應用篇後段在雲端讀取範圍外）</li><li>ADPRW 用法沿用 02 第 6 課（FX5 MODBUS 通信篇 §7.1 p.28～30），建議照手冊再核對一次</li><li>2N3904／PC817C 的開關時間沒查資料表，是一般值；高速輸入要求上升/下降 ≤ 1.25 µs 出自 FX5U 硬體篇 p.75</li><li>電晶體版要白羊座 GND 接 PLC 0V；板子用 USB 接電腦時電腦地也會接到 PLC 0V，現場長期用建議改用隔離 USB 或只用 RS485</li><li>OLED 整頁送一次約 25 ms，主迴圈這段時間 Modbus 回應會晚一點（最慢約 30 ms 回），FX5U 逾時設 ≥ 100 ms</li><li>存參數只准停止時：Flash 抹頁 20～40 ms 期間 CPU 停住，中斷會漏數邊緣（PM0075、02 第 8 課）</li></ul></section><section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>TIM2 輸出比較翻轉、預載</td><td>RM0008 Rev21</td><td>§15.3.8；§15.3.1 p.368</td></tr><tr><td>TIM2 部分重映射 1（PA15/PB3）</td><td>RM0008</td><td>§9.3.7 表45 p.178～179</td></tr><tr><td>關 JTAG 留 SWD（放出 PA15/PB3/PB4）</td><td>RM0008</td><td>§9.3.5 p.176</td></tr><tr><td>計時器時脈 72 MHz（APB1 ×2）</td><td>RM0008</td><td>§7.2 p.92</td></tr><tr><td>IWDG 逾時公式</td><td>RM0008</td><td>§19.3 p.494、§19.4 p.496</td></tr><tr><td>USART 字長含同位、IDLE</td><td>RM0008</td><td>§27.3.7 p.802、§27.3.3 p.794</td></tr><tr><td>USART3 ↔ DMA1 通道 2/3</td><td>RM0008</td><td>§13.3.7 p.281</td></tr><tr><td>Flash 頁 2 KB、解鎖、抹頁、半字寫入</td><td>PM0075 Rev2</td><td>§1.2 表5 p.9、§2.3.1～2.3.4 p.12～15</td></tr><tr><td>Flash 抹寫次數</td><td>DS5792 Rev13</td><td>表29 p.64</td></tr><tr><td>Bootloader 分區、VTOR</td><td>03 第 8 課（PM0056 §4.4.4 p.133）</td><td>boot_cfg.h</td></tr><tr><td>Modbus RTU 格式、3.5 字元</td><td>FX5 MODBUS 通信篇</td><td>§4.1 p.16～17</td></tr><tr><td>例外碼</td><td>FX5 MODBUS 通信篇</td><td>附2 p.41～42</td></tr><tr><td>功能碼格式（03/06/10/01/05）</td><td>FX5 MODBUS 通信篇</td><td>附3 p.45～52</td></tr><tr><td>GX Works3 485 參數</td><td>FX5 MODBUS 通信篇</td><td>§6.1 p.23</td></tr><tr><td>接線、終端電阻</td><td>FX5 MODBUS 通信篇</td><td>§5.3 p.21</td></tr><tr><td>ADPRW、一次一個</td><td>FX5 MODBUS 通信篇</td><td>§7.1 p.28～30、§8.2 p.39</td></tr><tr><td>FX5U 輸入 5.3 mA、ON ≥3.5 mA、200 kHz、上升 ≤1.25 µs</td><td>MELSEC iQ-F FX5S/FX5UJ/FX5U/FX5UC 用戶手冊（硬件篇）</td><td>§5.3 輸入規格 p.75～76</td></tr><tr><td>漏型輸入接線（NPN 集極開路）</td><td>同上</td><td>§5.3 p.76～77</td></tr><tr><td>高速計數器（名稱對照）</td><td>FX5 用戶手冊（應用篇）</td><td>第 26 章 §26.1 p.234 起</td></tr><tr><td>白羊座腳位 J8、J2、U2、J5</td><td>DRG ST-2 白羊座原理圖 V1.2</td><td>IO 區、RS485 區</td></tr><tr><td>模擬測試</td><td>製作檔/專案1/模擬測試/結果.txt</td><td>93 項全過</td></tr></table></section>
+<div class="foot">STM32 自學課程 · 04 大型專案 · 數值都對過意法半導體官方手冊、三菱 FX5 手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

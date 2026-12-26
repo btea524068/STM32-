@@ -1,0 +1,145 @@
+{
+ "id": "bb-L2",
+ "title": "第 2 關　讀按鈕＋看變數",
+ "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+ "minutes": 40,
+ "goal": "按一下按鈕 LD3 切換一次，並學會用除錯畫面即時看變數。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "D3（PB0）之後就是 LCD 面板 STOP 鍵的腳，先用一顆按鈕練習，第 7 關換成面板上的鍵，程式不用改。PB0 是 5V 容忍腳（★），碰到 5V 也不會壞。",
+   "src": "本課程第 2 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "上拉電阻和彈跳",
+   "body": "內部上拉是一顆很弱的電阻接到 3.3V：沒按時腳被拉到 1，按下時開關直接接地，電流很小、讀到 0。沒有上拉時腳是浮接的，手靠近都可能讀到變化。\n機械接點按下的瞬間會彈好幾下（幾 ms），程式每圈都讀的話會看成按了好幾次；下一關用「狀態穩定 20 ms 才算數」解決，PLC 的輸入濾波時間就是同一件事。",
+   "src": "stm32l4xx_hal_gpio.h GPIO_PULLUP；本課程第 2、3 關"
+  },
+  {
+   "h": "這關學到",
+   "body": "上拉輸入：沒按是 1、按下是 0（跟 PLC 接 NPN 近接開關一樣是低電位動作）；邊緣偵測；除錯器看變數就像 PLC 監看模式。",
+   "plc": "上拉輸入＝PLC 接 NPN 近接開關：低電位動作；除錯器 Live Expressions＝GX Works3 監看。"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "GPIOB->IDR",
+   "bits": "ID0（bit0）＝PB0 現在的電位",
+   "why": "HAL_GPIO_ReadPin 讀的就是它",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）"
+  },
+  {
+   "reg": "GPIOB->PUPDR",
+   "bits": "PUPD0（bit1:0）＝01 上拉",
+   "why": "CubeMX 選 Pull-up 時 HAL 寫 GPIO_PULLUP（0x1）",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）；stm32l4xx_hal_gpio.h GPIO_PULLUP"
+  }
+ ],
+ "why": [],
+ "mods": [
+  {
+   "want": "按住才亮、放開就滅",
+   "how": "不抓下降緣，每圈直接把 ReadPin 的結果反過來寫到 LED"
+  },
+  {
+   "want": "不用內部上拉",
+   "how": "CubeMX PB0 改 No pull，外面加 10kΩ 到 +3.3V 軌（第 15 關外部輸入就是這樣）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "不開內部上拉，按鈕沒按時讀到什麼？",
+   "hint": "想想那支腳接到哪裡",
+   "answer": "沒按時 PB0 什麼都沒接（浮接），會讀到亂跳的 0／1；所以要上拉，讓沒按時固定是 1。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "按一下 LED 只切換一次",
+  "即時監看裡次數跟著加",
+  "放開按鈕時 Live Expressions 讀到 PB0＝1、按住時＝0",
+  "快速連按 5 下，次數最多只多一點點（彈跳要等第 3 關處理）",
+  "拔掉按鈕線，次數不再變化（沒有亂跳 → 上拉有開）"
+ ],
+ "faq": [
+  {
+   "q": "忘了開上拉",
+   "a": "讀到亂跳的值。",
+   "tags": [
+    "上拉"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "按一下次數加好幾次",
+   "a": "按鈕彈跳，下一關用計時解決。",
+   "tags": [
+    "按鈕",
+    "彈跳"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "Live Expressions 看不到變數值",
+   "a": "變數要宣告在函式外面（全域）；最佳化時區域變數可能被拿掉，或在宣告前加 volatile。",
+   "tags": [
+    "除錯",
+    "變數"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "接 1 顆按鈕：D3（PB0）到按鈕一腳，斜對角那腳到 GND。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "D3／PB0 ★",
+    "to": "按鈕 腳1（白線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "左排 GND",
+    "to": "按鈕 腳4（斜對角）（黑線）",
+    "kind": "breadboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "button",
+    "pin": "PB0",
+    "pull": "int",
+    "name": "STOP（第 7 關換成面板 STOP 鍵）",
+    "caption": "內部上拉：沒按＝1、按下＝0"
+   }
+  ],
+  "breadboard": [
+   "1. 照接線圖接：D3 到按鈕一腳，按鈕斜對角那腳到 GND。",
+   "2. 接線表第 1 條：D3／PB0 ★ → 按鈕 腳1，白線",
+   "3. 接線表第 2 條：左排 GND → 按鈕 腳4（斜對角），黑線"
+  ],
+  "parts": [
+   {
+    "name": "輕觸按鈕",
+    "spec": "6×6mm 四腳，高 5mm",
+    "qty": 1,
+    "note": "第一批；第 2 關"
+   }
+  ],
+  "operate": [
+   "CubeMX 設定：腳位圖上點 PB0（腳位圖點 PB0）→ GPIO_Input（一般輸入）",
+   "CubeMX 設定：System Core → GPIO → PB0 → GPIO Pull-up/Pull-down（內部上拉／下拉）→ Pull-up（上拉）",
+   "CubeMX 設定：PB0 → User Label（自己取的名字）→ STOP（之後程式用 STOP_Pin）",
+   "用 HAL_GPIO_ReadPin 讀 PB0，自己寫「上次是 1、這次是 0」才切換 LED（就是抓下降緣）。",
+   "宣告一個「按下次數」變數，按甲蟲圖示（Debug，除錯），在 Live Expressions（即時監看）加入這個變數，邊按邊看。"
+  ]
+ },
+ "figs": [
+  "bb/L2.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 2 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對",
+  "stm32l432xx.h、stm32l4xx_hal_gpio.h／stm32l4xx_hal_tim.h（意法半導體官方原始碼）：暫存器位元核對"
+ ]
+}

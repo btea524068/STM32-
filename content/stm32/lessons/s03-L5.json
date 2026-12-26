@@ -1,0 +1,337 @@
+{
+ "id": "s03-L5",
+ "minutes": 80,
+ "goal": "能自己算出任何一包 SLMP 3E 讀寫封包的每個位元組，知道回應為什麼要等 PLC 掃描、錯誤怎麼分層處理，並改成讀寫自己要的軟元件。",
+ "deep": [
+  {
+   "h": "把本課那一包「讀 D0～D9」逐位元組算出來",
+   "body": "build_head 組出 21 個位元組：`50 00`（副標頭，請求）`00`（網路編號，連線站）`FF`（站號，連線站）`FF 03`（I/O 編號 03FF = 本站 CPU，低位先）`00`（多點）`0C 00`（請求資料長 = 12）`00 00`（保留）`01 04`（指令 0401）`00 00`（子指令 0000 字單位）`00 00 00`（起始 D0，3 位元組）`A8`（軟元件代碼 D）`0A 00`（10 點）。\n資料長 12 怎麼來：從「保留」算到最後 = 2＋2＋2＋3＋1＋2，讀取永遠是 12；寫入再加資料，寫 n 個字 = 12＋2n（寫 D100 一個字就是 14 = `0E 00`）。回應：`D0 00 00 FF FF 03 00` 之後 `16 00`（資料長 22 = 結束代碼 2＋資料 20）`00 00`（結束代碼 0）再 20 個位元組，每 2 個是一個 D，**低位元組先**：D0 = 0x1234 會收到 `34 12`。跟 Modbus 的高位先剛好相反，搬程式時最容易錯在這裡。",
+   "plc": "就是 GOT 或 MX Component 讀 PLC 時線上跑的東西；以前看不到，現在每個位元組自己組。",
+   "src": "FX5 用戶手冊(SLMP篇) §3.1 p.17、p.22–26（各欄位）、§4.2 p.42（D = A8）、p.44–47（0401）、p.48–50（1401）；專案 slmp_client.c build_head"
+  },
+  {
+   "h": "為什麼回應要等一個掃描：半雙工＋END 處理",
+   "body": "手冊規定 SLMP 是半雙工：送一包、收到回應才能送下一包（§2.3 p.13），而 PLC 是在 **END 處理** 時才處理通訊、回應（§2.4 p.14）。所以每一問一答至少要等到 PLC 這一圈掃描結束，掃描 10 ms 的 PLC 就是 0～10 ms 再加網路時間。\n本課一個 200 ms 週期裡有「讀 D0～D9」＋「B1 有變才寫 D100」，最多兩次來回。要讀很多地方時，**次數比點數貴**：讀 10 個不連續的 D 要 10 次來回，讀一段連續 100 個 D 只要 1 次（字單位最多 960 點，p.45）。實務做法：在 PLC 程式裡規劃一塊 **交換區**（例如 D1000～D1099），PLC 每圈用 BMOV 把要給外面看的值搬進去，外面一次讀完——跟規劃 CC-Link 的 RWr/RWw 一樣。",
+   "plc": "等同 GOT 畫面切換時要讀很多軟元件會變慢的原因：通訊在 END 處理，掃描越長、分散越多越慢。",
+   "src": "FX5 用戶手冊(SLMP篇) §2.3 p.13、§2.4 p.14、§4.2 p.45（點數上限）"
+  },
+  {
+   "h": "位單位 vs 字單位：同樣讀 M，封包長得不一樣",
+   "body": "子指令 0001 = 位單位：每點佔 **4 個位元**，2 點擠一個位元組，**第 1 點在高半位元組**。讀 M100～M107 回 4 個位元組，例如 `10 01 00 11` = M100=1、M101=0、M102=0、M103=1、M104～105=0、M106=1、M107=1（Slmp_UnpackBits 就是 `(b >> 4) & 1` 和 `b & 1`）。寫入也一樣排（slmp_client.c 寫 0x10/0x01，對照 p.50 範例）。\n子指令 0000 = 字單位：位元件 16 點包成一個字，跟 PLC 裡 K4M0 的排法一樣，M0 在 bit0。要讀一大片 M 或 X，用字單位效率高很多（1 個字 = 16 點，位單位要 8 個位元組才 16 點）。起始編號建議用 16 的倍數（M0、M16、M32…），對照 PLC 的 K4M 好理解。改改看第 1 題就是用字單位讀 M。",
+   "plc": "字單位讀 M = PLC 的 K4M0 位元組合；位單位 = 一點一點讀。",
+   "src": "FX5 用戶手冊(SLMP篇) §4.2 p.44–47（0401、M100 範例）、p.48–50（1401）；專案 slmp_client.c Slmp_UnpackBits、Slmp_ReqWriteBits"
+  },
+  {
+   "h": "錯誤分三層處理，不要一錯就重連",
+   "body": "slmp_client_nx.c 的 do_request 把錯誤分層：**連不上**（-1，bind/connect 失敗：PLC 參數沒寫、埠號不對、沒重新上電）→ 下次再試；**逾時**（-2）和 **格式錯**（-3，例如 PLC 設成 ASCII，回應開頭變成文字）→ 先斷線，下一圈自動重連；**結束代碼不是 0**（-4）→ **連線保留**，只是這個指令被 PLC 拒絕（例如點數超過上限回 C051，p.20），重連也沒用，要改請求內容。\n板子用 `NX_ANY_PORT` 隨便挑一個本地埠去連 PLC 的 5000，FX5U 是伺服器。PLC 通訊斷了時，PLC 端應該有自己的判斷：改改看第 2 題讓板子每秒寫一個會變的值到 D111，PLC 程式看它 3 秒不變就判定通訊異常——這就是「心跳」。從外部寫運轉中的 PLC，PLC 程式要有互鎖（SLMP篇 設計注意事項）。",
+   "plc": "像 FX5U 通訊指令的完成/異常位元：異常要看異常碼分類處理，不是一律重試。",
+   "src": "專案 slmp_client_nx.c do_request、slmp_client_nx.h SLMP_ERR_*；FX5 用戶手冊(SLMP篇) p.20（C051 範例）、p.26（結束代碼）"
+  }
+ ],
+ "why": [
+  {
+   "title": "transact：送一包、收到「一整包」才回",
+   "file": "Core/Src/slmp_client_nx.c",
+   "code": "    if (nx_tcp_socket_receive(&s_sock, &pkt, SLMP_NX_REPLY_WAIT) != NX_SUCCESS)\n    {\n      return 0U;                                   /* 逾時或斷線 */\n    }\n    got = 0U;\n    nx_packet_data_extract_offset(pkt, 0, &s_rx[have], (ULONG)(BUF_SIZE - have), &got);\n    nx_packet_release(pkt);\n    have = (uint16_t)(have + got);\n    flen = Slmp_FrameLen(s_rx, have);\n    if (flen == SLMP_FRAME_BAD)\n    {\n      return 0xFFFFU;\n    }\n    if ((flen != 0U) && (flen <= have))\n    {\n      return flen;\n    }\n    if (have >= BUF_SIZE)\n    {\n      return 0xFFFFU;\n    }",
+   "notes": [
+    "① 每次 receive 最多等 1 秒（SLMP_NX_REPLY_WAIT），PLC 沒回就當逾時。",
+    "② 收到的段落接在 s_rx 後面，用 Slmp_FrameLen 看第 8、9 位元組的長度：9＋長度 = 一整包才算收完。",
+    "③ 開頭不是 D0 00 就回 0xFFFF（格式錯），最常見是 PLC 設成 ASCII 碼。"
+   ]
+  },
+  {
+   "title": "ensure_connected：需要時才連，失敗就放掉",
+   "file": "Core/Src/slmp_client_nx.c",
+   "code": "static bool ensure_connected(void)\n{\n  if (s_connected)\n  {\n    return true;\n  }\n  if (nx_tcp_client_socket_bind(&s_sock, NX_ANY_PORT, NX_IP_PERIODIC_RATE) != NX_SUCCESS)\n  {\n    return false;\n  }\n  if (nx_tcp_client_socket_connect(&s_sock, s_plc_ip, s_plc_port, SLMP_NX_CONNECT_WAIT) != NX_SUCCESS)\n  {\n    nx_tcp_client_socket_unbind(&s_sock);\n    return false;\n  }\n  s_connected = true;\n  return true;\n}",
+   "notes": [
+    "① 已連線直接用，不用每次重連（TCP 三向交握要時間，PLC 也要處理）。",
+    "② NX_ANY_PORT：本地埠讓 NetX 自己挑，PLC 只管 5000 這一端。",
+    "③ connect 最多等 2 秒；失敗要 unbind，不然下次 bind 會失敗（socket 還掛著舊的埠）。"
+   ]
+  },
+  {
+   "title": "logic_entry：通訊正常才相信 D0",
+   "file": "Core/Src/app.c",
+   "code": "    d0 = g_mc.plc_d[0];\n    ok = (g_mc.plc_end_code == 0U) && (g_mc.plc_ok > 0U) && (g_mc.plc_err == 0U);\n    Mc_Unlock();\n\n    tick++;\n    if ((tick % ERR_BLINK_TICKS) == 0U)\n    {\n      err_led = !err_led;\n    }\n    if (ok)\n    {\n      Board_LedWrite(BOARD_LD1, (d0 & 0x0001U) != 0U);   /* D0.0 */\n      Board_LedWrite(BOARD_LD2, (d0 & 0x0002U) != 0U);   /* D0.1 */\n      Board_LedWrite(BOARD_LD3, (d0 & 0x0004U) != 0U);   /* D0.2 */\n    }\n    else\n    {\n      Board_LedWrite(BOARD_LD1, false);\n      Board_LedWrite(BOARD_LD2, false);\n      Board_LedWrite(BOARD_LD3, err_led);                /* 通訊異常：紅燈快閃 */\n    }",
+   "notes": [
+    "① ok 要三個條件：最後結束代碼 0、成功過至少一次、目前沒有連續失敗。只看「有讀到值」不夠，斷線後 plc_d 還留著舊值。",
+    "② 通訊異常時把輸出全部關掉、紅燈快閃——用舊資料繼續動作是危險的，這跟 PLC 通訊異常時輸出要回安全狀態同一個道理。",
+    "③ 這段在 logic 執行緒（優先權 9，每 10 ms），SLMP 執行緒（12）卡在等 PLC 時，燈號還是即時。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "改讀 D200～D249",
+   "how": "app.c 的 READ_START 改 200U、READ_POINTS 改 50U（machine.h 的 MC_PLC_WORDS 也要 ≥ 50，不然存不下）"
+  },
+  {
+   "want": "B1 次數寫到 D500",
+   "how": "app.c 的 WRITE_START 改 500U"
+  },
+  {
+   "want": "輪詢改 100 ms",
+   "how": "app.c 的 POLL_MS 改 100U；1 秒印一次的計算 (1000U / POLL_MS) 會自動跟著變"
+  },
+  {
+   "want": "PLC 換 IP 或埠",
+   "how": "app.c 的 PLC_IP、PLC_PORT；GX Works3 的 SLMP 連接設備埠號要一樣"
+  },
+  {
+   "want": "讀 W、M、X 等其他軟元件",
+   "how": "slmp_client.h 已有 SLMP_DEV_X/Y/M/L/B/D/W/TN（p.42）；SlmpNx_ReadWords 第一個參數換掉即可（位元件用字單位：1 字 = 16 點）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "PLC 那邊用 M0～M2 控制燈比較直覺：改成讀 M0～M159（字單位 10 個字），LD1～LD3 跟著 M0～M2。",
+   "hint": "軟元件代碼換成 M（0x90），起始 0；D0 的 bit0～2 就變成 M0～M2。",
+   "answer": "加 READ_DEV = SLMP_DEV_M，ReadWords 用它。plc_d[0] 的 bit0 = M0、bit1 = M1、bit2 = M2，logic_entry 不用改。PLC 裡 SET M0 → LD1 亮（序列埠印的 D0= 其實是 K4M0 的值）。",
+   "answer_code": "/* Core/Src/app.c：常數區 READ_START 那行換成兩行；slmp_entry 裡 ReadWords 那行改成（順序同下） */\n#define READ_DEV        SLMP_DEV_M   /* 改讀 M（位元件，用字單位讀：1 字 = 16 個 M） */\n#define READ_START      0U        /* M0 起（16 的倍數） */\n    ret = SlmpNx_ReadWords(READ_DEV, READ_START, READ_POINTS, d, &end_code);   /* M0～M159 */"
+  },
+  {
+   "q": "做通訊心跳：每秒把「B1 次數、板子秒數低字」寫到 D110～D111。PLC 程式看 D111 三秒不變就判斷通訊異常。",
+   "hint": "SlmpNx_WriteWords 可以一次寫多個字；從 g_mc 拿值要上鎖；跟 1 秒印一次用同一個條件。",
+   "answer": "在 ③ 前面加一段：每秒（loops 條件）組兩個字的陣列寫 D110 起 2 點。請求資料長 = 12＋4 = 16。PLC 監看 D111 每秒 +1；拔網路線它就停住。",
+   "answer_code": "/* Core/Src/app.c  slmp_entry 裡「③ 每 1 秒在序列埠印一次」那行前面加： */\n    /* ②b 每 1 秒寫 D110～D111：D110 = 按鈕次數、D111 = 板子秒數低字（PLC 拿來當通訊心跳） */\n    if ((ret == SLMP_OK) && ((loops % (1000U / POLL_MS)) == 0U))\n    {\n      uint16_t info[2];\n      uint16_t wr_end;\n      Mc_Lock();\n      info[0] = g_mc.btn_count;\n      info[1] = (uint16_t)(g_mc.run_sec & 0xFFFFU);\n      Mc_Unlock();\n      (void)SlmpNx_WriteWords(SLMP_DEV_D, WRITE_START + 10U, info, 2U, &wr_end);\n    }\n    /* ③ 每 1 秒在序列埠印一次（ST-LINK 虛擬 COM，115200） */"
+  },
+  {
+   "q": "加一個位單位讀取函式 SlmpNx_ReadBits，每圈讀 FX5U 的 X0～X7 並在序列埠印出來。",
+   "hint": "slmp_client.c 已經有 Slmp_ReqReadBits 和 Slmp_UnpackBits；照 SlmpNx_ReadWords 的樣子寫，回應資料長是 (點數＋1)/2。",
+   "answer": "新增 SlmpNx_ReadBits（子指令 0001），8 點回 4 個位元組。序列埠印 X0..X7=10000000 代表 X0 ON。注意每圈多一次來回，回應時間多一個掃描；要讀很多點時改用字單位。",
+   "answer_code": "/* slmp_client_nx.h 加宣告；slmp_client_nx.c 在 SlmpNx_WriteWords 前面加函式；app.c ③ 前面加讀取、printf 改成（順序同下） */\nint  SlmpNx_ReadBits(uint8_t dev, uint32_t start, uint16_t points, uint8_t *out, uint16_t *end_code);   /* 新增：位單位讀 */\nint  SlmpNx_WriteWords(\n/* 新增：位單位批量讀取（0401 子指令 0001），每點回 0/1 */\nint SlmpNx_ReadBits(uint8_t dev, uint32_t start, uint16_t points, uint8_t *out, uint16_t *end_code)\n{\n  SlmpResp r;\n  int ret;\n\n  ret = do_request(Slmp_ReqReadBits(s_tx, BUF_SIZE, dev, start, points), &r, end_code);\n  if (ret != SLMP_OK)\n  {\n    return ret;\n  }\n  if (r.data_len != (uint16_t)((points + 1U) / 2U))   /* 2 點 1 位元組 */\n  {\n    return SLMP_ERR_FORMAT;\n  }\n  Slmp_UnpackBits(r.data, points, out);\n  return SLMP_OK;\n}\n\nint SlmpNx_WriteWords(uint8_t dev\n    /* ②c 讀 FX5U 的 X0～X7（位單位） */\n    uint8_t x[8] = {0U};\n    uint16_t x_end;\n    (void)SlmpNx_ReadBits(SLMP_DEV_X, 0U, 8U, x, &x_end);\n    /* ③ 每 1 秒在序列埠印一次（ST-LINK 虛擬 COM，115200） */\n      printf(\"SLMP ret=%d end=%04X D0=%u D1=%u D100<=%u X0..X7=%u%u%u%u%u%u%u%u\\r\\n\", ret, end_code, d[0], d[1], count_sent,\n             x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]);"
+  }
+ ],
+ "checks": [
+  "FX5U 參數：IP 192.168.3.250、通信數據代碼 二進制、SLMP 連接設備 TCP 埠 5000，寫入後重新上電",
+  "序列埠每秒印 SLMP ret=0 end=0000",
+  "GX Works3 監看把 D0 改 5 → LD1、LD3 亮，LD2 滅",
+  "按 B1 三下 → GX Works3 監看 D100 = 3",
+  "拔 PLC 網路線 → 序列埠 ret=-2 或 -1、LD3 快閃；插回後自動恢復 ret=0",
+  "Wireshark（tcp.port == 5000）看到請求開頭 50 00、回應開頭 D0 00"
+ ],
+ "faq": [
+  {
+   "q": "序列埠一直 ret=-1（連不上）",
+   "a": "依序：1) 電腦先 ping 192.168.3.250 確認 PLC 網路通。2) GX Works3 乙太網埠的 SLMP 連接設備：協議 TCP、本站埠 5000（不是 UDP）。3) 參數要「寫入至可編程控制器」後重新上電或 RESET 才生效（SLMP篇 §1.1 p.9）。4) 板子 app.c 的 PLC_IP/PLC_PORT 跟 PLC 一致。",
+   "tags": [
+    "SLMP",
+    "連不上",
+    "ret=-1",
+    "5000"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "ret=-3（格式錯）",
+   "a": "PLC 的通信數據代碼選成 ASCII：回應開頭會是 44 30 30 30（文字 \"D000\"）。GX Works3 乙太網埠基本設置把通信數據代碼改「二進制」（SLMP篇 p.17），寫入後重新上電。",
+   "tags": [
+    "格式錯",
+    "ASCII",
+    "ret=-3"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "ret=-4，end 不是 0000",
+   "a": "PLC 收到了但拒絕這個指令。SLMP篇 p.20 的例子是 C051（點數超過上限）；其他代碼 SLMP篇 p.26 說要查回應站（FX5U）的手冊——本課沒有核對其他代碼的意思。先檢查：點數有沒有超過字 960／位 3584（p.45）、起始＋點數有沒有超出軟元件範圍、軟元件代碼對不對（D = A8）。",
+   "tags": [
+    "結束代碼",
+    "C051",
+    "ret=-4",
+    "end code"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "ret=-2（逾時），時好時壞",
+   "a": "PLC 沒在 1 秒內回：PLC 在 STOP 以外的異常、掃描時間很長、或網路掉包。用 Wireshark 看請求有沒有送出、PLC 有沒有回。網路線、交換器換一個試。",
+   "tags": [
+    "逾時",
+    "ret=-2",
+    "時好時壞"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "讀到的數字很奇怪（例如 13330 應該是 4660）",
+   "a": "位元組順序弄反了：SLMP 是低位元組在前（0x1234 → 34 12），Modbus 才是高位先。自己改程式時 put16le/get16le 不要換成 Modbus 那組。",
+   "tags": [
+    "數字怪",
+    "位元組順序",
+    "小端"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "LD3 一直快閃但序列埠 ret=0",
+   "a": "logic 要三個條件都成立才顯示 D0：end=0、成功過、目前沒有連續失敗。剛開機第一次讀之前會閃一下是正常的；一直閃就看 plc_err 是否一直在加（寫 D100 失敗不會影響）。",
+   "tags": [
+    "紅燈",
+    "快閃",
+    "ret=0"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "PLC 程式要寫什麼才能被讀寫？",
+   "a": "不用寫通訊程式，只要在參數開 SLMP 連接。PLC 程式只負責把要給外面的值放進 D0～D9（例如 ST：D0.0 := X0;），並讀 D100 來用。寫入運轉中的 PLC 要有互鎖。",
+   "tags": [
+    "PLC 程式",
+    "GX Works3"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "Wireshark 看不到板子和 PLC 的封包",
+   "a": "一般交換器不會把別人的封包送到電腦。用有鏡像埠的網管交換器，或先用電腦上的工具代替 PLC 測（舊教材有模擬測試）。",
+   "tags": [
+    "Wireshark",
+    "看不到"
+   ],
+   "where": "wiring"
+  }
+ ],
+ "wiring": {
+  "summary": "板子、FX5U（和電腦）接同一台交換器，或板子 ↔ FX5U 一條線直連；全部 192.168.3.x，JP6 ON。",
+  "jumpers": [
+   "JP6：插著（ON）"
+  ],
+  "links": [
+   {
+    "mcu": "RJ45 CN14",
+    "to": "網路線 → 電腦網卡、交換器，或 FX5U 內建乙太網口",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA1 / PA2 / PA7 / PC1 / PC4 / PC5 / PB15 / PG11 / PG13",
+    "to": "LAN8742A（RMII，板上已接）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "（FX5U 內建乙太網口）",
+    "to": "交換器或直連板子，FX5U IP 192.168.3.250、SLMP 埠 5000 TCP",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A PHY → RJ45 CN14",
+    "note": "RMII，PHY 用 25 MHz 晶振並送 50 MHz REF_CLK 給 PA1；JP6 要 ON",
+    "caption": "UM3115 §11.7 p.24、§13.3 p.30"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA1",
+      "b": "REF_CLK 50 MHz（PHY → MCU）",
+      "note": ""
+     },
+     {
+      "a": "PA2 / PC1",
+      "b": "MDIO / MDC（讀寫 PHY 暫存器）",
+      "note": ""
+     },
+     {
+      "a": "PA7",
+      "b": "CRS_DV",
+      "note": ""
+     },
+     {
+      "a": "PC4 / PC5",
+      "b": "RXD0 / RXD1",
+      "note": ""
+     },
+     {
+      "a": "PG11",
+      "b": "TX_EN",
+      "note": ""
+     },
+     {
+      "a": "PG13 / PB15",
+      "b": "TXD0 / TXD1",
+      "note": ""
+     }
+    ],
+    "caption": "RMII 9 支腳（AF11，板上已接好，不用動）"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1 = D0.0"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2 = D0.1"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3 = D0.2／通訊異常快閃"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "按一次 → 次數寫進 FX5U 的 D100"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "網路線",
+    "spec": "Cat5e 以上 RJ45",
+    "qty": 3,
+    "note": "板子、FX5U、電腦各一條到交換器；只接板子↔FX5U 時 1 條"
+   },
+   {
+    "name": "交換器",
+    "spec": "一般 5 口 10/100",
+    "qty": 1,
+    "note": "只有兩台直連時不需要"
+   }
+  ],
+  "operate": [
+   "接法 A：板子 CN14 ↔ FX5U 乙太網口，一條線直連（看不到電腦端封包，只靠序列埠和 GX Works3）",
+   "接法 B：板子、FX5U、電腦都接同一台交換器（電腦可以同時開 GX Works3 監看）",
+   "電腦設固定 IP（Windows）：控制台 → 網路和共用中心 → 變更介面卡設定 → 有線的「乙太網路」按右鍵 → 內容 → 點「網際網路通訊協定第 4 版 (TCP/IPv4)」→ 內容 → 選「使用下列的 IP 位址」",
+   "IP 位址 192.168.3.20、子網路遮罩 255.255.255.0、預設閘道留空白 → 確定。（第 6 課 NAS 用 192.168.3.10、FX5U 是 192.168.3.250、板子是 192.168.3.100，電腦不要跟它們撞號）",
+   "打開「命令提示字元」打 ipconfig，確認乙太網路卡顯示 192.168.3.20；用完要上網時改回「自動取得 IP 位址」",
+   "GX Works3：參數 → FX5UCPU → 模組參數 → 乙太網埠 → 基本設置：IP 192.168.3.250、通信數據代碼 二進制；對象設備連接配置設置：拖 SLMP 連接設備、TCP、本站埠 5000 → 寫入 PLC → 重新上電",
+   "電腦 ping 192.168.3.250、ping 192.168.3.100 都要通",
+   "GX Works3 監看：功能表「線上」→「監看」→ 軟元件/緩衝記憶體批量監看，輸入 D0 看、改 D0 的值；再看 D100（實際字樣以你的版本為準）",
+   "Wireshark：tcp.port == 5000 && tcp.len > 0"
+  ]
+ },
+ "sources": [
+  "MELSEC iQ-F FX5 用戶手冊(SLMP篇)(簡中)：§1.1 p.9、§2.3 p.13、§2.4 p.14、§3.1 p.17、p.19–20、p.22–26、§4.2 p.42、p.44–47、p.48–50（頁碼取自舊教材出處段）",
+  "stm32-mw-netxduo common/inc/nx_api.h（nx_tcp_client_socket_bind/connect）",
+  "專案 slmp_client.c/.h、slmp_client_nx.c/.h、app.c",
+  "UM3115 Rev3 §11.1 p.21、§11.7 p.24"
+ ]
+}

@@ -1,0 +1,384 @@
+[
+ {
+  "key": "c:DHT11 溫濕度感測器",
+  "name": "DHT11 溫濕度感測器",
+  "spec": "4 腳裸件（3.3～5.5 V）",
+  "qty": 1,
+  "price": null,
+  "use": "02 第 3 課",
+  "note": "直接插 U3；若板子已附則不用買",
+  "lessons": [
+   "s02-L3"
+  ]
+ },
+ {
+  "key": "c:USB 轉 RS485 轉接器",
+  "name": "USB 轉 RS485 轉接器",
+  "spec": "有 A/B（或 D+/D−）端子、最好有 GND 端子，Windows 免驅或附驅動",
+  "qty": 1,
+  "price": null,
+  "use": "02 第 6 課、04 專案 1",
+  "note": "沒有 FX5U 時用電腦當主站才需要",
+  "lessons": [
+   "s02-L6",
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:USB-CAN 轉接器（或第二塊有 CAN 收發器的開發板）",
+  "name": "USB-CAN 轉接器（或第二塊有 CAN 收發器的開發板）",
+  "spec": "支援 500 kbps、標準幀；有 CANH/CANL/GND 端子",
+  "qty": 1,
+  "price": null,
+  "use": "02 第 7 課",
+  "note": "只有要做兩節點實接時才需要；單板迴環不用",
+  "lessons": [
+   "s02-L7"
+  ]
+ },
+ {
+  "key": "c:網路線",
+  "name": "網路線",
+  "spec": "Cat5e 以上，RJ45 兩頭，直通線即可",
+  "qty": 3,
+  "price": null,
+  "use": "03 第 3 課、03 第 4 課、03 第 5 課、03 第 6 課、03 第 7 課、04 專案 2",
+  "note": "LAN8742A 有 Auto-MDIX，一般不需交叉線",
+  "lessons": [
+   "s03-L3",
+   "s03-L4",
+   "s03-L5",
+   "s03-L6",
+   "s03-L7",
+   "s04-P2"
+  ]
+ },
+ {
+  "key": "c:交換器",
+  "name": "交換器",
+  "spec": "一般 5 口 10/100 即可",
+  "qty": 1,
+  "price": null,
+  "use": "03 第 4 課、03 第 5 課、03 第 6 課",
+  "note": "只有板子＋電腦兩台時不需要",
+  "lessons": [
+   "s03-L4",
+   "s03-L5",
+   "s03-L6"
+  ]
+ },
+ {
+  "key": "c:杜邦線",
+  "name": "杜邦線",
+  "spec": "母對母 1 條",
+  "qty": 1,
+  "price": null,
+  "use": "03 第 8 課",
+  "note": "只有第一次燒 Bootloader 時接 J8",
+  "lessons": [
+   "s03-L8"
+  ]
+ },
+ {
+  "key": "c:NPN 電晶體 2N3904",
+  "name": "NPN 電晶體 2N3904",
+  "spec": "TO-92（VCEO 40V、IC 200mA）",
+  "qty": 3,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "A、B、Z 輸出級",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:電阻 4.7kΩ",
+  "name": "電阻 4.7kΩ",
+  "spec": "1/4W 金屬膜 1%",
+  "qty": 3,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "電晶體基極",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:電阻 10kΩ",
+  "name": "電阻 10kΩ",
+  "spec": "1/4W 金屬膜 1%",
+  "qty": 3,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "基極下拉到地",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:光耦 PC817C",
+  "name": "光耦 PC817C",
+  "spec": "DIP-4，CTR 200～400% 等級",
+  "qty": 1,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "到點輸出",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:電阻 220Ω",
+  "name": "電阻 220Ω",
+  "spec": "1/4W 金屬膜 1%",
+  "qty": 1,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "光耦 LED 限流",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:（選用）繼電器模組 SRD-05VDC-SL-C",
+  "name": "（選用）繼電器模組 SRD-05VDC-SL-C",
+  "spec": "5V 1 路、有 H/L 觸發跳線",
+  "qty": 1,
+  "price": null,
+  "use": "04 專案 1",
+  "note": "要真正的乾接點時",
+  "lessons": [
+   "s04-P1"
+  ]
+ },
+ {
+  "key": "c:MAX3485 TTL 轉 RS485 模組",
+  "name": "MAX3485 TTL 轉 RS485 模組",
+  "spec": "3.3V 供電，RO／RE／DE／DI 四支腳＋A/B 螺絲端子",
+  "qty": 1,
+  "price": null,
+  "use": "04 專案 2",
+  "note": "不要買 5V 的 MAX485 模組（RO 出 5V），也不要買沒有 DE 腳的「自動收發」模組",
+  "lessons": [
+   "s04-P2"
+  ]
+ },
+ {
+  "key": "c:雙絞線",
+  "name": "雙絞線",
+  "spec": "舊網路線拆一對即可",
+  "qty": 1,
+  "price": null,
+  "use": "04 專案 2",
+  "note": "A/B 用",
+  "lessons": [
+   "s04-P2"
+  ]
+ },
+ {
+  "key": "bb:3mm LED",
+  "name": "3mm LED",
+  "spec": "紅、綠、黃各 1 顆",
+  "qty": 3,
+  "price": 3,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L3"
+  ]
+ },
+ {
+  "key": "bb:輕觸按鈕",
+  "name": "輕觸按鈕",
+  "spec": "6×6mm 四腳，高 5mm",
+  "qty": 1,
+  "price": 2,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L2"
+  ]
+ },
+ {
+  "key": "bb:電阻 1kΩ",
+  "name": "電阻 1kΩ",
+  "spec": "1/4W 金屬膜",
+  "qty": 8,
+  "price": 8,
+  "use": "麵包板編碼器模擬器 第一批、第三批",
+  "lessons": [
+   "bb-L3",
+   "bb-L5",
+   "bb-L6",
+   "bb-L14"
+  ]
+ },
+ {
+  "key": "bb:電阻 220Ω",
+  "name": "電阻 220Ω",
+  "spec": "1/4W 金屬膜",
+  "qty": 8,
+  "price": 8,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L5"
+  ]
+ },
+ {
+  "key": "bb:陶瓷電容 100nF（104）",
+  "name": "陶瓷電容 100nF（104）",
+  "spec": "腳距 2.54mm",
+  "qty": 2,
+  "price": 2,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L5",
+   "bb-L6"
+  ]
+ },
+ {
+  "key": "bb:74HC595",
+  "name": "74HC595",
+  "spec": "DIP-16（一般 HC 就好）",
+  "qty": 2,
+  "price": 16,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L5",
+   "bb-L6"
+  ]
+ },
+ {
+  "key": "bb:NPN 電晶體 S8050",
+  "name": "NPN 電晶體 S8050",
+  "spec": "TO-92",
+  "qty": 4,
+  "price": 4,
+  "use": "麵包板編碼器模擬器 第一批",
+  "lessons": [
+   "bb-L5",
+   "bb-L6"
+  ]
+ },
+ {
+  "key": "bb:N 通道 MOSFET 2N7000",
+  "name": "N 通道 MOSFET 2N7000",
+  "spec": "TO-92，60V",
+  "qty": 4,
+  "price": 12,
+  "use": "麵包板編碼器模擬器 第二批、第三批",
+  "lessons": [
+   "bb-L11",
+   "bb-L14"
+  ]
+ },
+ {
+  "key": "bb:電阻 100Ω",
+  "name": "電阻 100Ω",
+  "spec": "1/4W 金屬膜",
+  "qty": 3,
+  "price": 3,
+  "use": "麵包板編碼器模擬器 第二批",
+  "lessons": [
+   "bb-L11"
+  ]
+ },
+ {
+  "key": "bb:電阻 100kΩ",
+  "name": "電阻 100kΩ",
+  "spec": "1/4W 金屬膜",
+  "qty": 3,
+  "price": 3,
+  "use": "麵包板編碼器模擬器 第二批",
+  "lessons": [
+   "bb-L11"
+  ]
+ },
+ {
+  "key": "bb:WS2812B 24 位燈環",
+  "name": "WS2812B 24 位燈環",
+  "spec": "外徑約 86mm，5V",
+  "qty": 1,
+  "price": 150,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L14"
+  ]
+ },
+ {
+  "key": "bb:電阻 330Ω",
+  "name": "電阻 330Ω",
+  "spec": "1/4W 金屬膜",
+  "qty": 1,
+  "price": 1,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L14"
+  ]
+ },
+ {
+  "key": "bb:電阻 10kΩ",
+  "name": "電阻 10kΩ",
+  "spec": "1/4W 金屬膜",
+  "qty": 3,
+  "price": 3,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L14",
+   "bb-L15"
+  ]
+ },
+ {
+  "key": "bb:電解電容 1000µF",
+  "name": "電解電容 1000µF",
+  "spec": "16V",
+  "qty": 1,
+  "price": 5,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L14"
+  ]
+ },
+ {
+  "key": "bb:2 路繼電器模組",
+  "name": "2 路繼電器模組",
+  "spec": "5V 線圈、光耦隔離、高／低電位觸發可切",
+  "qty": 1,
+  "price": 60,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L15"
+  ]
+ },
+ {
+  "key": "bb:光耦 PC817",
+  "name": "光耦 PC817",
+  "spec": "DIP-4",
+  "qty": 2,
+  "price": 6,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L15"
+  ]
+ },
+ {
+  "key": "bb:電阻 4.7kΩ",
+  "name": "電阻 4.7kΩ",
+  "spec": "1/4W 金屬膜",
+  "qty": 2,
+  "price": 2,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L15"
+  ]
+ },
+ {
+  "key": "bb:DC-DC 降壓模組 LM2596S",
+  "name": "DC-DC 降壓模組 LM2596S",
+  "spec": "輸入 4.5–40V，輸出可調，3A",
+  "qty": 1,
+  "price": 45,
+  "use": "麵包板編碼器模擬器 第三批",
+  "lessons": [
+   "bb-L15"
+  ]
+ }
+]

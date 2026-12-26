@@ -1,0 +1,192 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SPI 快閃 W25Q64</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 02 進階 · 白羊座 STM32F103VET6 · 第 4 課</div><h1>SPI 快閃 W25Q64</h1><div class="goal"><span>斷電也記得 · SPI 四種模式、全雙工 · 指令＋地址封包 · 先抹除才能寫 · 壽命與附加寫入</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#com">怎麼通訊</a><a href="#drv">自己寫驅動</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>SPI：送一個位元的同時收一個位元</h2>
+<div class="row"><div class="col" style="flex:3"><canvas id="c1" width="760" height="270"></canvas></div>
+<div class="col"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="md(0)">模式 0</button><button class="btn" onclick="md(1)">模式 1</button><button class="btn" onclick="md(2)">模式 2</button><button class="btn" onclick="md(3)">模式 3</button></div>
+<p class="mono" id="mdv"></p><label>送出的位元組 MOSI = 0x<input id="tx" value="9F" style="width:40px" oninput="md(mode)"></label>
+<div class="card" style="margin-top:8px"><b>CPOL</b>＝時脈平常是低(0)還是高(1)；<b>CPHA</b>＝第 1 個(0)還是第 2 個(1)邊緣取樣。W25Q64 只支援<b>模式 0 和 3</b>（資料表 §6.1 p.11）：在 CLK 上升沿收 DI、下降沿送 DO。</div></div></div>
+<canvas id="c4" width="1040" height="150"></canvas>
+<p class="m">兩邊各有一個 8 位元移位暫存器，接成一個圈：主機推出去 1 位元，晶片就推回來 1 位元。8 個時脈後兩邊交換完一個位元組 → 想讀資料也要「送」（送 FF 當假資料）。</p></section>
+
+<section id="com"><h2><span class="n">2</span>指令封包：CS 拉低 → 指令 → 地址 → 資料 → CS 拉高</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap" id="cmds"></div>
+<canvas id="c2" width="1040" height="220"></canvas><p id="cmdm" class="card"></p>
+<h3>快閃記憶體的規矩：只能把 1 變 0（點格子試試）</h3>
+<div class="row"><div class="col"><div class="bits" id="cell"></div>
+<div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><label>頁寫 0x<input id="pv" value="A5" style="width:40px"></label><button class="btn" onclick="prog()">02h 頁寫</button><button class="btn" onclick="ers()">20h 扇區抹除</button><button class="btn" onclick="we=true;cl()">06h 寫入致能</button></div><p class="mono" id="cellm"></p></div>
+<div class="col"><canvas id="c3" width="480" height="200"></canvas><p class="m">8 MB = 2048 個 4 KB 扇區（最小抹除單位）= 32768 個 256 位元組頁（最大一次寫入）。本課參數放最後一個扇區 0x7FF000。</p></div></div></section>
+<section id="drv"><h2><span class="n">✎</span>照指令表（Table 1 p.22）自己寫 w25q.c</h2><ol class="steps"><li>先寫 CS 拉低/拉高、送收 1 個位元組 <span class="mono">xfer()</span> 這兩個最小零件</li><li><b>第一個測試永遠是讀 ID</b>：9Fh → 讀回 EF 40 17（華邦、SPI 快閃、2<sup>23</sup> = 8 MB，p.21、p.49）。ID 對了才代表接線、模式、CS 都對</li><li>讀狀態 05h：位元 0 BUSY、位元 1 WEL（p.13）→ 寫 <span class="mono">WaitBusy</span>：BUSY=1 就一直讀，加超時</li><li>寫入致能 06h（p.24）：每次寫或抹除前都要送，做完晶片自動把 WEL 清掉（p.35、p.37）</li><li>扇區抹除 20h + 3 位元組地址（p.37）→ 等 BUSY（典型 45 ms、最多 400 ms，§9.6）</li><li>頁寫 02h + 地址 + 1～256 位元組（p.35）→ 等 BUSY（典型 0.8 ms、最多 3 ms）；超過頁尾會繞回頁首 → 驅動要自己切頁</li><li>讀 03h + 地址，之後一直送 FF 就一直讀出來，跨頁跨扇區都可以（p.28，時脈 ≤ 50 MHz）</li></ol><div class="tip"><b>ID 讀到 FF FF FF</b>：MISO 沒接到或晶片沒電／CS 沒拉低；<b>00 00 00</b>：MISO 短路到地或模式錯。</div><div class="tip"><b>寫進去讀回來不對</b>：90% 是忘了 06h 或沒先抹除（舊資料是 00，寫 FF 進去還是 00）。指令 <span class="mono">test</span> 就是示範這件事。</div><div class="tip"><b>壽命</b>：每個扇區約 10 萬次抹寫（p.4）。每存一次就抹一次，一天存 100 次 → 3 年就到。本課「附加寫入」256 筆才抹一次 → 壽命 × 256。</div><div class="tip"><b>斷電保護</b>：每筆有記號＋檢查碼，寫到一半斷電的那筆被當成無效，自動用前一筆；存完一定讀回來比對。</div><div class="tip"><b>邏輯分析儀</b>：夾 PC0(CS)、PA5(CLK)、PA7(MOSI)、PA6(MISO)，解碼器選 SPI、模式 0、MSB 先、CS 低有效；9 MHz 時取樣要 ≥ 24 MHz（本課選 ÷8 = 9 MHz 就是為了好量）。</div><div class="tip"><b>對照 PLC</b>：像把參數存進「檔案暫存器／記憶卡」— PLC 幫你處理抹除和壽命，STM32 要自己做。</div></section><section id="wire"><h2><span class="n">⚡</span>接線：板上就焊好了</h2>
+<svg viewBox="0 0 900 200" style="width:100%"><g font-family="sans-serif" font-size="15" fill="#e9ecef">
+<rect x="330" y="30" width="200" height="140" rx="8" fill="#2b333b" stroke="#47525c"/><text x="430" y="105" text-anchor="middle" font-size="18">W25Q64</text><text x="430" y="128" text-anchor="middle" fill="#9aa5ae" font-size="13">SOIC-8（p.5）</text>
+<rect x="310" y="45" width="20" height="10" fill="#b8bec4"/><text x="300" y="55" text-anchor="end" fill="#ffd84a">1 /CS ← PC0（10k 上拉）</text><rect x="310" y="77" width="20" height="10" fill="#b8bec4"/><text x="300" y="87" text-anchor="end" fill="#7fd0ff">2 DO → PA6 MISO</text><rect x="310" y="109" width="20" height="10" fill="#b8bec4"/><text x="300" y="119" text-anchor="end" fill="#9aa5ae">3 /WP → 3V3</text><rect x="310" y="141" width="20" height="10" fill="#b8bec4"/><text x="300" y="151" text-anchor="end" fill="#9aa5ae">4 GND</text><rect x="530" y="45" width="20" height="10" fill="#b8bec4"/><text x="560" y="55" fill="#ff5a4e">8 VCC 3V3</text><rect x="530" y="77" width="20" height="10" fill="#b8bec4"/><text x="560" y="87" fill="#9aa5ae">7 /HOLD → 3V3</text><rect x="530" y="109" width="20" height="10" fill="#b8bec4"/><text x="560" y="119" fill="#4cc27a">6 CLK ← PA5 SCK</text><rect x="530" y="141" width="20" height="10" fill="#b8bec4"/><text x="560" y="151" fill="#ffa94d">5 DI ← PA7 MOSI</text>
+</g></svg><p>不用接線。旋鈕（PA2/PC7/PA3）、K1、K2 也是板上的。</p></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Connectivity</span> → <span class="ui">SPI1</span>：<span class="ui">Mode</span> 選 <span class="ui">Full-Duplex Master</span>、<span class="ui">Hardware NSS Signal</span> <b>Disable</b>（CS 自己控制）</li><li><span class="ui">Parameter Settings</span>：<span class="ui">Data Size</span> 8 Bits、<span class="ui">First Bit</span> MSB First、<span class="ui">Prescaler</span> <b>8</b>（9 MBits/s）、<span class="ui">Clock Polarity (CPOL)</span> <b>Low</b>、<span class="ui">Clock Phase (CPHA)</span> <b>1 Edge</b> → 模式 0</li><li>腳位圖點 <b>PC0</b> 選 <span class="ui">GPIO_Output</span>，標籤 <b>FLASH_CS</b>，<span class="ui">GPIO output level</span> <b>High</b>、速度 <span class="ui">High</span></li><li>旋鈕 <b>PA2</b>（KNOB_A）、<b>PC7</b>（KNOB_B）、<b>PA3</b>（KNOB_SW）設 <span class="ui">GPIO_Input</span> + <span class="ui">Pull-up</span>（同 01 第 7 課）</li><li>其他（K1/K2、TIM6、TIM7、USART1、I2C1）跟 01 第 8 課一樣</li></ol></section><section id="code"><h2><span class="n">◆</span>本課程式</h2>
+<h3>w25q.c：最小零件</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* 送一個、收一個（全雙工的本質） */</span>
+<span class="k">static</span> <span class="k">uint8_t</span> xfer(<span class="k">uint8_t</span> tx)
+{
+  <span class="k">uint8_t</span> rx = 0U;
+  <span class="f">HAL_SPI_TransmitReceive</span>(&amp;hspi1, &amp;tx, &amp;rx, 1U, SPI_TIMEOUT_MS);
+  <span class="k">return</span> rx;
+}
+
+<span class="c">/* 指令碼 + 24 位元地址（高位元組先送） */</span>
+<span class="k">static</span> <span class="k">void</span> send_cmd_addr(<span class="k">uint8_t</span> cmd, <span class="k">uint32_t</span> addr)
+{
+  <span class="k">uint8_t</span> b[4];
+  b[0] = cmd;
+  b[1] = (<span class="k">uint8_t</span>)(addr &gt;&gt; 16);
+  b[2] = (<span class="k">uint8_t</span>)(addr &gt;&gt; 8);
+  b[3] = (<span class="k">uint8_t</span>)addr;
+  <span class="f">HAL_SPI_Transmit</span>(&amp;hspi1, b, 4U, SPI_TIMEOUT_MS);
+}</pre>
+<h3>w25q.c：抹除＋頁寫（先 06h、CS 拉高才開始、等 BUSY）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">W25q_EraseSector</span>(<span class="k">uint32_t</span> addr)
+{
+  addr &amp;= ~(W25Q_SECTOR_SIZE - 1U);        <span class="c">/* 對齊到 4 KB 開頭 */</span>
+  write_enable();
+  cs_low();
+  send_cmd_addr(CMD_SECTOR_ERASE, addr);
+  cs_high();                               <span class="c">/* CS 拉高 → 晶片開始抹除 */</span>
+  <span class="k">return</span> <span class="f">W25q_WaitBusy</span>(ERASE_TIMEOUT_MS);
+}
+
+<span class="k">bool</span> <span class="f">W25q_PageProgram</span>(<span class="k">uint32_t</span> addr, <span class="k">const</span> <span class="k">uint8_t</span> *d, <span class="k">uint32_t</span> n)
+{
+  <span class="k">uint32_t</span> room = W25Q_PAGE_SIZE - (addr % W25Q_PAGE_SIZE);   <span class="c">/* 這一頁還剩幾個位元組 */</span>
+  <span class="k">if</span> ((n == 0U) || (n &gt; room))
+  {
+    <span class="k">return</span> <span class="k">false</span>;                          <span class="c">/* 會跨頁：拒絕，避免繞回蓋掉頁首 */</span>
+  }
+  write_enable();
+  cs_low();
+  send_cmd_addr(CMD_PAGE_PROGRAM, addr);
+  <span class="f">HAL_SPI_Transmit</span>(&amp;hspi1, (<span class="k">uint8_t</span> *)d, (<span class="k">uint16_t</span>)n, SPI_TIMEOUT_MS);
+  cs_high();                               <span class="c">/* CS 拉高 → 晶片開始寫 */</span>
+  <span class="k">return</span> <span class="f">W25q_WaitBusy</span>(PROGRAM_TIMEOUT_MS);
+}</pre>
+<h3>param.c：寫到下一個空格，滿了才抹除</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">Param_Save</span>(ParamInfo *p, <span class="k">int32_t</span> value)
+{
+  <span class="k">uint8_t</span> rec[PARAM_REC_SIZE];
+  <span class="k">if</span> (next_slot &gt;= (<span class="k">int32_t</span>)PARAM_SLOTS)
+  {
+    <span class="k">if</span> (!<span class="f">W25q_EraseSector</span>(PARAM_SECTOR))   <span class="c">/* 256 格寫滿：才抹除一次 */</span>
+    {
+      <span class="k">return</span> <span class="k">false</span>;
+    }
+    p-&gt;erase_count++;
+    next_slot = 0;
+  }
+  <span class="k">uint16_t</span> seq = (<span class="k">uint16_t</span>)(p-&gt;save_count + 1U);
+  <span class="k">uint32_t</span> cnt = p-&gt;save_count + 1U;
+  memset(rec, 0xFF, <span class="k">sizeof</span>(rec));
+  rec[0] = (<span class="k">uint8_t</span>)(REC_MAGIC &amp; 0xFFU);
+  rec[1] = (<span class="k">uint8_t</span>)(REC_MAGIC &gt;&gt; 8);
+  rec[2] = (<span class="k">uint8_t</span>)(seq &amp; 0xFFU);
+  rec[3] = (<span class="k">uint8_t</span>)(seq &gt;&gt; 8);
+  memcpy(&amp;rec[4], &amp;value, 4U);
+  memcpy(&amp;rec[8], &amp;cnt, 4U);
+  <span class="k">uint16_t</span> chk = check16(rec);
+  rec[14] = (<span class="k">uint8_t</span>)(chk &amp; 0xFFU);
+  rec[15] = (<span class="k">uint8_t</span>)(chk &gt;&gt; 8);
+  <span class="k">if</span> (!<span class="f">W25q_PageProgram</span>(PARAM_SECTOR + ((<span class="k">uint32_t</span>)next_slot * PARAM_REC_SIZE), rec, PARAM_REC_SIZE))
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  <span class="f">W25q_Read</span>(PARAM_SECTOR + ((<span class="k">uint32_t</span>)next_slot * PARAM_REC_SIZE), rec, PARAM_REC_SIZE);   <span class="c">/* 寫完讀回來驗證 */</span>
+  <span class="k">if</span> (!is_valid(rec))
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  p-&gt;value = value;
+  p-&gt;save_count = cnt;
+  p-&gt;slot = next_slot;
+  last_slot = next_slot;
+  next_slot++;
+  <span class="k">return</span> <span class="k">true</span>;
+}</pre>
+<details><summary>電腦模擬測試：18 項通過、0 項失敗（點開看）</summary><ul><li class="ok">讀 JEDEC ID（9Fh）→ EF 40 17</li><li class="ok">新晶片全 FF → 沒有存過的值</li><li class="ok">旋鈕 +5 格、K1 存檔 → 存在第 0 格</li><li class="ok">存檔指令 = 06 寫入致能 → 02 頁寫 → 05 等 BUSY；空格不用抹除</li><li class="ok">快閃 0x7FF000 寫進記號 5A A5 和數值 5</li><li class="ok">重新開機 → 從快閃讀回 5（斷電也在）</li><li class="ok">存 300 次只抹除 1 次（256 格寫滿才抹）→ 壽命多 256 倍</li><li class="ok">抹除後繼續寫，重開機讀到最後一筆 399</li><li class="ok">每次寫入／抹除前都有送 06h（沒有一次被晶片忽略）</li><li class="ok">BUSY 期間沒有送別的指令：抹除時一直讀 05h 等到 BUSY=0</li><li class="ok">沒有一次頁寫超過 256 位元組</li><li class="ok">從 0x10F0 寫 300 位元組 → 自動切成 16＋256＋28 三次頁寫，讀回一樣</li><li class="ok">W25q_PageProgram 跨頁（剩 16 要寫 20）→ 拒絕，不讓它繞回蓋掉頁首</li><li class="ok">指令 test：寫過 00 再寫 FF 還是 00，抹除才回 FF</li><li class="ok">最後一筆寫到一半（檢查碼不對）→ 自動用前一筆 777</li><li class="ok">指令 dump：印出參數扇區 hex</li><li class="ok">K2 按住 2 秒 → 參數扇區抹成全 FF</li><li class="ok">抹除後重開機 → 回出廠值 0</li></ul></details><p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAACACAIAAABr1yBdAAAEQElEQVR4nO3dTU7kMBCG4ekRCxashitxII7CgbgSd5hFIhRkKirHP3HV9z4rBOngbsn+Esddfjy//PsDqPp7dwOAO9EBII0OAGl0AEijA0Da090NwGzvn1/fP3+8vd7YkhWQAJD22J4DHEcFy3G0sI7vO6Kct6r8X7XHW6+1jqx91+XxtWf2vNbP337r08iXHiQApO33AC29vHxt37Gh9my1x3tGX+v8ta/1nPOo1+d5PqLX/pccY/+GBIC0IbNAI3LgXucjvfV+t9/0Sol75XgXJRIA0qSfA5RXxuuMc+ukaL6ZnyMSANICJIB/Nv3a8flGNUvuu5RrSABIC5AA10bo2pRYx/pty5SZJACkBUiAWu1PgvONc5vyffVaAxYXCQBpCRPAw7/+EbmRAJDWLQGij6DnM+Kev45oT9+z9Wp/pnskEgDS9gSwxoba70mNGBVmjrsenpmQls9ztJaZnHxPjkkASHtQGxTKSABIowNAGh0A0ugAkEYHgDQ6AKTRASCNDgBpdABIowOE9/75lWlxzmR0AEgT/UZYPuPW6PvPvNq6XQ8SANJIAHQWq4oECQBpJMByamubtpzfXz/v/FXX9k9YAQkAaQkToP26c4Vv64749q2/Bt761+69kACQljABIrKusHtlUe0ukaN3/lwHCQBpdIAlfLy9fg+xrO2ZiQ4AadwDLOQ487NCDTkFJACkCSVAlHHUM0uDXkgASBNKAIwzf/+EXkgASEtYHTriOLRpablnDem18/tfFfGTJwEgjQSANBIA0oRmgUgGlEgASEt1D9C+/yHUkACQRgfYsQpfEx0A0lLdA2ziVoXAfCQApCV8DtBSxxhqSABIS5gAcfGsej4SANJIgOXEqq8fHQkAaaIJMKL2cova+vrH35Q/b6w7h9H7D8RCAkCaaALkYO3g4jl+tQy8CwkAaaIJkGPks677rZ1gjseUP2siASAtVQJQUdlS1p3m89mQAJCWKgGOmPEosf9AiQSAtCQJ4HmS6qEwFrL/wBEJAGlJEqD9Kv/e8S9uff3oSABIS5IAm2s5sNr4Om62ioQpkQCQlrAuUIkV8LCQAJAmkQCAhQSANDoApNEBII0OAGl0AEijA0AaHQDS6ACQRgeAtFSrQdXW/LC6sx0JAGmpEkAT+wm0IAEg7ZcEqL2S9tekb/mrpyVz6v/422PV9T9/refzr91PABYSANJ+JEBtNbVyb5Lakd5fz6fcDWW+a+3xJyrV7OYjASBtT4Br9ePLI3tVGju/Vp6fA+3tuXYfxXX8aCQApO0J0D5+n1+ttlQ+W+06eETdIer334UEgLQfs0C19eOZteiL+v3zkQCQ9suTYE/9+JbxKXrtztHtoX7/TCQApE1dDWrta+s58l6x2kNW+JEAkGauBToqRxRrvmKEltWRI+ZSxn3vLMdzklhIAEijOjSkkQCQRgeANDoApP0HV7ZW9IlWcpAAAAAASUVORK5CYII=" style="width:256px;border-radius:6px" alt="OLED"> <span class="m">模擬器畫出的 OLED：ID、設定值（* = 還沒存）、存在第幾格、存檔花幾 ms、總存檔/抹除次數</span></p></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">開機序列埠：JEDEC ID: EF 40 17 → Winbond W25Q64</label></li><li><label><input type="checkbox">轉旋鈕改數字（出現 *），按 K1：嗶一聲、slot 加 1、* 消失</label></li><li><label><input type="checkbox">拔 USB 再插：開機 LOADED 剛剛的數字</label></li><li><label><input type="checkbox">序列埠打 dump：看到一筆筆 5A A5 開頭的紀錄</label></li><li><label><input type="checkbox">打 test：write FF 那行還是 00；K2 按 2 秒：回到 0</label></li></ul></section><section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>W25Q64 已焊在板上（原理圖 V1.2），CS=PC0；假設是 W25Q64JV（ID EF 40 17），若是舊款 W25Q64FV ID 也是 EF 40 17，指令相同</li><li>時間數值（頁寫 0.8/3 ms、抹除 45/400 ms）引自華邦 W25Q64JV 資料表 Rev G §9.6，指令與頁碼引自 Rev I（兩版都是從公開鏡像 PDF 讀的）</li><li>參數放最後一個扇區 0x7FF000，示範 test 用 0x7FE000；這兩個扇區之外不碰</li><li>9 MHz 是為了邏輯分析儀好量選的，晶片可以到 50 MHz（03h）</li><li>一筆 16 位元組格式是本課自己訂的</li><li>還沒在你的板子上實測</li></ul></section><section id="ref"><h2><span class="n">§</span>出處</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>記憶體組織、壽命 10 萬次、保存 20 年</td><td>華邦 W25Q64JV Rev I</td><td>p.4</td></tr><tr><td>SOIC-8 腳位</td><td>W25Q64JV Rev I §3.1</td><td>p.5</td></tr><tr><td>模式 0/3、上升沿收 DI、下降沿送 DO</td><td>W25Q64JV Rev I §6.1</td><td>p.11</td></tr><tr><td>狀態暫存器 1：BUSY 位元0、WEL 位元1</td><td>W25Q64JV Rev I §7.1 圖4a</td><td>p.13</td></tr><tr><td>ID：製造商 EFh、裝置 4017h</td><td>W25Q64JV Rev I</td><td>p.21</td></tr><tr><td>指令表 06/05/03/02/20/9F</td><td>W25Q64JV Rev I Table 1</td><td>p.22</td></tr><tr><td>06h 寫入致能</td><td>W25Q64JV Rev I</td><td>p.24</td></tr><tr><td>05h 讀狀態</td><td>W25Q64JV Rev I</td><td>p.25</td></tr><tr><td>03h 讀取</td><td>W25Q64JV Rev I</td><td>p.28</td></tr><tr><td>02h 頁寫：只能寫已抹除(FFh)的位置、超過 256 繞回頁首、完成後 WEL 清 0</td><td>W25Q64JV Rev I</td><td>p.35</td></tr><tr><td>20h 扇區抹除</td><td>W25Q64JV Rev I</td><td>p.37</td></tr><tr><td>9Fh JEDEC ID</td><td>W25Q64JV Rev I</td><td>p.49</td></tr><tr><td>03h 上限 50 MHz</td><td>W25Q64JV Rev I §9.6</td><td>p.63</td></tr><tr><td>tPP 0.8/3 ms、tSE 45/400 ms、tSHSL 50 ns</td><td>W25Q64JV Rev G §9.6</td><td>p.62～63</td></tr><tr><td>SPI 主模式、狀態旗標、CR1/SR/DR</td><td>RM0008 Rev21</td><td>§25.3.3 p.707、§25.3.7 p.717、§25.5 p.742～746</td></tr><tr><td>CPOL=位元1、CPHA=位元0</td><td>意法 CMSIS stm32f103xe.h</td><td>SPI_CR1 定義</td></tr><tr><td>CS=PC0（10k 上拉）、PA5/PA6/PA7</td><td>白羊座原理圖 V1.2</td><td>W25Q64 區</td></tr><tr><td>模擬測試 18 項</td><td>製作檔/模擬測試_1-4/結果_L4.txt</td><td>18 項全過</td></tr></table></section><script>
+let mode=0;function md(m){mode=m;const cpol=m>>1,cpha=m&1;const [g,W,H]=cx('c1');let tx=parseInt($('tx').value,16);if(isNaN(tx))tx=0;tx&=255;const ok=(m==0||m==3);
+ $('mdv').innerHTML=`模式 ${m}：CPOL=${cpol}、CPHA=${cpha}　`+(ok?'<span class="ok">W25Q64 可用</span>':'<span class="bad">W25Q64 不支援</span>');
+ const x0=90,bw=(W-x0-40)/8;const Y={cs:[20,50],clk:[80,110],mosi:[140,170],miso:[200,230]};
+ txt(g,'CS',10,40,'#ffd84a',15);txt(g,'CLK',10,100,'#4cc27a',15);txt(g,'MOSI',10,160,'#ffa94d',15);txt(g,'MISO',10,220,'#7fd0ff',15);
+ ln(g,[[x0-40,Y.cs[0]],[x0-20,Y.cs[0]],[x0-20,Y.cs[1]],[W-30,Y.cs[1]],[W-30,Y.cs[0]],[W-10,Y.cs[0]]],'#ffd84a',2);
+ const idle=cpol?Y.clk[0]:Y.clk[1],act=cpol?Y.clk[1]:Y.clk[0];const pts=[[x0-40,idle],[x0,idle]];
+ for(let i=0;i<8;i++){const a=x0+i*bw;pts.push([a+bw*0.25,idle],[a+bw*0.25,act],[a+bw*0.75,act],[a+bw*0.75,idle],[a+bw,idle])}pts.push([W-10,idle]);ln(g,pts,'#4cc27a',2);
+ const miso=0xEF;for(let i=0;i<8;i++){const b=(tx>>(7-i))&1,r=(miso>>(7-i))&1;const a=x0+i*bw+(cpha?bw*0.5:0);
+  g.fillStyle='#ffa94d22';g.fillRect(a,Y.mosi[0],bw,30);txt(g,String(b),a+bw/2,Y.mosi[0]+21,'#ffa94d',15,'center');g.fillStyle='#7fd0ff22';g.fillRect(a,Y.miso[0],bw,30);txt(g,String(r),a+bw/2,Y.miso[0]+21,'#7fd0ff',15,'center');
+  const sx=x0+i*bw+(cpha?bw*0.75:bw*0.25);ln(g,[[sx,70],[sx,240]],'#ff5a4e55',1);g.fillStyle='#ff5a4e';g.beginPath();g.arc(sx,Y.clk[0]+15,4,0,7);g.fill()}
+ txt(g,'紅點 = 取樣的那個邊緣',x0,262,'#ff5a4e',13);txt(g,'MISO 這裡假設晶片回 0xEF',x0+300,262,'#7fd0ff',13)}
+md(0);
+let sh=0;function shift(){const [g,W,H]=cx('c4');const t=(Date.now()/700)%8;const k=Math.floor(t);const m=0x9F,s=0xEF;
+ const mreg=((m<<k)|(s>>(8-k)))&255,sreg=((s<<k)|(m>>(8-k)))&255;
+ const draw=(x,lab,v,col)=>{txt(g,lab,x,22,col,15);for(let i=0;i<8;i++){const b=(v>>(7-i))&1;g.fillStyle=b?col:'#36404a';g.fillRect(x+i*34,32,30,30);txt(g,String(b),x+i*34+15,53,b?'#111':'#9aa5ae',14,'center')}};
+ draw(60,'STM32 移位暫存器（開始 9F）',mreg,'#ffa94d');draw(640,'W25Q64 移位暫存器（開始 EF）',sreg,'#7fd0ff');
+ ln(g,[[332,47],[640,47]],'#ffa94d',3);txt(g,'MOSI →',450,40,'#ffa94d',13);ln(g,[[60,100],[60,120],[912,120],[912,62]],'#7fd0ff',3);txt(g,'← MISO',450,138,'#7fd0ff',13);txt(g,`第 ${k} 個時脈後`,470,90,'#e9ecef',15,'center')}
+setInterval(shift,120);
+const CMDS={'9F':[['9F','指令',1],['EF','製造商',0],['40','類型',0],['17','容量',0]],'05':[['05','指令',1],['03','狀態：BUSY=1 WEL=1',0]],'06':[['06','寫入致能',1]],'03':[['03','指令',1],['7F','地址高',1],['F0','地址中',1],['00','地址低',1],['5A','資料',0],['A5','資料',0],['…','一直讀',0]],'02':[['02','指令',1],['7F','地址',1],['F0','',1],['10','',1],['5A','資料',1],['A5','資料',1],['…','≤256',1]],'20':[['20','指令',1],['7F','地址',1],['F0','',1],['00','',1]]};
+const CMDM={'9F':'讀 ID：送 9F，接著送 3 個 FF 換回 EF 40 17。第一個寫的指令就是它。','05':'讀狀態 1：位元0 BUSY（忙）、位元1 WEL（已致能）。寫/抹除後一直讀到 BUSY=0。','06':'寫入致能：只有 1 個位元組。沒送它，02/20 晶片會直接忽略（不會報錯！）。','03':'讀取：指令＋24 位元地址（高位元組先），之後每送一個 FF 就換回一個資料，CS 拉高才停。','02':'頁寫：要先 06。CS 拉高那一刻才開始寫（0.8～3 ms），最多 256 位元組，超過繞回頁首。','20':'扇區抹除：要先 06。4 KB 變全 FF，要 45～400 ms，期間 BUSY=1。'};
+let cur='9F';$('cmds').innerHTML=Object.keys(CMDS).map(k=>`<button class="btn" onclick="cur='${k}';g2()">${k}h</button>`).join('');
+function g2(){const [g,W,H]=cx('c2');const seq=CMDS[cur];const bw=110,x0=80;txt(g,'CS',10,40,'#ffd84a',15);txt(g,'MOSI',10,110,'#ffa94d',15);txt(g,'MISO',10,170,'#7fd0ff',15);
+ const end=x0+seq.length*bw;ln(g,[[20,20],[x0-10,20],[x0-10,50],[end+10,50],[end+10,20],[W-10,20]],'#ffd84a',2);
+ seq.forEach((s,i)=>{const x=x0+i*bw;const mo=s[2]?s[0]:'FF',mi=s[2]?'—':s[0];g.fillStyle=s[2]?'#ffa94d':'#36404a';g.fillRect(x+4,90,bw-8,32);txt(g,mo,x+bw/2,112,s[2]?'#111':'#9aa5ae',16,'center');
+  g.fillStyle=s[2]?'#36404a':'#7fd0ff';g.fillRect(x+4,150,bw-8,32);txt(g,mi,x+bw/2,172,s[2]?'#9aa5ae':'#111',16,'center');txt(g,s[1],x+bw/2,205,'#9aa5ae',12,'center')});
+ if(cur=='02'||cur=='20')txt(g,'← CS 拉高：晶片這時才開始做',end+16,40,'#ff5a4e',13);$('cmdm').textContent=CMDM[cur]}
+g2();
+let cell=0xFF,we=false;function cl(){$('cell').innerHTML=Array.from({length:8},(_,i)=>{const b=(cell>>(7-i))&1;return `<div class="bit${b?' one':''}">${b}<small>b${7-i}</small></div>`}).join('');$('cellm').innerHTML=`目前 0x${cell.toString(16).toUpperCase().padStart(2,'0')}　WEL=${we?1:0}`}
+function prog(){if(!we){$('cellm').innerHTML+='　<span class="bad">沒先 06h → 晶片忽略</span>';return}const v=parseInt($('pv').value,16)&255;cell&=v;we=false;cl();$('cellm').innerHTML+=`　舊值 AND 0x${v.toString(16).toUpperCase()}：只有 1 變 0`}
+function ers(){if(!we){$('cellm').innerHTML+='　<span class="bad">沒先 06h → 晶片忽略</span>';return}cell=0xFF;we=false;cl();$('cellm').innerHTML+='　整個 4 KB 回到 FF'}
+cl();
+function g3(){const [g,W,H]=cx('c3');for(let s=0;s<16;s++){for(let p=0;p<16;p++){const x=20+s*28,y=20+p*9;g.fillStyle=(s==15)?(p<2?'#ffd84a':'#4a3d0a'):'#2f3b46';g.fillRect(x,y,24,7)}}
+ txt(g,'每一直條 = 1 個扇區 4 KB = 16 頁；最右邊 = 0x7FF000 參數扇區（黃色 = 已寫的紀錄）',20,180,'#9aa5ae',12);txt(g,'… 共 2048 個扇區',360,14,'#9aa5ae',12)}
+g3();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過原廠手冊（意法、華邦、奧松）與白羊座原理圖 V1.2</div></main>
+</body></html>

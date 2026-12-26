@@ -1,0 +1,220 @@
+{
+ "id": "bb-L12",
+ "title": "第 12 關　LCD12864 顯示文字",
+ "stage": "階段五　LCD 與設定選單（第 12～13 關）",
+ "minutes": 90,
+ "goal": "用 SPI1 經 TXS0108E 驅動 ST7920，顯示轉速、角度。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "D13（PB3）＝SPI1_SCK、D11（PB5）＝SPI1_MOSI，L432 上 SPI1 只有這組不跟其他功能撞；D10（PA11）自己控制當 CS（ST7920 是高電位選中）。只送不收，所以不用 MISO。LCD 是 5V，要 3.5V 以上才穩，所以經 TXS0108E 轉成 5V。TXS 的 VA 接 3.3V、VB 接 5V、OE 接 3.3V 才會動作。PB3 上還有綠燈 LD3，送資料時會微微閃，正常。",
+   "src": "本課程第 12 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "ST7920 的串列格式和 TXS0108E",
+   "body": "ST7920 串列模式每個位元組前先送同步位元組：11111＋RW＋RS＋0，寫指令 RS＝0 → 0xF8、寫資料 RS＝1 → 0xFA；接著把資料拆成高 4 位、低 4 位，各放在一個位元組的高半部送出。\nTXS0108E 是自動判斷方向的電平轉換：哪一邊先推，它就往另一邊推。它不適合接很強的上拉或很重的負載，所以只拿來轉 LCD 這種單純的訊號線。",
+   "src": "本課程第 12 關；ST7920、TXS0108E 一般用法"
+  },
+  {
+   "h": "這關學到",
+   "body": "照 LCD 控制器手冊送指令（跟照手冊設伺服參數一樣）；SPI 傳輸。ST7920 內建的中文字庫大多是簡體（GB 碼），要顯示繁體得自己做字型，先用英文和數字。",
+   "plc": "照 LCD 控制器手冊送指令＝照伺服手冊寫參數。"
+  }
+ ],
+ "regs": [],
+ "why": [],
+ "mods": [
+  {
+   "want": "LCD 亂碼",
+   "how": "SPI1 Prescaler 128 再調大，或 CPOL／CPHA 改 Low／1 Edge 試"
+  },
+  {
+   "want": "顯示更多行",
+   "how": "ST7920 每行起點位址不同，送「設定位址」指令後再送字"
+  }
+ ],
+ "tries": [
+  {
+   "q": "要送資料 0x41（字母 A）給 ST7920，實際送出哪 3 個位元組？",
+   "hint": "先 0xFA，再高 4 位、低 4 位，各放在高半部",
+   "answer": "0xFA、0x40、0x10。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "LCD 顯示 RPM 和 ANG 兩行，數字會跟著變",
+  "TXS0108E 的 OE 腳量到 3.3V",
+  "對比調好後看得到字",
+  "數字更新時其他字不會亂掉"
+ ],
+ "faq": [
+  {
+   "q": "TXS 的 OE 沒接",
+   "a": "完全沒反應。",
+   "tags": [
+    "TXS"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "SPI 太快",
+   "a": "亂碼，先把分頻調大。",
+   "tags": [
+    "SPI",
+    "亂碼"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "對比沒調",
+   "a": "有通電卻看不到字。",
+   "tags": [
+    "第12關"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "CS 寫反",
+   "a": "ST7920 是高電位才收資料。",
+   "tags": [
+    "CS"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "LCD 只有一排黑格",
+   "a": "代表有電但沒收到初始化指令：檢查 CS 極性（高電位選中）、TXS 的 OE、SPI 模式（CPOL／CPHA）。",
+   "tags": [
+    "LCD",
+    "ST7920"
+   ],
+   "where": "wiring"
+  }
+ ],
+ "wiring": {
+  "summary": "D10、D13、D11 經 TXS0108E 轉 5V 到 LCD 面板 EXP1 的 CS、SCLK、SID；面板 5V、GND 另外接。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "+3V3 腳",
+    "to": "TXS VA（3.3V 邊電源）（橘線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "D10／PA11 ★",
+    "to": "TXS A1（CS）（綠線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "D13／PB3 ★",
+    "to": "TXS A2（SCLK）（黃線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "D11／PB5 ★",
+    "to": "TXS A3（SID）（藍線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "TXS VA",
+    "to": "TXS OE（致能）（橘線）：OE 接 3.3V 才會動作",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "TXS B1",
+    "to": "EXP1 第 4 孔（CS）（綠線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "TXS B2",
+    "to": "EXP1 第 5 孔（SCLK）（黃線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "TXS B3",
+    "to": "EXP1 第 3 孔（SID）（藍線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "+5V 腳",
+    "to": "TXS VB（5V 邊電源）（紅線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "+5V",
+    "to": "EXP1 第 10 孔（面板 5V）（紅線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "右排 GND",
+    "to": "EXP1 第 9 孔（GND）（黑線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "TXS GND",
+    "to": "GND 線（黑線）",
+    "kind": "breadboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "spi",
+    "cs": "PA11",
+    "sck": "PB3",
+    "miso": "不用",
+    "mosi": "PB5",
+    "dev": "ST7920（LCD12864）經 TXS0108E 轉 5V",
+    "caption": "TXS 的 VA＝3.3V、VB＝5V、OE＝3.3V"
+   }
+  ],
+  "breadboard": [
+   "1. 照接線圖接 TXS0108E 和 EXP1 排線（3 條訊號＋5V、GND）。面板背面的對比可調電阻先轉到中間。",
+   "2. 接線表第 1 條：+3V3 腳 → TXS VA（3.3V 邊電源），橘線",
+   "3. 接線表第 2 條：D10／PA11 ★ → TXS A1（CS），綠線",
+   "4. 接線表第 3 條：D13／PB3 ★ → TXS A2（SCLK），黃線",
+   "5. 接線表第 4 條：D11／PB5 ★ → TXS A3（SID），藍線",
+   "6. 接線表第 5 條：TXS VA → TXS OE（致能），橘線（OE 接 3.3V 才會動作）",
+   "7. 接線表第 6 條：TXS B1 → EXP1 第 4 孔（CS），綠線",
+   "8. 接線表第 7 條：TXS B2 → EXP1 第 5 孔（SCLK），黃線",
+   "9. 接線表第 8 條：TXS B3 → EXP1 第 3 孔（SID），藍線",
+   "10. 接線表第 9 條：+5V 腳 → TXS VB（5V 邊電源），紅線",
+   "11. 接線表第 10 條：+5V → EXP1 第 10 孔（面板 5V），紅線",
+   "12. 接線表第 11 條：右排 GND → EXP1 第 9 孔（GND），黑線",
+   "13. 接線表第 12 條：TXS GND → GND 線，黑線"
+  ],
+  "parts": [
+   {
+    "name": "LCD 面板",
+    "spec": "",
+    "qty": 1,
+    "note": "準備好的工具／材料（多數人手邊已有）"
+   },
+   {
+    "name": "TXS0108E",
+    "spec": "",
+    "qty": 1,
+    "note": "準備好的工具／材料（多數人手邊已有）"
+   }
+  ],
+  "operate": [
+   "CubeMX 設定：腳位圖上點 PB3／PB5（腳位功能）→ SPI1_SCK／SPI1_MOSI（PB3 原本的 LD3 名稱會被取代，沒關係）",
+   "CubeMX 設定：Connectivity → SPI1 → Mode（通訊 → SPI1 → 模式）→ Transmit Only Master（只送不收）",
+   "CubeMX 設定：SPI1 → Hardware NSS Signal（硬體片選）→ Disable（CS 自己控制）",
+   "CubeMX 設定：SPI1 Parameter → Data Size／First Bit（資料長度／先送哪一位）→ 8 Bits／MSB First",
+   "CubeMX 設定：SPI1 Parameter → Prescaler（分頻）→ 128（80MHz÷128 ≈ 625kHz）",
+   "CubeMX 設定：SPI1 Parameter → CPOL／CPHA（時脈極性／相位）→ High／2 Edge（亂碼時改 Low／1 Edge 試）",
+   "CubeMX 設定：PA11（CS 腳）→ GPIO_Output，初始 Low，User Label：LCD_CS",
+   "CubeMX 設定：設完看腳位圖（確認）→ SCK 在 PB3、MOSI 在 PB5；跑到別的腳就在 PB3、PB5 上重新點選",
+   "ST7920 串列格式：每送一個位元組要拆成 3 個位元組：先送 0xF8（指令）或 0xFA（資料），再送高 4 位、低 4 位（各放在高半部）。送的時候 CS 拉高，送完拉低。",
+   "照 ST7920 手冊送初始化：0x30、0x0C、0x01（清除後等 2ms）、0x06，每個指令後等 100µs。",
+   "顯示一行英文和數字：RPM 300、ANG 123.4。數字會跟著變。"
+  ]
+ },
+ "figs": [
+  "bb/L12.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 12 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對"
+ ]
+}

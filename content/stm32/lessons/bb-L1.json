@@ -1,0 +1,145 @@
+{
+ "id": "bb-L1",
+ "title": "第 1 關　點亮板上 LED",
+ "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+ "minutes": 40,
+ "goal": "板上綠燈 LD3（D13／PB3）每秒閃一次，走完「CubeMX 設定 → 產生程式 → CubeIDE 編譯 → 燒錄」整個流程。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "LD3 已經接在 PB3，不用接線最適合第一關。用 Board Selector（選板子）建專案，CubeMX 會自動把 LD3、虛擬 COM、時脈都設好。PB3 之後是 LCD 的時脈腳，到時候 LD3 會跟著閃，是正常的。",
+   "src": "本課程第 1 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "HAL_Delay 和 HAL_GPIO_TogglePin 底下在做什麼",
+   "body": "HAL_Init 讓 SysTick 每 1 ms 中斷一次、把 uwTick 加 1；HAL_GetTick 就是讀它，HAL_Delay 則是在迴圈裡一直等到差值夠大，這段時間 CPU 什麼都不能做。\nHAL_GPIO_TogglePin 先讀 ODR（現在輸出），再把要變高的寫到 BSRR 低 16 位、要變低的寫到高 16 位，一個寫入就改好，不會影響同一組的其他腳。",
+   "src": "stm32l4xx_hal_gpio.c HAL_GPIO_TogglePin；stm32l432xx.h GPIO_BSRR"
+  },
+  {
+   "h": "這關學到",
+   "body": "CubeMX 產生初始化程式，你只在 USER CODE 註解區之間寫；HAL 函式就像 PLC 的指令；80MHz 是之後所有計時的基準。",
+   "plc": "HAL 函式像 PLC 指令；while(1) 就是掃描。"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "GPIOB->BSRR",
+   "bits": "BS3（bit3）寫 1 設高；BR3（bit19）寫 1 設低",
+   "why": "HAL_GPIO_TogglePin 先讀 ODR，再把「要變高的」寫 BSx、「要變低的」寫 BRx",
+   "src": "stm32l432xx.h（意法半導體 CMSIS） GPIO_BSRR_BS3_Pos／BR3_Pos；stm32l4xx_hal_gpio.c HAL_GPIO_TogglePin"
+  }
+ ],
+ "why": [],
+ "mods": [
+  {
+   "want": "閃快一點",
+   "how": "USER CODE BEGIN 3 裡 HAL_Delay(500) 改小，例 100 → 一秒閃 5 次"
+  },
+  {
+   "want": "改閃別的燈",
+   "how": "第 3 關接好 LED 後，把 LD3_GPIO_Port／LD3_Pin 換成 LED_A_GPIO_Port／LED_A_Pin（CubeMX User Label 產生的名字）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "把 HAL_Delay(500) 改成 HAL_Delay(100)，LD3 一秒閃幾次？",
+   "hint": "一次亮＋一次暗才算閃一次",
+   "answer": "每 100 ms 切換一次，一個亮暗週期 200 ms，所以一秒閃 5 次。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "LD3 一秒亮、一秒暗",
+  "把 500 改成 100 再燒，閃得更快",
+  "CubeIDE 按鐵鎚編譯，Console 沒有紅字（0 errors）",
+  "燒錄後不用按 RESET 就開始閃",
+  "Clock Configuration 的 HCLK 是 80 MHz"
+ ],
+ "faq": [
+  {
+   "q": "程式打在 USER CODE 區外面",
+   "a": "下次 GENERATE CODE 就被洗掉。",
+   "tags": [
+    "第1關"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "CubeIDE 找不到專案的 main.c",
+   "a": "匯入時選錯資料夾，要選有 .ioc 檔的那層。",
+   "tags": [
+    "CubeIDE"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "改了 CubeMX 沒按 F5",
+   "a": "CubeIDE 還在用舊程式。",
+   "tags": [
+    "CubeMX",
+    "CubeIDE"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "燒錄時說 No ST-LINK detected",
+   "a": "確認 USB 線能傳資料；把 CubeProgrammer、其他 CubeIDE 視窗關掉（ST-LINK 一次只能一個程式用）；再按一次 Run。",
+   "tags": [
+    "燒錄",
+    "ST-LINK"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "Build 出現 undefined reference to LD3_Pin",
+   "a": "LD3_Pin 是 CubeMX 的 User Label，要用 Board Selector 建專案才會有；或在 CubeMX 把 PB3 的 User Label 設成 LD3 再 GENERATE CODE。",
+   "tags": [
+    "CubeMX",
+    "編譯"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "不用接線：板上綠燈 LD3 已經接在 PB3（D13）。",
+  "jumpers": [],
+  "links": [],
+  "circuits": [
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PB3（D13）",
+      "b": "板上綠燈 LD3",
+      "note": "高電位亮；第 12 關變成 LCD 時脈腳"
+     }
+    ],
+    "caption": "用板上的燈，不用接線"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "CubeMX 設定：File → New Project → Board Selector（檔案 → 新專案 → 選開發板）→ 搜尋 NUCLEO-L432KC，選它按 Start Project",
+   "CubeMX 設定：Initialize all peripherals with their default Mode?（要不要套用板子預設設定）→ Yes",
+   "CubeMX 設定：System Core → SYS → Debug（系統核心 → 系統 → 除錯介面）→ Serial Wire（要確認有設）",
+   "CubeMX 設定：Clock Configuration → HCLK (MHz)（時脈設定 → 系統時脈）→ 看是不是 80；不是就輸入 80 按 Enter，讓它自動算",
+   "CubeMX 設定：Project Manager → Project Name／Project Location（專案管理 → 專案名稱／存放位置）→ 例：L1_blink，放在你的 STM32 資料夾",
+   "CubeMX 設定：Project Manager → Toolchain / IDE（產生給哪個軟體用）→ STM32CubeIDE",
+   "CubeMX 設定：右上 GENERATE CODE（產生程式碼）→ 按下去，成功後按 Close",
+   "CubeMX 照上表設定，按 GENERATE CODE。",
+   "CubeIDE：File（檔案）→ STM32 Project Create/Import（建立／匯入 STM32 專案）→ 選 STM32CubeMX/STM32CubeIDE Project → Next → 選剛剛的資料夾 → Finish。只有第一次要匯入。",
+   "打開 Core/Src/main.c，找到 while (1) 裡的 /* USER CODE BEGIN 3 */ 和 /* USER CODE END 3 */，在中間自己打兩行：切換 LD3、延遲 500ms（函式 HAL_GPIO_TogglePin、HAL_Delay，名稱 LD3_GPIO_Port、LD3_Pin 是 CubeMX 幫你取的）。",
+   "按鐵鎚（Build，編譯）沒有紅字後，按綠色播放鍵（Run，執行）燒錄；第一次會問設定，直接 OK。CubeIDE 若說 ST-LINK 韌體太舊，照提示更新。",
+   "改設定的固定流程：在 CubeMX 改好 → 按右上 **GENERATE CODE**（產生程式碼）→ 回 CubeIDE 在專案上按 **F5**（重新整理）→ 編譯、燒錄。之後每一關都一樣。"
+  ]
+ },
+ "figs": [
+  "bb/P0.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 1 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對",
+  "stm32l432xx.h、stm32l4xx_hal_gpio.h／stm32l4xx_hal_tim.h（意法半導體官方原始碼）：暫存器位元核對"
+ ]
+}

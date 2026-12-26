@@ -1,0 +1,229 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 1 課　點亮 LED：GPIO 輸出</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 1 課</div><h1>第 1 課　點亮 LED：GPIO 輸出</h1><div class="goal"><span>做出：3 顆 LED 跑馬燈</span><span>學會：推挽輸出、灌電流、RCC/CRL/BSRR 三個暫存器、CubeMX→CubeIDE 流程、燒錄</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#reg">暫存器</a><a href="#start">建專案</a><a href="#burn">燒錄</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>LED 為什麼寫 0 才亮</h2>
+<div class="row"><div class="col"><canvas id="c1" width="520" height="300"></canvas>
+<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="w0" onclick="setPin(0)">PB0 寫 0</button><button class="btn" id="w1" onclick="setPin(1)">PB0 寫 1</button></div></div>
+<div class="col"><div class="card"><b class="y">推挽輸出</b>：腳位裡有上下兩個開關（MOS 管）。<br>寫 <b>1</b> → 上面通，腳位接 3.3 V；寫 <b>0</b> → 下面通，腳位接地。<br><br>
+白羊座的 LED 另一頭接 <b>3V3</b>，所以腳位要<b>接地（寫 0）</b>電流才流得過去：3V3 → 620 Ω → LED → PB0 → 地。<br><br>
+<span class="m">電流 ≈ (3.3 V − LED 壓降約 2 V) ÷ 620 Ω ≈ 2 mA</span></div>
+<div class="tip">這種接法叫「灌電流」，跟 PLC 的 NPN（汲型）輸出一樣：輸出點接地才動作。</div></div></div></section>
+
+<section id="reg"><h2><span class="n">2</span>HAL 底下其實只做 3 件事（自己寫驅動）</h2>
+<div class="row"><div class="col"><h3>① 開時脈 RCC_APB2ENR</h3><div class="bits" id="rcc"></div><p class="m">每個 GPIO 埠有一個開關位元。沒開時脈，後面寫什麼都沒用。點點看。</p>
+<h3>② 設模式 GPIOB_CRL（每支腳 4 個位元）</h3><div id="crl"></div><p id="crlmsg" class="big"></p></div>
+<div class="col"><h3>③ 寫 BSRR：上半 16 位元清 0、下半 16 位元設 1</h3><div class="bits" id="bsrr"></div>
+<p>寫進 BSRR 後的 ODR（輸出電位）：</p><div class="bits" id="odr"></div>
+<div class="tip">為什麼不直接改 ODR？BSRR 一次只動你點的那一位，不用先讀再寫，中斷插進來也不會蓋掉別的腳（RM0008 §9.2.5）。</div></div></div>
+<h3>my_gpio.c：不用 HAL，直接寫暫存器點亮 LED2</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">MyGpio_Led2Init</span>(<span class="k">void</span>)
+{
+  RCC-&gt;APB2ENR |= RCC_APB2ENR_IOPBEN;          <span class="c">/* 1. GPIOB 時脈開 */</span>
+  (<span class="k">void</span>)RCC-&gt;APB2ENR;                          <span class="c">/*    讀一次，等時脈真的開好 */</span>
+
+  GPIOB-&gt;BSRR = GPIO_BSRR_BS5;                 <span class="c">/* 先給 1（LED 滅），切成輸出時才不會閃一下 */</span>
+
+  <span class="k">uint32_t</span> crl = GPIOB-&gt;CRL;                   <span class="c">/* 2. PB5 在 CRL 的第 20～23 位元 */</span>
+  crl &amp;= ~(GPIO_CRL_CNF5 | GPIO_CRL_MODE5);    <span class="c">/*    先清掉這 4 個位元 */</span>
+  crl |= GPIO_CRL_MODE5_1;                     <span class="c">/*    MODE5 = 10：輸出 2 MHz；CNF5 = 00：推挽 */</span>
+  GPIOB-&gt;CRL = crl;
+}
+
+<span class="k">void</span> <span class="f">MyGpio_Led2</span>(<span class="k">bool</span> on)
+{
+  <span class="k">if</span> (on)
+  {
+    GPIOB-&gt;BSRR = GPIO_BSRR_BR5;               <span class="c">/* 3. 清成 0 → LED 亮（低電位亮） */</span>
+  }
+  <span class="k">else</span>
+  {
+    GPIOB-&gt;BSRR = GPIO_BSRR_BS5;               <span class="c">/*    設成 1 → LED 滅 */</span>
+  }
+}</pre>
+<div class="tip"><b>自己寫任何驅動的訣竅</b>：① 原理圖找腳位 → ② 腳位表找它能做什麼 → ③ 參考手冊找「時脈開關＋設定暫存器＋資料暫存器」→ ④ 官方標頭檔 stm32f103xe.h 抄位元名稱，不要自己寫數字。</div></section>
+
+<section id="start"><h2><span class="n">3</span>建立專案（只要做一次，後面每課都用同一個）</h2>
+<div class="warn">STM32CubeIDE 2.x 起不再內建 CubeMX：先用 <b>STM32CubeMX</b> 設定、產生程式，再匯入 CubeIDE 寫程式（意法半導體社群官方教學 STM32CubeIDE 2.0.0 workflow tutorial）。</div>
+<ol class="steps">
+<li>CubeMX：<span class="ui">File <small>檔案</small></span> → <span class="ui">New Project <small>新專案</small></span> → <span class="ui">Commercial Part Number</span> 打 <b>STM32F103VET6</b> → 選它 → <span class="ui">Start Project</span></li>
+<li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">High Speed Clock (HSE)</span> 選 <span class="ui">Crystal/Ceramic Resonator <small>外部晶振</small></span>（板上 Y1 8 MHz）</li>
+<li><span class="ui">System Core</span> → <span class="ui">SYS</span> → <span class="ui">Debug</span> 選 <span class="ui">Serial Wire</span>（只留 SWD，放出 PA15/PB3/PB4）</li>
+<li><span class="ui">Clock Configuration <small>時脈設定</small></span> 分頁：<span class="ui">PLL Source Mux</span> 選 HSE、<span class="ui">PLLMul</span> 選 ×9、<span class="ui">System Clock Mux</span> 選 PLLCLK、<span class="ui">APB1 Prescaler</span> 選 /2 → HCLK 顯示 <b>72</b> MHz</li>
+<li>腳位圖點 <b>PB0</b> 選 <span class="ui">GPIO_Output</span>，右鍵 <span class="ui">Enter User Label <small>輸入標籤</small></span> 打 <b>LED0</b>；PB1 → <b>LED1</b>、PB5 → <b>LED2</b></li>
+<li><span class="ui">System Core</span> → <span class="ui">GPIO</span> → 三支腳的 <span class="ui">GPIO output level</span> 都改 <b>High</b>（開機 LED 先滅）</li>
+<li><span class="ui">Project Manager</span>：取專案名、選資料夾，<span class="ui">Toolchain / IDE</span> 選 <b>STM32CubeIDE</b> → <span class="ui">GENERATE CODE <small>產生程式</small></span></li>
+<li>CubeIDE：<span class="ui">File</span> → <span class="ui">STM32 Project Create/Import</span> → <span class="ui">STM32CubeMX/STM32CubeIDE Project</span> → 選剛剛的資料夾 → <span class="ui">Finish</span></li>
+<li>把本課 zip 裡 <b>Core/Inc</b>、<b>Core/Src</b> 的 .c/.h 複製進專案同名資料夾（main.c 用你自己產生的，只加下面 3 行）→ CubeIDE 按 <b>F5</b> 重新整理</li>
+<li>要出 .hex：專案右鍵 <span class="ui">Properties</span> → <span class="ui">C/C++ Build</span> → <span class="ui">Settings</span> → <span class="ui">MCU/MPU Post build outputs</span> → 勾 <span class="ui">Convert to Intel Hex file</span> → 🔨 建置</li></ol>
+<h3>main.c 只加 3 行之一：引用</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* USER CODE BEGIN Includes */</span>
+#include <span class="s">"app.h"</span>
+<span class="c">/* USER CODE END Includes */</span></pre>
+<h3>之二、之三：開機一次、一直重複</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  <span class="c">/* USER CODE BEGIN 2 */</span>
+<span class="h">  <span class="f">App_Init</span>();                 <span class="c">/* 開機做一次 */</span></span>
+  <span class="c">/* USER CODE END 2 */</span>
+
+  <span class="k">while</span> (1)
+  {
+<span class="h">    <span class="f">App_Loop</span>();               <span class="c">/* 一直重複，像 PLC 掃描 */</span></span>
+    <span class="c">/* USER CODE END WHILE */</span></pre>
+<div class="tip">只寫在 <b>USER CODE BEGIN / END</b> 中間：之後改 CubeMX 重新產生，中間保留、外面會被蓋掉。</div></section>
+
+<section id="burn"><h2><span class="n">4</span>燒錄（不用 ST-Link，用 USB1 線）</h2>
+<div class="row"><div class="col"><canvas id="cb" width="520" height="250"></canvas></div>
+<div class="col"><div class="card">USB1 的 CH340K 有兩條控制線（原理圖 V1.2）：<br><b class="y">DTR</b> → PNP 電晶體 → <b>BOOT0 = 1</b>（進燒錄模式）<br><b class="b">RTS</b> → 直接接 <b>NRST</b>（按住 = 重開）<br><br>BOOT0 = 1 時重開，晶片跑內建的燒錄程式（序列埠接收新程式）；BOOT0 = 0 時重開，跑你的程式。</div></div></div>
+<h3>STM32CubeProgrammer 燒錄</h3><ol class="steps">
+<li>右上選 <span class="ui">UART</span>，<span class="ui">Port</span> 選 CH340 的 COM、<span class="ui">Baudrate</span> 115200、<span class="ui">Parity</span> <b>Even</b>、<span class="ui">Data bits</span> 8、<span class="ui">Stop bits</span> 1、<span class="ui">Flow control</span> Off（意法半導體 STM32CubeProgrammer 說明「UART connection」頁：同位要 Even）</li>
+<li><b>讓 BOOT0 = 1</b>：最穩的方法是杜邦線把 <b>J8 第 3 腳（3V3）接第 5 腳（BOOT0）</b>（原理圖 J8：1、3 腳 3V3，5 腳 BOOT0，7 腳 GND）</li>
+<li>按一下板上 <b>RST 鍵</b>（原理圖 K3，接 NRST）→ 按 <span class="ui">Connect</span></li>
+<li><span class="ui">Erasing & Programming <small>清除與燒錄</small></span> 選本課的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>拔掉 J8 那條線 → <span class="ui">Disconnect</span> → 再按一下 RST → 你的程式開始跑</li></ol>
+<div class="warn">不插線也能燒的「一鍵下載」靠 DTR、RTS 自動切換。STM32CubeProgrammer 的 UART 只有 <span class="ui">RTS</span>、<span class="ui">DTR</span> 兩格固定電位，沒有自動切換的流程；意法半導體社群也有人回報 CH340 控制 DTR/RTS 不穩。這一步我沒辦法上機實測，所以把一定成功的「J8 跳線＋RST」寫成主要方法。</div></section>
+
+<section id="code"><h2><span class="n">5</span>本課程式</h2>
+<h3>app.c：跑馬燈</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>#define STEP_MS 300U
+
+<span class="k">void</span> <span class="f">App_Init</span>(<span class="k">void</span>)
+{
+  <span class="f">MyGpio_Led2Init</span>();          <span class="c">/* 自己設 PB5（CubeMX 也設過，這裡示範暫存器寫法） */</span>
+  <span class="f">Led_Set</span>(LED_0, <span class="k">false</span>);
+  <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+  <span class="f">MyGpio_Led2</span>(<span class="k">false</span>);
+}
+
+<span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="f">Led_Set</span>(LED_0, <span class="k">true</span>);       <span class="c">/* HAL：HAL_GPIO_WritePin(LED0_GPIO_Port, LED0_Pin, 0) */</span>
+  <span class="f">HAL_Delay</span>(STEP_MS);
+  <span class="f">Led_Set</span>(LED_0, <span class="k">false</span>);
+
+  <span class="f">Led_Set</span>(LED_1, <span class="k">true</span>);
+  <span class="f">HAL_Delay</span>(STEP_MS);
+  <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+
+  <span class="f">MyGpio_Led2</span>(<span class="k">true</span>);          <span class="c">/* 暫存器：GPIOB-&gt;BSRR = GPIO_BSRR_BR5 */</span>
+  <span class="f">HAL_Delay</span>(STEP_MS);
+  <span class="f">MyGpio_Led2</span>(<span class="k">false</span>);
+}
+
+<span class="k">void</span> <span class="f">App_Tick1ms</span>(<span class="k">void</span>)
+{
+}</pre>
+<h3>led.c：HAL 版（看腳位標籤，換板子不用改）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> GPIO_PinState level_of(<span class="k">bool</span> on)
+{
+  <span class="k">if</span> (on)
+  {
+    <span class="k">return</span> GPIO_PIN_RESET;
+  }
+  <span class="k">return</span> GPIO_PIN_SET;
+}
+
+<span class="k">void</span> <span class="f">Led_Set</span>(LedId id, <span class="k">bool</span> on)
+{
+  <span class="k">switch</span> (id)
+  {
+#ifdef LED0_Pin          <span class="c">/* 第 5 課起 LED0 改給 PWM 控制，就不在這裡管 */</span>
+    <span class="k">case</span> LED_0: <span class="f">HAL_GPIO_WritePin</span>(LED0_GPIO_Port, LED0_Pin, level_of(on)); <span class="k">break</span>;
+#endif
+    <span class="k">case</span> LED_1: <span class="f">HAL_GPIO_WritePin</span>(LED1_GPIO_Port, LED1_Pin, level_of(on)); <span class="k">break</span>;
+    <span class="k">case</span> LED_2: <span class="f">HAL_GPIO_WritePin</span>(LED2_GPIO_Port, LED2_Pin, level_of(on)); <span class="k">break</span>;
+    <span class="k">default</span>: <span class="k">break</span>;
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">燒進去後 LED0 → LED1 → LED2 輪流亮，每顆 0.3 秒</label></li><li><label><input type="checkbox">能說出「為什麼寫 0 才亮」</label></li><li><label><input type="checkbox">把 STEP_MS 改成 100，重新建置燒錄，跑馬燈變快</label></li><li><label><input type="checkbox">（加分）在 my_gpio.c 把 PB5 的 MODE5 改成 01（10 MHz），燈照樣會亮：速度只影響邊緣多陡</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>推挽／開漏輸出、輸入結構</td><td>RM0008 Rev21 參考手冊</td><td>§9.1.7、§9.1.8 p.163</td></tr><tr><td>CNF/MODE 位元表</td><td>RM0008</td><td>Table 20、21 p.161</td></tr><tr><td>GPIOx_CRL</td><td>RM0008</td><td>§9.2.1 p.171</td></tr><tr><td>GPIOx_BSRR、ODR</td><td>RM0008</td><td>§9.2.4、§9.2.5 p.173</td></tr><tr><td>RCC_APB2ENR 開時脈</td><td>RM0008</td><td>§7.3.7 p.112</td></tr><tr><td>位元名稱、數值</td><td>意法半導體 stm32f103xe.h（cmsis_device_f1）</td><td>RCC_APB2ENR_IOPBEN、GPIO_BSRR_BR5…</td></tr><tr><td>LED、USB 燒錄電路、J8、RST</td><td>白羊座原理圖 V1.2</td><td>LED、USB、IO、ST-LINK 區塊</td></tr><tr><td>CubeIDE 2.x 流程</td><td>意法半導體社群</td><td>STM32CubeIDE 2.0.0 workflow tutorial</td></tr><tr><td>UART 燒錄設定</td><td>意法半導體 STM32CubeProgrammer 說明</td><td>UART connection 頁</td></tr></table></section>
+<script>
+let pin=1;
+function setPin(v){pin=v;$('w0').classList.toggle('on',v==0);$('w1').classList.toggle('on',v==1);draw1()}
+let ph=0;
+function draw1(){const [g,W,H]=cx('c1');
+ // 3V3
+ txt(g,'3V3',30,30,'#ff5a4e',15);ln(g,[[60,26],[160,26],[160,60]],'#ff5a4e',3);
+ // 電阻
+ g.strokeStyle='#e9ecef';g.lineWidth=2;g.strokeRect(148,60,24,50);txt(g,'620Ω',180,90,'#9aa5ae');
+ ln(g,[[160,110],[160,140]],'#e9ecef',3);
+ // LED
+ const on=(pin==0);g.fillStyle=on?'#ffd84a':'#444';g.beginPath();g.moveTo(140,140);g.lineTo(180,140);g.lineTo(160,170);g.closePath();g.fill();ln(g,[[140,172],[180,172]],'#e9ecef',3);
+ if(on){g.fillStyle='rgba(255,216,74,.18)';g.beginPath();g.arc(160,155,45,0,7);g.fill();}
+ txt(g,'LED2',190,160,'#e9ecef');ln(g,[[160,172],[160,220],[300,220]],'#e9ecef',3);
+ // 晶片
+ g.fillStyle='#2f3b46';g.fillRect(300,40,200,240);txt(g,'STM32 腳位 PB0',310,60,'#9aa5ae');
+ // 上下 MOS
+ const top=(pin==1),bot=(pin==0);
+ ln(g,[[400,80],[400,110]],'#ff5a4e',3);txt(g,'3.3V',410,90,'#ff5a4e');
+ g.strokeStyle=top?'#4cc27a':'#666';g.lineWidth=3;g.strokeRect(380,110,40,40);txt(g,top?'通':'斷',392,136,top?'#4cc27a':'#888',15);
+ ln(g,[[400,150],[400,220],[300,220]],'#e9ecef',3);
+ g.strokeStyle=bot?'#4cc27a':'#666';g.strokeRect(380,230,40,40);txt(g,bot?'通':'斷',392,256,bot?'#4cc27a':'#888',15);
+ ln(g,[[400,220],[400,230]],'#e9ecef',3);ln(g,[[400,270],[400,278]],'#e9ecef',3);txt(g,'地',430,272,'#7fd0ff');
+ txt(g,'寫 '+pin,320,190,'#ffd84a',22);
+ // 電流點
+ if(on){const path=[[60,26],[160,26],[160,220],[400,220],[400,276]];let L=[],tot=0;for(let i=1;i<path.length;i++){const d=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);L.push(d);tot+=d}
+  for(let k=0;k<14;k++){let s=((ph+k*tot/14)%tot),i=0;while(s>L[i]){s-=L[i];i++}const a=path[i],b=path[i+1],t=s/L[i];g.fillStyle='#7fd0ff';g.beginPath();g.arc(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,3.5,0,7);g.fill()}
+  txt(g,'電流 ≈ 2 mA',20,250,'#7fd0ff',16)} else txt(g,'兩邊都 3.3 V，沒電壓差 → 不亮',10,250,'#9aa5ae',14)}
+function anim(){ph+=2;draw1();requestAnimationFrame(anim)}setPin(1);anim();
+// 暫存器小工具
+function bitsUI(id,n,names,state,onclick){const d=$(id);d.innerHTML='';for(let i=n-1;i>=0;i--){const e=document.createElement('div');e.className='bit'+(state[i]?' one':'');e.innerHTML=(state[i]?1:0)+'<small>'+(names[i]||i)+'</small>';e.onclick=()=>onclick(i);d.appendChild(e)}}
+let rcc=new Array(8).fill(0);const rn=['AFIO','','IOPA','IOPB','IOPC','IOPD','IOPE',''];
+function drawRcc(){bitsUI('rcc',8,rn,rcc,i=>{rcc[i]^=1;drawRcc()})}drawRcc();
+let cnf=0,mode=2;
+function drawCrl(){const d=$('crl');d.innerHTML='';const lab=['CNF0[1]','CNF0[0]','MODE0[1]','MODE0[0]'];const v=[(cnf>>1)&1,cnf&1,(mode>>1)&1,mode&1];
+ const w=document.createElement('div');w.className='bits';v.forEach((b,k)=>{const e=document.createElement('div');e.className='bit'+(b?' one':'');e.style.width='70px';e.innerHTML=b+'<small>'+lab[k]+'</small>';e.onclick=()=>{if(k<2)cnf^=(k==0?2:1);else mode^=(k==2?2:1);drawCrl()};w.appendChild(e)});d.appendChild(w);
+ const sp=['輸入','輸出 10 MHz','輸出 2 MHz','輸出 50 MHz'][mode];let m;
+ if(mode==0)m=['類比輸入','浮空輸入','上拉/下拉輸入','（保留）'][cnf];else m=['推挽','開漏','複用推挽','複用開漏'][cnf]+' · '+sp;
+ $('crlmsg').innerHTML='PB0 = <span class="y">'+m+'</span>'}drawCrl();
+let bs=new Array(32).fill(0),odr=new Array(16).fill(1);const bn=[];for(let i=0;i<32;i++)bn[i]=(i<16?'BS':'BR')+(i%16);
+function drawB(){bitsUI('bsrr',32,bn,bs,i=>{bs[i]^=1;applyB()});bitsUI('odr',16,[...Array(16).keys()].map(i=>'P'+i),odr,()=>0)}
+function applyB(){for(let i=0;i<16;i++){if(bs[i+16])odr[i]=0;if(bs[i])odr[i]=1}drawB()}drawB();
+// 燒錄電路
+(function(){const [g,W,H]=cx('cb');g.fillStyle='#2f3b46';g.fillRect(10,60,120,120);txt(g,'CH340K',30,90,'#e9ecef',16);txt(g,'DTR#',70,130,'#ffd84a');txt(g,'RTS#',70,160,'#7fd0ff');
+ ln(g,[[130,125],[220,125]],'#ffd84a',3);g.strokeStyle='#ffd84a';g.strokeRect(220,105,60,40);txt(g,'Q3 PNP',225,130,'#ffd84a',12);ln(g,[[280,125],[380,125]],'#ffd84a',3);
+ ln(g,[[130,155],[380,155]],'#7fd0ff',3);g.fillStyle='#2f3b46';g.fillRect(380,40,130,170);txt(g,'STM32',410,65,'#e9ecef',16);txt(g,'BOOT0',390,130,'#ffd84a',15);txt(g,'NRST',390,160,'#7fd0ff',15);
+ txt(g,'J8 腳3(3V3)─腳5(BOOT0)',250,230,'#4cc27a',14);ln(g,[[330,212],[400,140]],'#4cc27a',2)})();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

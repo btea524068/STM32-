@@ -1,0 +1,280 @@
+{
+  "id": "s01-L5",
+  "minutes": 55,
+  "goal": "懂計時器輸出比較單元（CCMR/CCER/CCR）怎麼把數字變成波形，能自己算任何 PWM 頻率與解析度，並在沒有硬體通道時用中斷產生方波。",
+  "deep": [
+    {
+      "h": "輸出比較單元：三個暫存器決定波形",
+      "body": "計數器 CNT 照 PSC/ARR 數（第 3 課），每個通道多一個比較器：\n`CCMR2.OC3M`（bit4～6）= **110** 是 PWM 模式 1：CNT < CCR3 輸出「有效」，否則「無效」。\n`CCER.CC3E`（bit8）=1 才把波形送到腳；`CC3P`（bit9）選有效電位：0 高、1 低。LED0 低電位亮 → 設低有效，CCR3 越大越亮。\n`CCR3` = 比較值，佔空比 = CCR3 ÷ (ARR+1)：0 全暗、500 一半、1000 全亮（CNT 最大 999，永遠 < 1000）。",
+      "plc": "像高速比較：現在值 < 設定值時 Y 輸出 ON，硬體自己做，不吃掃描時間。",
+      "src": "RM0008 Rev21 §15.3.9 p.387（PWM 模式）、§15.4.7 p.413（CCMR）、§15.4.9 p.417（CCER）、§15.4.15 p.420（CCR3）；stm32f103xe.h TIM_CCMR2_OC3M_Pos、TIM_CCER_CC3P_Pos"
+    },
+    {
+      "h": "預載（preload）：為什麼改 CCR3 不會出現怪波形",
+      "body": "HAL_TIM_PWM_ConfigChannel 除了設模式，還做了一件事：`CCMR2 |= TIM_CCMR2_OC3PE`（預載開）。開了預載，你寫的 CCR3 先放在「影子」暫存器，**等這個週期數完（更新事件）才換上去**。\n如果沒有預載，假設 CNT 已經數到 600、你把 CCR3 從 800 改成 400：這一週期在 600 就變「無效」，波形少了一段；反過來還可能多出一個短脈衝。對 LED 看不出來，但對馬達驅動、伺服的 PWM 就是雜訊。\n所以程式註解寫「改 CCR3，下一個週期生效」：最多延遲 1 ms（1 kHz 一週期）。",
+      "plc": "像伺服的位置指令在下一個控制週期才生效，不會在週期中途跳。",
+      "src": "stm32f1xx_hal_tim.c HAL_TIM_PWM_ConfigChannel（TIM_CHANNEL_3：OC3PE）；RM0008 Rev21 §15.3.9 p.387"
+    },
+    {
+      "h": "頻率和解析度要一起想",
+      "body": "PWM 頻率 = 72 MHz ÷ (PSC+1) ÷ (ARR+1)，解析度（幾階）= ARR+1，時脈固定時兩者互相拉扯。本課 1 kHz、1000 階；要 20 kHz（聽不到）→ PSC 0、ARR 3599，還有 3600 階；100 kHz 只剩 720 階。\n腳位設**複用推挽**（AF_PP）：PB0 在 CRL 那格變 1010（CNF=10、MODE=10），輸出改由 TIM3 驅動，ODR 不再管它——這時 HAL_GPIO_WritePin(PB0) 沒有用。F103 不用選「AF 編號」，周邊開了、腳位設複用就接上。",
+      "plc": "等於變頻器的載波頻率：高了安靜但解析度／損失有取捨。",
+      "src": "RM0008 Rev21 §15.3.1 p.368；Table 20 p.161；本課 stm32f1xx_hal_msp.c HAL_TIM_MspPostInit"
+    },
+    {
+      "h": "蜂鳴器：用中斷「手工」做方波的代價",
+      "body": "PC3 沒有計時器通道，只能讓 TIM7 每半週期中斷、翻轉 PC3。ARR = 500000 ÷ f − 1，整數誤差很小：262 Hz → 1908 µs → 262.05 Hz。\n代價是中斷次數：5000 Hz 每秒 10 000 次。別的中斷正在跑時翻轉會被延後 → 聲音抖，所以 TIM7 優先權 0，可打斷 TIM6（1）和 USART1（2）。\n電路：PC3 → R25 5.1 kΩ → SS8550 基極，R23 10 kΩ 拉到 3V3。PC3 = 0 時基極電流約 (3.3 − 0.7) ÷ 5.1 k ≈ 0.5 mA 導通；開機 PC3 浮空，R23 讓它保持關閉，不會亂叫。",
+      "plc": "有硬體 PWM 就像用定位模組發脈波；沒有時只能用中斷程式翻 Y，頻率一高就吃 CPU。",
+      "src": "本課 beep.c、stm32f1xx_hal_msp.c；意法半導體 CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml（PC3 只有 ADC123_IN13）；白羊座原理圖 V1.2 蜂鳴器區（Q2、R23、R25）"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "TIM3->CCMR2",
+      "bits": "OC3M bit4–6 = 110（PWM1）；OC3PE bit3 = 1（預載）",
+      "why": "選 PWM 模式、讓 CCR3 在週期結束才換",
+      "src": "stm32f103xe.h TIM_CCMR2_OC3M_Pos (4)、TIM_CCMR2_OC3PE_Pos (3)；TIM_OCMODE_PWM1"
+    },
+    {
+      "reg": "TIM3->CCER",
+      "bits": "CC3E bit8 = 1（輸出開）；CC3P bit9 = 1（低有效）",
+      "why": "LED 低電位亮，所以低有效",
+      "src": "stm32f103xe.h TIM_CCER_CC3E_Pos (8)、TIM_CCER_CC3P_Pos (9)"
+    },
+    {
+      "reg": "TIM3->CCR3",
+      "bits": "0～1000：佔空比 = CCR3 ÷ (ARR+1)",
+      "why": "亮度就是這個數字",
+      "src": "RM0008 §15.4.15 p.420"
+    },
+    {
+      "reg": "GPIOB->CRL（PB0）",
+      "bits": "bit0–3 = 1010：MODE=10、CNF=10 複用推挽",
+      "why": "腳位交給 TIM3 驅動",
+      "src": "stm32f1xx_hal_gpio.c GPIO_CR_CNF_AF_OUTPUT_PP、GPIO_SPEED_FREQ_LOW"
+    },
+    {
+      "reg": "TIM7->ARR",
+      "bits": "半週期 µs − 1（PSC 71 → 1 µs 一下）",
+      "why": "改它就改音高",
+      "src": "本課 beep.c __HAL_TIM_SET_AUTORELOAD"
+    }
+  ],
+  "why": [
+    {
+      "title": "main.c MX_TIM3_Init：通道 3 設成 PWM",
+      "file": "Core/Src/main.c",
+      "code": "  sConfigOC.OCMode = TIM_OCMODE_PWM1;  /* ① */\n  sConfigOC.Pulse = 0;  /* ② */\n  sConfigOC.OCPolarity = TIM_OCPOLARITY_LOW;  /* ③ */\n  sConfigOC.OCFastMode = TIM_OCFAST_DISABLE;\n  if (HAL_TIM_PWM_ConfigChannel(&htim3, &sConfigOC, TIM_CHANNEL_3) != HAL_OK)  /* ④ */\n  {\n    Error_Handler();\n  }",
+      "notes": [
+        "① PWM1 → CCMR2.OC3M = 110。PWM2 是反過來（CNT < CCR 時無效），跟改極性效果一樣。",
+        "② 開機 CCR3 = 0：LED0 先不亮。",
+        "③ 低有效 → CCER.CC3P = 1。改成 TIM_OCPOLARITY_HIGH，CCR3 越大反而越暗。",
+        "④ 寫 CCMR2/CCER/CCR3，並把 OC3PE 打開（預載）。真正開始輸出要等 HAL_TIM_PWM_Start 設 CC3E 和 CEN（pwm_led.c PwmLed_Start）。"
+      ]
+    },
+    {
+      "title": "msp.c：腳位交給計時器",
+      "file": "Core/Src/stm32f1xx_hal_msp.c",
+      "code": "/* TIM3_CH3 輸出腳 PB0：複用推挽（腳位交給計時器控制） */\nvoid HAL_TIM_MspPostInit(TIM_HandleTypeDef *htim)\n{\n  GPIO_InitTypeDef GPIO_InitStruct = {0};\n  if (htim->Instance == TIM3)\n  {\n    __HAL_RCC_GPIOB_CLK_ENABLE();\n    GPIO_InitStruct.Pin = GPIO_PIN_0;\n    GPIO_InitStruct.Mode = GPIO_MODE_AF_PP;  /* ① */\n    GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;  /* ② */\n    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);\n  }\n}",
+      "notes": [
+        "① 複用推挽：腳位的上下 MOS 由 TIM3 的輸出控制，不再看 ODR。忘了這步（或設成一般輸出），計時器在數、腳位卻不動。",
+        "② 1 kHz 的 PWM 用 2 MHz 就夠；高頻 PWM（幾百 kHz）才需要 HIGH。"
+      ]
+    },
+    {
+      "title": "beep.c：停止一定停在高電位",
+      "file": "Core/Src/beep.c",
+      "code": "void Beep_Stop(void)\n{\n  HAL_TIM_Base_Stop_IT(&htim7);  /* ① */\n  HAL_GPIO_WritePin(BEEP_GPIO_Port, BEEP_Pin, GPIO_PIN_SET);   /* 停在 1 = 不通電 */  /* ② */\n  remain_ms = 0U;\n  busy = false;\n}\n\nvoid Beep_Tick1ms(void)\n{\n  if (remain_ms > 0U)\n  {\n    remain_ms--;  /* ③ */\n    if (remain_ms == 0U)\n    {\n      Beep_Stop();\n    }\n  }\n}",
+      "notes": [
+        "① 先停 TIM7 中斷，不然停完下一次中斷又把 PC3 翻成 0。",
+        "② 停在 1 = PNP 截止、蜂鳴器不通電。方波剛好停在 0 的話，蜂鳴器會一直通直流發熱。",
+        "③ 每 1 ms（TIM6 → App_Tick1ms）減 1，減到 0 自己停：主程式只要說「響 250 ms」，不用自己計時、也不用 HAL_Delay。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "呼吸快一點／慢一點",
+      "how": "app.c 呼吸燈那段：`Tick_Every(&t_breath, 10U)` 的 10 改小變快；或 `dir = 10`／`dir = -10` 的步長改大。"
+    },
+    {
+      "want": "改彈別的旋律",
+      "how": "app.c 的 SCALE[8] 換成你要的頻率（Hz），NOTE_MS（每個音長度）、GAP_MS（音之間的停頓）調節奏；要超過 8 個音，陣列大小和 `note_idx >= 8` 一起改。"
+    },
+    {
+      "want": "PWM 改 20 kHz",
+      "how": "CubeMX TIM3：Prescaler 0、Counter Period 3599；pwm_led.c 的 PWM_MAX 改 3600，app.c 呼吸燈上限 1000 也要跟著改。"
+    },
+    {
+      "want": "蜂鳴器能響更高的頻率",
+      "how": "beep.c 的 FREQ_MAX 5000U 可以加大，但 ARR 最小 1 µs 級、而且每秒中斷次數 = 2 × 頻率，太高會吃掉 CPU，建議 ≤ 8000。"
+    },
+    {
+      "want": "K2 的嗶聲換音高",
+      "how": "app.c `Beep_Tone(2000U, 100U);` 改頻率和長度。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "把 K1 的音階換成「一閃一閃亮晶晶」的前 8 個音",
+      "hint": "只改 SCALE 陣列；Do=262、Sol=392、La=440。",
+      "answer": "陣列一樣 8 個，程式其他部分都不用動——這就是「資料和邏輯分開」的好處。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c */\n/* 一閃一閃亮晶晶：Do Do Sol Sol La La Sol Sol（還是 8 個音，其他程式不用改） */\nstatic const uint16_t SCALE[8] = { 262, 262, 392, 392, 440, 440, 392, 392 };"
+    },
+    {
+      "q": "呼吸燈看起來「很快就很亮、亮的時候停很久」，讓它看起來更均勻",
+      "hint": "眼睛對暗的變化比較敏感。把 level 先平方再縮回 0～1000 試試；注意 int16_t 相乘會不會爆。",
+      "answer": "PWM 值 = level² ÷ 1000：level 0～1000 時輸出也是 0～1000，但暗的那段變化變慢。先轉成 int32_t 再乘，1000×1000 = 1 000 000 超過 int16_t。這叫 gamma 校正（常用 2.2 次方，平方是簡單近似）。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 呼吸燈那段的 PwmLed_Set 換成 */\n    PwmLed_Set((uint16_t)(((int32_t)level * level) / 1000));   /* 平方：暗的時候變化慢、亮的時候變化快，眼睛看起來比較均勻 */"
+    },
+    {
+      "q": "加一個序列埠指令 `pol`：直接改暫存器把 LED0 的 PWM 極性反過來",
+      "hint": "極性在 TIM3->CCER 的哪個位元？用 ^= 翻轉。",
+      "answer": "CC3P 在 CCER bit9（TIM_CCER_CC3P）。翻成 0 後變高有效：CCR3 越大越暗，呼吸燈亮暗顛倒；打 `pwm 0` 時反而全亮。再打一次 pol 恢復。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c do_command()：breath 那段後面接 */\n  else if (strcmp(cmd, \"breath\") == 0)\n  {\n    breathing = true;\n  }\n  else if (strcmp(cmd, \"pol\") == 0)\n  {\n    TIM3->CCER ^= TIM_CCER_CC3P;        /* 直接翻轉 CH3 的極性位元 */\n    printf(\"CC3P=%lu\\n\", (unsigned long)((TIM3->CCER & TIM_CCER_CC3P) != 0U));\n  }"
+    }
+  ],
+  "checks": [
+    "開機嗶一聲（2000 Hz、80 ms），LED0 慢慢亮、慢慢暗，一次來回約 2 秒",
+    "K1：依序彈 8 個音（Do～高音 Do），每個約 0.25 秒，彈完蜂鳴器安靜",
+    "K2：短嗶一聲",
+    "序列埠打 pwm 50：LED0 停在很暗；pwm 1000 最亮；breath 恢復呼吸",
+    "序列埠打 tone 1000 300：1000 Hz 響 0.3 秒",
+    "閒置時蜂鳴器完全安靜、不會「滋滋」響或發熱"
+  ],
+  "faq": [
+    {
+      "q": "LED0 完全不亮（其他燈正常）",
+      "a": "① App_Init 要呼叫 PwmLed_Start()（裡面 HAL_TIM_PWM_Start 才會開 CC3E 和計數器）② CubeMX 的 PB0 要選 TIM3_CH3（不是 GPIO_Output），TIM3 Channel3 選 PWM Generation CH3 ③ msp.c 要有 HAL_TIM_MspPostInit 把 PB0 設成 AF_PP。",
+      "tags": [
+        "LED0",
+        "不亮",
+        "PWM",
+        "TIM3"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "呼吸燈亮暗顛倒（數字大反而暗）",
+      "a": "極性設反了：CubeMX TIM3 Channel3 的 CH Polarity 要 Low（main.c 的 TIM_OCPOLARITY_LOW），因為 LED 是低電位亮。",
+      "tags": [
+        "相反",
+        "極性",
+        "CC3P"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "編譯說 LED0_Pin undeclared",
+      "a": "第 5 課起 PB0 改給 TIM3，CubeMX 不再產生 LED0_Pin。你自己的程式不能再用 HAL_GPIO_WritePin(LED0…)，改用 PwmLed_Set()。led.c 用 #ifdef LED0_Pin 自動略過了。",
+      "tags": [
+        "LED0_Pin",
+        "undeclared"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "蜂鳴器不響",
+      "a": "① PC3 要 GPIO_Output、標籤 BEEP、預設 High ② TIM7 要 Activated、NVIC 勾 TIM7 global interrupt（優先權 0）③ stm32f1xx_it.c 要有 TIM7_IRQHandler ④ callbacks.c 要有 `if (htim->Instance == TIM7) Beep_TIM7_ISR();` ⑤ App_Tick1ms 要呼叫 Beep_Tick1ms。",
+      "tags": [
+        "蜂鳴器",
+        "不響",
+        "TIM7"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "蜂鳴器一直響停不下來／摸起來熱",
+      "a": "Beep_Tick1ms 沒被呼叫（app.c 的 App_Tick1ms 裡要有），或停止時 PC3 停在 0。照本課 beep.c 的 Beep_Stop：先停 TIM7，再把 PC3 寫 1。",
+      "tags": [
+        "一直響",
+        "發熱",
+        "停不下來"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "聲音會抖、不乾淨",
+      "a": "TIM7 優先權要最高（0）。別的中斷（例如 USART 收字）比它優先時，翻轉會被延後。也確認中斷裡沒有放慢的東西。",
+      "tags": [
+        "抖",
+        "聲音",
+        "優先權"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "某些音特別大聲、某些很小聲",
+      "a": "正常：無源蜂鳴器有自己的共振頻率，接近共振頻率時最大聲。換頻率試試哪一段最響。",
+      "tags": [
+        "大小聲",
+        "共振"
+      ],
+      "where": "video"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：LED0（PB0）和蜂鳴器（PC3）都在板上。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PB0 (TIM3_CH3)",
+        "to": "LED0（620Ω 到 3V3，低電位亮）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PC3",
+        "to": "R25 5.1k → Q2 SS8550 基極 → 蜂鳴器 BUZ1",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA9 / PA10",
+        "to": "CH340K → USB1（指令 tone / pwm）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "led",
+        "pin": "PB0",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED0 (TIM3_CH3 PWM)",
+        "caption": "硬體 PWM 1 kHz，極性低有效：CCR3 越大越亮"
+      },
+      {
+        "type": "buzzer_pnp",
+        "pin": "PC3",
+        "q": "SS8550",
+        "rb": "5.1kΩ",
+        "name": "BUZ1 無源蜂鳴器",
+        "caption": "PC3=0 響、=1 停；R23 10k 把基極拉到 3V3，開機不會叫"
+      },
+      {
+        "type": "uart",
+        "tx": "PA9",
+        "rx": "PA10",
+        "dev": "CH340K（USB1）",
+        "note": "115200 8N1，DTR/RTS 不勾"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 4 課。CubeMX：PB0 改 TIM3_CH3（標籤 LED0_PWM）；TIM3 Channel3 = PWM Generation CH3、Prescaler 71、Counter Period 999、Pulse 0、CH Polarity Low；TIM7 Activated、Prescaler 71、Counter Period 499、NVIC 勾、優先權 0；PC3 → GPIO_Output、標籤 BEEP、output level High → GENERATE CODE；放進 pwm_led.c/.h、beep.c/.h，換新的 callbacks.c、app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。",
+      "操作：看 LED0 呼吸；按 K1 彈音階、K2 嗶一聲；序列埠打 tone 1000 300、pwm 300、breath。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §15.3.9 p.387（PWM 模式）、§15.4.7 p.413（CCMR）、§15.4.9 p.417（CCER）、§15.4.15 p.420（CCR3）、§15.3.1 p.368",
+    "stm32f103xe.h：TIM_CCMR2_OC3M、TIM_CCMR2_OC3PE、TIM_CCER_CC3E、TIM_CCER_CC3P",
+    "stm32f1xx_hal_tim.c：HAL_TIM_PWM_ConfigChannel（OC3PE）；stm32f1xx_hal_tim.h TIM_OCMODE_PWM1",
+    "意法半導體 CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml：PB0 = TIM3_CH3、PC3 只有 ADC123_IN13",
+    "白羊座 DRG ST-2 原理圖 V1.2：蜂鳴器區（Q2 SS8550、R23 10k、R25 5.1k）、LED 區",
+    "本課 模擬測試 結果_L5.txt：6 項全過"
+  ]
+}

@@ -1,0 +1,231 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DHT11 單線時序</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 02 進階 · 白羊座 STM32F103VET6 · 第 3 課</div><h1>DHT11 單線時序</h1><div class="goal"><span>一條線傳 40 位元 · 開漏＋上拉 · 用計時器量 µs · 照資料表自己寫驅動 · 檢查碼</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#com">怎麼通訊</a><a href="#drv">自己寫驅動</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>一條線、兩個人都能拉低：開漏＋上拉</h2>
+<div class="row"><div class="col"><canvas id="c1" width="520" height="250"></canvas>
+<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="bh" onclick="hp=!hp;g1()">STM32 拉低</button><button class="btn" id="bs" onclick="sp=!sp;g1()">DHT11 拉低</button></div></div>
+<div class="col"><div class="card">PE6 設<b>開漏</b>：只會「接地」或「放開」，不會主動推 3.3 V。<br>放開時 4.7 kΩ 上拉把線拉回高。<br><b class="y">誰拉低線就是低</b>（線與），所以主機講完放開，感測器就能接著講，兩邊不會打架短路。</div>
+<div class="tip">如果設成<b>推挽</b>：STM32 推 3.3 V、DHT11 同時拉低 → 短路電流，讀到的也不準。</div>
+<div class="card">F1 的腳位就算在輸出模式，<b>IDR 照樣讀得到腳上真的電位</b>（RM0008 §9.1.8）→ 不用切換輸入/輸出，寫 1 放開後直接讀。</div></div></div></section>
+
+<section id="com"><h2><span class="n">2</span>一次讀取的完整波形（照資料表 表10）</h2>
+<div class="row" style="align-items:center"><div class="col"><label>濕度 <input id="rh" type="number" value="55" min="0" max="99" style="width:60px" oninput="g2()"> %　溫度 <input id="tc" type="number" value="25.3" step="0.1" style="width:70px" oninput="g2()"> °C</label></div>
+<div class="col"><label>放大看第 <b id="zv"></b> 個位元</label><input type="range" id="zb" min="0" max="39" value="0" oninput="g2()"></div></div>
+<canvas id="c2" width="1040" height="330"></canvas>
+<div class="row"><div class="col"><h3>40 位元 = 5 個位元組（高位元先送）</h3><div id="bytes"></div><p class="mono" id="sum"></p></div>
+<div class="col"><h3>只看「高電位多長」就知道是 0 還是 1</h3><canvas id="c3" width="500" height="120"></canvas><label>高電位 <b id="hv"></b> µs</label><input type="range" id="hw" min="10" max="90" value="24" oninput="g3()"><p id="hm" class="big"></p></div></div></section>
+<section id="drv"><h2><span class="n">✎</span>照資料表一步步寫出 dht11.c</h2><ol class="steps"><li>把 表10（p.9）抄成常數：開始低 20 ms（內文要 ≥18 ms）、應答低 78～88、高 80～92、位元低 50～58、「0」高 23～27、「1」高 68～74 µs</li><li>找一個 µs 碼錶：PE6 沒有計時器通道（CubeMX 腳位資料只有 FSMC_A22、TRACED3）→ 不能用輸入捕捉 → 用 TIM4 自由跑 1 MHz，讀 CNT</li><li>寫一個小工具 <span class="mono">wait_level(電位, 最多等幾 µs)</span>：回傳等了多久，超時回錯誤 → 任何一段卡住都不會當機</li><li>照順序呼叫：放開 → 等低（應答開始）→ 等高（量應答低）→ 等低（量應答高）→ 40 次（等高、量高電位寬度 &gt; 48 µs 就是 1）</li><li>5 個位元組：前 4 個相加取低 8 位元 = 第 5 個（檢查碼，p.6～7）；溫度小數最高位元 = 1 → 零下</li><li>把每個位元的寬度存起來（DhtDebug）→ 出問題時印出來看離門檻多遠</li></ol><div class="tip"><b>為什麼讀的時候可能要關中斷</b>：我們是「邊看碼錶邊等邊緣」。中斷插進來 30 µs，邊緣就晚 30 µs 才看到 → 「0」的 24 µs 變成 54 µs → 誤判成 1 → 檢查碼錯。模擬：每 200 µs 插 30 µs → 不關中斷會錯，關中斷 20/20 正確。本板中斷都只有幾 µs，所以預設不關（按 K2 可切換比較）。</div><div class="tip"><b>關中斷的代價</b>：整段 4～5 ms 不能進中斷 → TIM6 的 1 ms 會少算幾次；蜂鳴器聲音會頓一下。像 PLC 的 DI，能不關就不關。</div><div class="tip"><b>更好的做法</b>：資料腳接到有計時器通道的腳，用輸入捕捉讓硬體記邊緣時間（RM0008 §15.3.5），CPU 不用盯著。本板 DHT 插座固定接 PE6 做不到。</div><div class="tip"><b>邏輯分析儀怎麼看</b>：夾 U3 的 pin2（DATA）和 GND，取樣 ≥ 1 MHz（最好 4 MHz 以上），觸發設下降沿。先看到 20 ms 的低，再看到 83/87 µs 的應答，後面 40 個「短高/長高」；量幾個高電位寬度，跟 K1 印出來的數字對照。</div><div class="tip"><b>老是 NO RESPONSE</b>：沒插、插反、沒上拉、讀太頻繁（要間隔 &gt; 2 s）或剛上電不到 1 s。</div></section><section id="wire"><h2><span class="n">⚡</span>接線：DHT11 插進 U3 插座</h2>
+<svg viewBox="0 0 900 220" style="width:100%"><g font-family="sans-serif" font-size="15" fill="#e9ecef">
+<rect x="40" y="20" width="150" height="150" rx="10" fill="#3a6fb0"/><g fill="#2a4f80"><rect x="55" y="35" width="16" height="16" rx="3"/><rect x="55" y="59" width="16" height="16" rx="3"/><rect x="55" y="83" width="16" height="16" rx="3"/><rect x="55" y="107" width="16" height="16" rx="3"/><rect x="79" y="35" width="16" height="16" rx="3"/><rect x="79" y="59" width="16" height="16" rx="3"/><rect x="79" y="83" width="16" height="16" rx="3"/><rect x="79" y="107" width="16" height="16" rx="3"/><rect x="103" y="35" width="16" height="16" rx="3"/><rect x="103" y="59" width="16" height="16" rx="3"/><rect x="103" y="83" width="16" height="16" rx="3"/><rect x="103" y="107" width="16" height="16" rx="3"/><rect x="127" y="35" width="16" height="16" rx="3"/><rect x="127" y="59" width="16" height="16" rx="3"/><rect x="127" y="83" width="16" height="16" rx="3"/><rect x="127" y="107" width="16" height="16" rx="3"/><rect x="151" y="35" width="16" height="16" rx="3"/><rect x="151" y="59" width="16" height="16" rx="3"/><rect x="151" y="83" width="16" height="16" rx="3"/><rect x="151" y="107" width="16" height="16" rx="3"/></g>
+<text x="115" y="150" text-anchor="middle" fill="#e9ecef">DHT11 正面（格子面朝外）</text>
+<g fill="#d9a066"><rect x="62" y="170" width="8" height="40"/><rect x="94" y="170" width="8" height="40"/><rect x="126" y="170" width="8" height="40"/><rect x="158" y="170" width="8" height="40"/></g>
+<text x="66" y="215" text-anchor="middle" font-size="13">1</text><text x="98" y="215" text-anchor="middle" font-size="13">2</text><text x="130" y="215" text-anchor="middle" font-size="13">3</text><text x="162" y="215" text-anchor="middle" font-size="13">4</text>
+<text x="260" y="45" fill="#ff5a4e">pin1 VCC → 3V3</text><text x="260" y="80" fill="#ffd84a">pin2 DATA → PE6（板上 4.7 kΩ 上拉到 3V3）</text>
+<text x="260" y="115" fill="#9aa5ae">pin3 空腳（NC）</text><text x="260" y="150" fill="#7fd0ff">pin4 GND</text>
+<text x="260" y="190" fill="#9aa5ae">U3 插座腳位照白羊座原理圖 V1.2；DHT11 腳位照資料表 p.3</text></g></svg>
+<div class="warn">原理圖上只有 U3 插座，<b>不確定你的板子有沒有附 DHT11</b>。買的話買「4 腳裸件」直接插。<b>3 腳模組板</b>（已經焊好電阻）的腳位順序每家不一樣，插之前看模組上印的 + / OUT / −，不要直接插 U3。</div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li>腳位圖點 <b>PE6</b> 選 <span class="ui">GPIO_Output</span>，標籤 <b>DHT</b></li><li><span class="ui">System Core</span> → <span class="ui">GPIO</span> → PE6：<span class="ui">GPIO output level</span> <b>High</b>、<span class="ui">GPIO mode</span> <b><span class="ui">Output Open Drain</span></b>、<span class="ui">Pull-up/Pull-down</span> <b>No pull</b>（板上有 4.7 kΩ）</li><li><span class="ui">Timers</span> → <span class="ui">TIM4</span>：<span class="ui">Clock Source</span> 選 <span class="ui">Internal Clock</span>；<span class="ui">Prescaler</span> <b>71</b>、<span class="ui">Counter Period</span> <b>65535</b>（不開中斷）</li><li>其他（按鍵、TIM6、TIM7、USART1、I2C1）跟 01 第 8 課一樣</li></ol></section><section id="code"><h2><span class="n">◆</span>本課程式</h2>
+<h3>dht11.c：等電位＋量時間（不會卡死）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* 等線變成 level，最多等 timeout µs；回傳等了幾 µs（超時回 0xFFFF） */</span>
+<span class="k">static</span> <span class="k">uint16_t</span> wait_level(<span class="k">bool</span> level, <span class="k">uint16_t</span> timeout)
+{
+  <span class="k">uint16_t</span> t0 = now_us();
+  <span class="k">while</span> (line_high() != level)
+  {
+    <span class="k">if</span> ((<span class="k">uint16_t</span>)(now_us() - t0) &gt; timeout)   <span class="c">/* 16 位元相減：CNT 繞回 0 也對 */</span>
+    {
+      <span class="k">return</span> 0xFFFFU;
+    }
+  }
+  <span class="k">return</span> (<span class="k">uint16_t</span>)(now_us() - t0);
+}</pre>
+<h3>dht11.c：應答＋40 位元</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> DhtResult read_bits(<span class="k">uint8_t</span> frame[5])
+{
+  <span class="k">uint16_t</span> w;
+  <span class="c">/* 1. 放開線，等感測器拉低（應答開始） */</span>
+  <span class="f">HAL_GPIO_WritePin</span>(DHT_GPIO_Port, DHT_Pin, GPIO_PIN_SET);
+  <span class="k">if</span> (wait_level(<span class="k">false</span>, WAIT_RESP_US) == 0xFFFFU)
+  {
+    <span class="k">return</span> DHT_ERR_NO_RESPONSE;
+  }
+  <span class="c">/* 2. 應答：低約 83 µs → 高約 87 µs */</span>
+  w = wait_level(<span class="k">true</span>, LEVEL_TIMEOUT_US);
+  <span class="k">if</span> (w == 0xFFFFU)
+  {
+    <span class="k">return</span> DHT_ERR_RESPONSE;
+  }
+  dbg.resp_low_us = w;
+  w = wait_level(<span class="k">false</span>, LEVEL_TIMEOUT_US);
+  <span class="k">if</span> (w == 0xFFFFU)
+  {
+    <span class="k">return</span> DHT_ERR_RESPONSE;
+  }
+  dbg.resp_high_us = w;
+  <span class="c">/* 3. 40 個位元：先低約 54 µs（不管它），再量高電位多長 */</span>
+  <span class="k">for</span> (<span class="k">uint8_t</span> i = 0U; i &lt; 40U; i++)
+  {
+    dbg.bad_bit = i;
+    <span class="k">if</span> (wait_level(<span class="k">true</span>, LEVEL_TIMEOUT_US) == 0xFFFFU)
+    {
+      <span class="k">return</span> DHT_ERR_BIT_TIMEOUT;
+    }
+    w = wait_level(<span class="k">false</span>, LEVEL_TIMEOUT_US);
+    <span class="k">if</span> (w == 0xFFFFU)
+    {
+      <span class="k">return</span> DHT_ERR_BIT_TIMEOUT;
+    }
+    dbg.high_us[i] = (<span class="k">uint8_t</span>)w;
+    frame[i / 8U] = (<span class="k">uint8_t</span>)(frame[i / 8U] &lt;&lt; 1);             <span class="c">/* 高位元先到：往左推 */</span>
+    <span class="k">if</span> (w &gt; BIT1_THRESHOLD_US)
+    {
+      frame[i / 8U] |= 1U;
+    }
+  }
+  dbg.bad_bit = 40U;
+  <span class="k">return</span> DHT_OK;
+}</pre>
+<h3>dht11.c：檢查碼與換算</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>DhtResult <span class="f">Dht_Decode</span>(<span class="k">const</span> <span class="k">uint8_t</span> frame[5], DhtData *out)
+{
+  <span class="k">uint8_t</span> sum = (<span class="k">uint8_t</span>)(frame[0] + frame[1] + frame[2] + frame[3]);   <span class="c">/* 只留低 8 位元 */</span>
+  <span class="k">for</span> (<span class="k">int</span> i = 0; i &lt; 5; i++)
+  {
+    out-&gt;frame[i] = frame[i];
+  }
+  <span class="k">if</span> (sum != frame[4])
+  {
+    <span class="k">return</span> DHT_ERR_CHECKSUM;
+  }
+  out-&gt;rh = frame[0];
+  <span class="k">int16_t</span> t = (<span class="k">int16_t</span>)((frame[2] * 10) + (frame[3] &amp; 0x7FU));       <span class="c">/* 整數×10 + 小數（0～9） */</span>
+  <span class="k">if</span> ((frame[3] &amp; 0x80U) != 0U)
+  {
+    t = (<span class="k">int16_t</span>)(-t);                                                <span class="c">/* 最高位元 = 零下 */</span>
+  }
+  out-&gt;temp_x10 = t;
+  <span class="k">return</span> DHT_OK;
+}</pre>
+<h3>app.c：狀態機（拉低 20 ms 的時候不卡住）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  <span class="k">switch</span> (state)
+  {
+    <span class="k">case</span> ST_IDLE:
+      <span class="k">if</span> ((<span class="k">uint32_t</span>)(now - t_state) &gt;= READ_PERIOD_MS)
+      {
+        <span class="f">Dht_BeginStart</span>();                       <span class="c">/* 拉低開始 */</span>
+        <span class="f">Led_Set</span>(LED_1, <span class="k">true</span>);
+        t_state = now;
+        state = ST_START;
+      }
+      <span class="k">break</span>;
+
+    <span class="k">case</span> ST_START:
+      <span class="k">if</span> ((<span class="k">uint32_t</span>)(now - t_state) &gt;= DHT_START_MS)
+      {
+        last = <span class="f">Dht_Finish</span>(&amp;data, lock_irq);     <span class="c">/* 放開、收 40 位元（約 5 ms） */</span>
+        <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+        <span class="k">if</span> (last == DHT_OK)
+        {
+          n_ok++;
+          have_data = <span class="k">true</span>;
+          printf(<span class="s">"DHT OK  RH=%u%%  T=%d.%dC  frame=%02X %02X %02X %02X %02X\n"</span>, (<span class="k">unsigned</span>)data.rh,
+                 data.temp_x10 / 10, (data.temp_x10 &lt; 0 ? -data.temp_x10 : data.temp_x10) % 10,
+                 data.frame[0], data.frame[1], data.frame[2], data.frame[3], data.frame[4]);
+        }
+        <span class="k">else</span>
+        {
+          n_err++;
+          <span class="f">Led_Set</span>(LED_2, <span class="k">true</span>);                 <span class="c">/* 出錯亮 LED2，下次成功才滅 */</span>
+          printf(<span class="s">"DHT ERR %s\n"</span>, result_name(last));
+        }
+        <span class="k">if</span> (last == DHT_OK)
+        {
+          <span class="f">Led_Set</span>(LED_2, <span class="k">false</span>);
+        }
+        <span class="k">if</span> (oled_ok)
+        {
+          draw();
+        }
+        state = ST_IDLE;                        <span class="c">/* t_state 不改：以開始時間算 2 s 週期 */</span>
+      }
+      <span class="k">break</span>;
+
+    <span class="k">default</span>:
+      state = ST_IDLE;
+      <span class="k">break</span>;
+  }</pre>
+<details><summary>電腦模擬測試：16 項通過、0 項失敗（點開看）</summary><ul><li class="ok">解碼 37 00 19 00 50 → 55 %、25.0 °C，檢查碼 0x50 對</li><li class="ok">檢查碼差 1 → CHECKSUM 錯</li><li class="ok">溫度小數 0x83（最高位元 = 零下）→ −5.3 °C</li><li class="ok">加總超過 255 只留低 8 位元（400 → 0x90）</li><li class="ok">表10 典型時序 → 解出 55 %、25.0 °C</li><li class="ok">表10 全部取最短 → 解出 68 %、31.4 °C</li><li class="ok">表10 全部取最長 → 解出 20 %、12.9 °C</li><li class="ok">感測器送錯檢查碼 → 回報 CHECKSUM</li><li class="ok">沒插感測器 → NO RESPONSE（100 µs 內放棄，不會卡死）</li><li class="ok">感測器在第 17 位元卡住 → BIT TIMEOUT，除錯資訊指出第 17 位元</li><li class="ok">長中斷插隊會讀錯；讀的時候關中斷（DI）就 100% 正確</li><li class="ok">一般情況（每 1 ms 插 3 µs，像 TIM6）不關中斷也 20/20 正確 → 預設不關中斷</li><li class="ok">每 2 秒讀一次（資料表：間隔 &gt; 2 s）</li><li class="ok">開始訊號拉低 20 ms（≥18 ms）</li><li class="ok">序列埠印出 3 次 DHT OK 55 %／25.0 °C 和 5 個位元組</li><li class="ok">K1：印出應答寬度和 40 個位元的高電位寬度</li></ul></details><p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAACACAIAAABr1yBdAAAEbUlEQVR4nO3dTZLaMBCG4UwqiyyyClfiQByFA3El7pAFVMqUkab1063G3/usPeDxjPqzLbv19fvP3x+Aqp+rdwBYiQEAaQwASGMAQBoDANIYAKIut/vldl+9F+sxACDti3kAHfWSfz2fwvYkDxIA0n6t3gFE06z0JSQApJkSYH/uSBXZ2x6lbMeHGz4lJACkFROgXjNGqt14NcpTX0u/S+Y0wBYJAGkvCdBXmx8/pVbn7MdK8/h8ChIA0p4JMH5erlPnyMkjIQEgzTQPsK1byneU7c/S1O8OkQN5kACQ9kyAR02yzPiWtnwYqXDURcQjASDt5RqAGtynNSfjbfdnn9LKVyYkAKTxPoCQfQ6ABIA0EsBkbr1ce86tea5fQgJAWqIEKFVZKhb8kACQFpoAPEeJbEgASGtOgFXdxcgBeCABIC10AFzPp8ESTk9jzEUCQFrDNcCss3/LlpR5xCABIC3RTDCyaZ2bt2+fp9ssCQBpnd2ht7g3f2ytf9/Wq8H9f1fknA8JAGnfJMCq2p/tnVrEiJ/vJwEgrXN9ADVzE4mrppL4I0MCQFrnPID3SPXIH1Zt6dN6z96+/XbLVU/7kgCQ9maleL87P/YaPHcfZr1tPN4duu9782hNUcv229ofn9IkAKQ1rxFmPzu313i/u/6WtS7HZy7tPrf2+9ke1fj5HxIA0qatEVZnX3W4LnMFZeakVYb3vEkASAt6H+BIZ899v0ue/beo1+bS8/2zto9EAkBa6Bth8bWz/o1+nzzrW9Zq/UuNX8vFX0eRAJD2ZiY4Xswbot6zjDxr9IlIAEhLkQDAKiQApDEAII0BAGkMAEhjAEAaAwDSGACQxgCANAYApJneCbb0d7f8VCu//vSz9qevt4Xf/tQ/X21/LEgASHtJAHult/R4mcXeb6dvew+lJ0M99ifb8RlZT4D3AYBQSdcIa+3nM7f/T8msrjXj+5Pz+Njl2R8SANKmJUCe9/wBOxIA0t4kAO+2YkSeNYAtSABIe5MA23sdljN7emLu7Y+hgtI8UubrQxIA0op3gVpzAHt9z1AhEgkAaUlngo+NLM2DBIC0lxVixrslz9La1dmvC3RO2Y5P6/oAef5eJACkPRMgz4jc8+tSP/6Z9Vnz+K7XHtt7f/LaO2MkAKTRHRrSSABIYwBAGgMA0hgAkMYAgDQGAKQxACCNAQBpDABIGxoAl9udV5zw0UgASOt8I2zuc3+f8rz+qv76+2+JWZ9BAQkAaaHvBB+jS0KG/vqlfaDqtyIBIM2lN+jaPkL2/a/30c/cXx+zkACQ9s0qka21LVvt7+ttSi3XQQJA2ktfoIf9ue/cHtEedy0s3Rnq35Wn6pNIkUgASJswD9Ba0b37Trfem89WX7Ptz7GRAJC2bABcz6f/pY6nSrEKCQBpE64Bsq0lwzk07EgASJv2NGi9v7R3MtS/3fvzyZzPRQJA2pv1AUZmIktP4ERWUO+ZVO8bVpaj1LdeAfZIAEhjfQBIIwEgjQEAaQwASPsHIwhycJbXr2QAAAAASUVORK5CYII=" style="width:256px;border-radius:6px" alt="OLED"> <span class="m">模擬器畫出的 OLED：溫度、濕度、5 個位元組、成功/錯誤次數、EI/DI 模式</span></p></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">開機 1 秒後序列埠出現 DHT OK RH=..% T=..C frame=…</label></li><li><label><input type="checkbox">每 2 秒一筆，LED1 每次讀取時閃一下</label></li><li><label><input type="checkbox">對著感測器哈氣：濕度幾秒內上升</label></li><li><label><input type="checkbox">按 K1：印出 40 個寬度，都在 23～27 或 68～74 附近</label></li><li><label><input type="checkbox">拔掉感測器：出現 DHT ERR NO RESPONSE、LED2 亮，插回去恢復</label></li></ul></section><section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>板子原理圖只有 U3 插座，假設你另外插一顆 4 腳 DHT11 裸件</li><li>用奧松 DHT11 資料表 V1.3（2017-03-31，從秋月電子的公開 PDF 讀取；奧松官網 PDF 這台電腦連不上），各家仿製品時序可能略不同</li><li>開始訊號：表10 寫典型 20 ms，內文寫至少 18 ms，本課用 20 ms</li><li>0/1 門檻 48 µs 是 27 和 68 的中點，本課自己選的</li><li>預設讀取時不關中斷（本板其他中斷都很短）；K2 可切換成關中斷比較</li><li>濕度小數在 DHT11 固定是 0（資料表 p.6）</li><li>還沒在你的板子上實測</li></ul></section><section id="ref"><h2><span class="n">§</span>出處</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>供電 3.3～5.5 V、腳位</td><td>奧松 DHT11 資料表 V1.3</td><td>p.3</td></tr><tr><td>上拉約 4.7 kΩ、線長 < 5 m、讀取間隔 > 2 s</td><td>DHT11 V1.3 表2、典型電路</td><td>p.5</td></tr><tr><td>40 位元格式、檢查碼、零下旗標</td><td>DHT11 V1.3</td><td>p.6～7</td></tr><tr><td>上電等 1 s</td><td>DHT11 V1.3</td><td>p.7</td></tr><tr><td>應答 83/87 µs、位元 54 µs 低 + 24/71 µs 高</td><td>DHT11 V1.3</td><td>p.8</td></tr><tr><td>單線時序全部數值（Tbe 10/20/50 ms … Ten 52/54/56 µs）</td><td>DHT11 V1.3 表10</td><td>p.9</td></tr><tr><td>輸出模式下 IDR 可讀腳位</td><td>RM0008 Rev21</td><td>§9.1.8 p.163</td></tr><tr><td>輸入捕捉（更好的做法）</td><td>RM0008</td><td>§15.3.5 p.384</td></tr><tr><td>PE6 只有 FSMC_A22、TRACED3（沒有計時器通道）</td><td>CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>PE6</td></tr><tr><td>U3 插座、PE6、4.7 kΩ 上拉</td><td>白羊座原理圖 V1.2</td><td>DHT11 區</td></tr><tr><td>模擬測試 16 項（典型/最短/最長時序、中斷插隊）</td><td>製作檔/模擬測試_1-4/結果_L3.txt</td><td>16 項全過</td></tr></table></section><script>
+let hp=false,sp=false;function g1(){const [g,W,H]=cx('c1');$('bh').classList.toggle('on',hp);$('bs').classList.toggle('on',sp);const low=hp||sp;
+ ln(g,[[40,30],[480,30]],'#ff5a4e',3);txt(g,'3V3',40,22,'#ff5a4e',14);const rx=260;g.strokeStyle='#e9ecef';g.lineWidth=3;g.beginPath();g.moveTo(rx,30);for(let i=0;i<6;i++)g.lineTo(rx+(i%2?-10:10),40+i*8);g.lineTo(rx,92);g.stroke();txt(g,'4.7 kΩ',rx+16,70,'#9aa5ae',13);
+ ln(g,[[60,110],[480,110]],low?'#7fd0ff':'#ffd84a',6);txt(g,'DATA 線：'+(low?'低 0 V':'高 3.3 V'),300,135,low?'#7fd0ff':'#ffd84a',16);
+ [[110,'STM32 PE6',hp],[410,'DHT11',sp]].forEach(([x,n,on])=>{ln(g,[[x,110],[x,170]],'#e9ecef',3);g.fillStyle=on?'#ffd84a':'#36404a';g.fillRect(x-14,170,28,26);txt(g,on?'接地':'放開',x,214,on?'#ffd84a':'#9aa5ae',13,'center');txt(g,n,x,240,'#e9ecef',14,'center');if(on){ln(g,[[x,196],[x,206]],'#7fd0ff',3)}});
+ if(low){for(let i=0;i<8;i++){const t=(Date.now()/600+i/8)%1;const x=hp?110:410;g.fillStyle='#7fd0ff';g.beginPath();g.arc(260,40+t*60,3,0,7);g.fill()}}}
+setInterval(g1,60);
+function frame(){const rh=Math.max(0,Math.min(99,Math.round(+$('rh').value)));let t=+$('tc').value;const neg=t<0;t=Math.abs(t);const ti=Math.floor(t),td=Math.round((t-ti)*10)%10;const f=[rh,0,ti,(neg?0x80:0)|td];f.push((f[0]+f[1]+f[2]+f[3])&255);return f}
+function g2(){const f=frame();const zb=+$('zb').value;$('zv').textContent=zb;const [g,W,H]=cx('c2');
+ const bits=[];f.forEach(b=>{for(let i=7;i>=0;i--)bits.push((b>>i)&1)});
+ const segs=[[0,800,'主機拉低 20 ms（圖縮短）','#ffd84a'],[1,13,'放開 13 µs',''],[0,83,'應答低 83',''],[1,87,'應答高 87','']];
+ bits.forEach((b,i)=>{segs.push([0,54,'',i]);segs.push([1,b?71:24,'',i])});segs.push([0,54,'結束 54','']);segs.push([1,60,'','']);
+ const tot=segs.reduce((a,s)=>a+s[1],0);const x0=20,sc=(W-40)/tot;let x=x0;const yH=40,yL=90;g.lineWidth=2;g.strokeStyle='#4cc27a';g.beginPath();g.moveTo(x0,yH);
+ segs.forEach(s=>{const y=s[0]?yH:yL;g.lineTo(x,y);x+=s[1]*sc;g.lineTo(x,y)});g.stroke();txt(g,'整筆約 4.2 ms（開始訊號另外 20 ms）',x0,20,'#9aa5ae',13);
+ for(let k=0;k<5;k++){let xs=x0+(800+13+83+87)*sc;let acc=0;for(let i=0;i<k*8;i++)acc+=54+(bits[i]?71:24);const x1=xs+acc*sc;let w=0;for(let i=k*8;i<k*8+8;i++)w+=54+(bits[i]?71:24);g.fillStyle=['#ffd84a','#9aa5ae','#ff5a4e','#ffa94d','#7fd0ff'][k];g.globalAlpha=0.25;g.fillRect(x1,100,w*sc,14);g.globalAlpha=1}
+ // zoom
+ const z0=Math.max(0,zb-2),z1=Math.min(39,zb+2);const zs=[];for(let i=z0;i<=z1;i++){zs.push([0,54,i]);zs.push([1,bits[i]?71:24,i])}
+ const zt=zs.reduce((a,s)=>a+s[1],0),zsc=(W-80)/zt;let zx=40;const zH=170,zL=260;g.strokeStyle='#4cc27a';g.lineWidth=3;g.beginPath();g.moveTo(zx,zL);
+ zs.forEach(s=>{const y=s[0]?zH:zL;g.lineTo(zx,y);if(s[0]){const sel=s[2]==zb;g.fillStyle=sel?'#ffd84a':'#9aa5ae';g.font='14px sans-serif';g.textAlign='center';g.fillText((bits[s[2]]?'「1」':'「0」')+' 高 '+s[1]+' µs',zx+s[1]*zsc/2,zH-10);g.fillText('第'+s[2]+'位',zx+s[1]*zsc/2,zH-28)}else{txt(g,'低 54',zx+s[1]*zsc/2,zL+20,'#9aa5ae',12,'center')}zx+=s[1]*zsc;g.lineTo(zx,y)});g.stroke();
+ ln(g,[[40,zH+(zL-zH)*0.0],[40,zH]],'#36404a',1);
+ $('bytes').innerHTML=f.map((b,k)=>`<div class="card" style="display:inline-block;margin:3px;text-align:center"><span class="m">${['濕度整數','濕度小數','溫度整數','溫度小數','檢查碼'][k]}</span><br><span class="mono big">${b.toString(16).toUpperCase().padStart(2,'0')}</span><br><span class="mono">${b.toString(2).padStart(8,'0')}</span></div>`).join('');
+ $('sum').innerHTML=`檢查碼 = ${f[0]}+${f[1]}+${f[2]}+${f[3]} = ${f[0]+f[1]+f[2]+f[3]} → 取低 8 位元 = ${f[4]}（0x${f[4].toString(16).toUpperCase()}）`+(f[3]&0x80?'<br>溫度小數最高位元 = 1 → 零下':'')}
+g2();
+function g3(){const w=+$('hw').value;$('hv').textContent=w;const [g,W,H]=cx('c3');const X=v=>20+(v-10)/80*(W-40);
+ g.fillStyle='#1d3a26';g.fillRect(X(23),20,X(27)-X(23),60);g.fillStyle='#3a2a1a';g.fillRect(X(68),20,X(74)-X(68),60);ln(g,[[X(48),10],[X(48),90]],'#ff5a4e',2);
+ txt(g,'「0」23～27',X(23),100,'#4cc27a',12);txt(g,'「1」68～74',X(68),100,'#ffa94d',12);txt(g,'門檻 48',X(48)+4,16,'#ff5a4e',12);g.fillStyle='#ffd84a';g.beginPath();g.arc(X(w),50,8,0,7);g.fill();
+ $('hm').innerHTML=w>48?'判成 <span class="y">1</span>':'判成 <span class="b">0</span>';if((w>27&&w<68))$('hm').innerHTML+=' <span class="bad">（資料表範圍外：多半被中斷插隊拉長了）</span>'}
+g3();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過原廠手冊（意法、華邦、奧松）與白羊座原理圖 V1.2</div></main>
+</body></html>

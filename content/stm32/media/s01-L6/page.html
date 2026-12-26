@@ -1,0 +1,158 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 6 課　OLED 顯示：I2C 通訊與 SH1106</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 6 課</div><h1>第 6 課　OLED 顯示：I2C 通訊與 SH1106</h1><div class="goal"><span>做出：OLED 顯示標題、大數字秒數、按鍵次數</span><span>學會：I2C 開漏、START/STOP/ACK、地址、控制位元組、畫面記憶體、掃描與自己寫驅動</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#bus">匯流排</a><a href="#frame">波形</a><a href="#sh">SH1106</a><a href="#diy">自己寫驅動</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="bus"><h2><span class="n">1</span>I2C：兩條線，大家都只能「拉低」</h2>
+<div class="row"><div class="col"><canvas id="c0" width="520" height="220"></canvas></div><div class="col"><div class="card">SCL（時脈）、SDA（資料）各一顆上拉電阻（白羊座 5.1 kΩ）。每個裝置只能<b>把線拉到 0</b> 或<b>放開</b>；放開時電阻把線拉回 1。<br><br>所以腳位要設<b class="y">開漏</b>：誰拉低誰贏，兩邊同時講也不會短路。<br>一條線可以掛很多裝置，靠<b>地址</b>分辨。</div></div></div></section>
+
+<section id="frame"><h2><span class="n">2</span>送一個位元組給 OLED，線上發生什麼</h2>
+<canvas id="c1" width="1040" height="250"></canvas>
+<div><button class="btn" onclick="step(-1)">◀</button> <button class="btn" onclick="step(1)">下一步 ▶</button> <button class="btn" onclick="auto()">自動播放</button> <span id="sm" class="big"></span></div>
+<div class="row"><div class="col"><div class="card"><b class="y">START</b>：SCL 是 1 時，SDA 1→0<br><b class="y">STOP</b>：SCL 是 1 時，SDA 0→1<br>其他時候 SDA 只能在 SCL=0 時改變；SCL=1 時對方讀。</div></div>
+<div class="col"><div class="card">每個位元組 8 位元、<b>最高位先送</b>，第 9 個時脈換對方把 SDA 拉低 = <b class="ok">ACK（收到）</b>；沒拉 = NACK（沒人或錯了）。</div></div></div></section>
+
+<section id="sh"><h2><span class="n">3</span>SH1106 的規矩：控制位元組＋頁</h2>
+<div class="row"><div class="col"><p class="mono big"><span class="y">0x78</span> ‖ <span class="b">0x00</span> 指令… 或 <span class="b">0x40</span> 畫面資料…</p>
+<div class="card">地址 0111100 + 寫(0) = <b>0x78</b>。地址後第一個位元組：<b>0x00</b> = 後面全是指令，<b>0x40</b> = 後面全是畫面資料。<br>HAL_I2C_Mem_Write 剛好把它當「記憶體位址」送。</div>
+<h3>點畫面看它存在哪</h3><p id="pinfo" class="mono"></p></div>
+<div class="col"><canvas id="c2" width="520" height="300"></canvas></div></div>
+<div class="tip">畫面記憶體 132 行 × 8 頁。<b>1 個位元組 = 某一行裡上下 8 個點</b>（最低位元在上面）。這片模組接在第 <b>2～129</b> 行，所以每頁從第 2 行開始送 → 不然畫面會往右偏 2 點、右邊少 2 點。</div>
+<h3>oled.c：一頁一頁送（先 3 個定位指令，再 128 個位元組）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">Oled_Refresh</span>(<span class="k">void</span>)
+{
+  <span class="k">for</span> (<span class="k">uint8_t</span> page = 0U; page &lt; (OLED_H / 8); page++)
+  {
+    <span class="k">uint8_t</span> pos[3];
+    pos[0] = (<span class="k">uint8_t</span>)(0xB0U | page);                          <span class="c">/* 第幾頁 */</span>
+    pos[1] = (<span class="k">uint8_t</span>)(0x00U | (OLED_COL_OFFSET &amp; 0x0FU));     <span class="c">/* 行號低 4 位元 */</span>
+    pos[2] = (<span class="k">uint8_t</span>)(0x10U | (OLED_COL_OFFSET &gt;&gt; 4));        <span class="c">/* 行號高 4 位元 */</span>
+    <span class="k">if</span> (<span class="f">HAL_I2C_Mem_Write</span>(&amp;hi2c1, OLED_ADDR, CTRL_CMD, I2C_MEMADD_SIZE_8BIT,
+                          pos, 3U, I2C_TIMEOUT_MS) != <span class="f">HAL_OK</span>)
+    {
+      <span class="k">return</span> <span class="k">false</span>;
+    }
+    <span class="k">if</span> (<span class="f">HAL_I2C_Mem_Write</span>(&amp;hi2c1, OLED_ADDR, CTRL_DATA, I2C_MEMADD_SIZE_8BIT,
+                          fb[page], OLED_W, I2C_TIMEOUT_MS) != <span class="f">HAL_OK</span>)
+    {
+      <span class="k">return</span> <span class="k">false</span>;
+    }
+  }
+  <span class="k">return</span> <span class="k">true</span>;
+}</pre></section>
+
+<section id="diy"><h2><span class="n">4</span>拿到陌生 I2C 模組，自己寫驅動的 5 步</h2>
+<ol class="steps"><li><b>掃描</b>：對 1～127 每個地址敲門，誰回 ACK 誰就在（Oled_ScanI2C，序列埠印出 <span class="mono">0x3C(write 0x78)</span>）</li>
+<li><b>資料表找三樣</b>：地址、寫入格式（控制位元組）、上電初始化指令</li><li><b>先送一個看得到效果的指令</b>：例如 0xA5「全亮」、0xAF「開顯示」</li>
+<li><b>畫面記憶體排列</b>：先畫一個點，對照座標</li><li><b>邏輯分析儀抓波形</b>：軟體選 I2C 解碼，看地址後有沒有 ACK</li></ol>
+<h3>oled.c：I2C 掃描</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">Oled_ScanI2C</span>(<span class="k">void</span>)
+{
+  <span class="k">int</span> found = 0;
+  printf(<span class="s">"I2C scan:"</span>);
+  <span class="k">for</span> (<span class="k">uint16_t</span> a = 1U; a &lt; 128U; a++)
+  {
+    <span class="k">if</span> (<span class="f">HAL_I2C_IsDeviceReady</span>(&amp;hi2c1, (<span class="k">uint16_t</span>)(a &lt;&lt; 1), 1U, 5U) == <span class="f">HAL_OK</span>)
+    {
+      printf(<span class="s">" 0x%02X(write 0x%02X)"</span>, a, (<span class="k">unsigned</span>)(a &lt;&lt; 1));
+      found++;
+    }
+  }
+  <span class="k">if</span> (found == 0)
+  {
+    printf(<span class="s">" none (check wiring / pull-ups)"</span>);
+  }
+  printf(<span class="s">"\n"</span>);
+}</pre></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Connectivity</span> → <span class="ui">I2C1</span> → <span class="ui">I2C</span>（自動 PB6 SCL、PB7 SDA）</li><li><span class="ui">I2C Speed Mode</span> <span class="ui">Fast Mode</span>、<span class="ui">I2C Clock Speed</span> <b>400000</b>（SH1106 上限 400 kHz；畫面亂了改 100000）</li><li>放進 oled.c、font.c、font.h</li></ol></section>
+<section id="code"><h2><span class="n">5</span>本課程式</h2><div class="row"><div class="col"><h3>app.c</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> draw(<span class="k">void</span>)
+{
+  <span class="k">char</span> buf[20];
+  <span class="f">Oled_Clear</span>();
+  <span class="f">Oled_Text</span>(0, 0, <span class="s">"Lesson6  OLED"</span>);
+  snprintf(buf, <span class="k">sizeof</span>(buf), <span class="s">"%4lu"</span>, (<span class="k">unsigned</span> <span class="k">long</span>)last_sec);
+  <span class="f">Oled_Big</span>(32, 18, buf);
+  <span class="f">Oled_Text</span>(96, 34, <span class="s">"sec"</span>);
+  snprintf(buf, <span class="k">sizeof</span>(buf), <span class="s">"K1:%lu K2:%lu"</span>, (<span class="k">unsigned</span> <span class="k">long</span>)k1_cnt, (<span class="k">unsigned</span> <span class="k">long</span>)k2_cnt);
+  <span class="f">Oled_Text</span>(0, 48, buf);
+  <span class="k">if</span> (!<span class="f">Oled_Refresh</span>())
+  {
+    printf(<span class="s">"OLED write failed\n"</span>);
+  }
+}
+
+<span class="k">void</span> <span class="f">App_Init</span>(<span class="k">void</span>)
+{
+  <span class="f">Con_Init</span>();
+  <span class="f">PwmLed_Start</span>();
+  printf(<span class="s">"\n=== Lesson 6 I2C OLED ===\n"</span>);
+  <span class="f">Oled_ScanI2C</span>();                       <span class="c">/* 先找人：應該看到 0x3C */</span>
+  oled_ok = <span class="f">Oled_Init</span>();
+  printf(<span class="s">"OLED init %s\n"</span>, oled_ok ? <span class="s">"OK"</span> : <span class="s">"FAIL"</span>);
+  <span class="f">Led_Set</span>(LED_1, !oled_ok);             <span class="c">/* 初始化失敗 LED1 亮 */</span>
+}</pre></div><div class="col"><h3>電腦模擬出來的畫面</h3><img src="data:image/png;base64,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" style="width:100%;image-rendering:pixelated;border-radius:8px"></div></div></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">序列埠看到 I2C scan: 0x3C(write 0x78)、OLED init OK</label></li><li><label><input type="checkbox">OLED 顯示 Lesson6 OLED、秒數一直跳</label></li><li><label><input type="checkbox">按 K1、K2 計數增加</label></li><li><label><input type="checkbox">把 OLED_COL_OFFSET 改 0，看畫面怎麼偏</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>開漏、上拉、線與</td><td>NXP UM10204 Rev7 I2C 規格</td><td>§3.1.1 p.8</td></tr><tr><td>START / STOP</td><td>UM10204</td><td>§3.1.4 p.9</td></tr><tr><td>位元組格式 MSB 先</td><td>UM10204</td><td>§3.1.5 p.9</td></tr><tr><td>ACK / NACK</td><td>UM10204</td><td>§3.1.6 p.10</td></tr><tr><td>7 位元地址＋讀寫位元</td><td>UM10204</td><td>§3.1.10 p.12</td></tr><tr><td>SH1106 地址 0111100、控制位元組</td><td>SH1106 資料表 V2.2</td><td>p.13、p.14</td></tr><tr><td>畫面記憶體 132×64、8 頁</td><td>SH1106</td><td>p.14–16、p.23</td></tr><tr><td>指令表</td><td>SH1106</td><td>p.19–31</td></tr><tr><td>I2C 最高 400 kHz</td><td>SH1106</td><td>p.43</td></tr><tr><td>STM32 I2C 主機模式</td><td>RM0008 Rev21</td><td>§26.3.3 p.757</td></tr><tr><td>PB6/PB7 5.1k 上拉、0x78、行偏移 2</td><td>白羊座原理圖 V1.2、作者範例 ssd1306_oled.c</td><td>IIC 區塊</td></tr><tr><td>模擬測試：行偏移正確</td><td>結果_L6.txt</td><td>5 項全過</td></tr></table></section>
+<script>
+(function(){const [g,W,H]=cx('c0');ln(g,[[30,30],[490,30]],'#ff5a4e',2);txt(g,'3V3',30,22,'#ff5a4e');[100,140].forEach((x,i)=>{g.strokeStyle='#e9ecef';g.strokeRect(x-8,30,16,40);ln(g,[[x,70],[x,100+i*40],[490,100+i*40]],i?'#7fd0ff':'#ffd84a',3);txt(g,i?'SDA':'SCL',495,105+i*40,i?'#7fd0ff':'#ffd84a',14)});
+ [[250,'STM32'],[400,'OLED 0x3C']].forEach(b=>{g.fillStyle='#2f3b46';g.fillRect(b[0]-55,170,110,40);txt(g,b[1],b[0],195,'#e9ecef',14,'center');ln(g,[[b[0]-20,170],[b[0]-20,100]],'#ffd84a',2);ln(g,[[b[0]+20,170],[b[0]+20,140]],'#7fd0ff',2)});txt(g,'5.1kΩ',60,60,'#9aa5ae',12)})();
+// 交易
+const SEQ=[['START',[]],['地址 0x3C+寫',[0,1,1,1,1,0,0,0]],['ACK',['a']],['控制 0x40',[0,1,0,0,0,0,0,0]],['ACK',['a']],['資料 0xA5',[1,0,1,0,0,1,0,1]],['ACK',['a']],['STOP',[]]];let si=0,tm=null;
+function step(d){si=Math.max(0,Math.min(SEQ.length,si+d));draw1()}function auto(){if(tm){clearInterval(tm);tm=null;return}si=0;tm=setInterval(()=>{si++;if(si>SEQ.length){si=0}draw1()},900)}
+function draw1(){const [g,W,H]=cx('c1');txt(g,'SCL',4,60,'#ffd84a');txt(g,'SDA',4,150,'#7fd0ff');let x=50;const bw=26;const scl=[],sda=[];
+ SEQ.forEach((s,k)=>{const on=k<si;const lab=s[0];if(lab=='START'){scl.push([x,1],[x+30,1]);sda.push([x,1],[x+12,0],[x+30,0]);if(on)txt(g,'START',x+15,220,'#ffd84a',13,'center');x+=30}
+  else if(lab=='STOP'){scl.push([x,0],[x+10,1],[x+30,1]);sda.push([x,0],[x+20,1],[x+30,1]);if(on)txt(g,'STOP',x+15,220,'#ffd84a',13,'center');x+=30}
+  else{const bits=s[1];bits.forEach((b,i)=>{const v=b=='a'?0:b;scl.push([x,0],[x+bw/2,1],[x+bw,0]);sda.push([x,on?v:1],[x+bw,on?v:1]);if(on)txt(g,b=='a'?'A':String(b),x+bw/2,125,b=='a'?'#4cc27a':'#e9ecef',13,'center');x+=bw});if(on)txt(g,lab,x-bits.length*bw/2,220,lab=='ACK'?'#4cc27a':'#e9ecef',13,'center')}});
+ const plot=(arr,yh,yl,col)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();let lv=null;arr.forEach((p,i)=>{const y=p[1]?yh:yl;if(i==0)g.moveTo(p[0],y);else{if(p[1]!==lv)g.lineTo(p[0],lv?yh:yl);g.lineTo(p[0],y)}lv=p[1]});g.stroke()};plot(scl,40,80,'#ffd84a');plot(sda,135,175,'#7fd0ff');
+ $('sm').textContent=si==0?'按「下一步」':(SEQ[si-1][0]+(SEQ[si-1][0]=='ACK'?'：OLED 把 SDA 拉低，表示收到':''))}draw1();
+// 記憶體地圖
+let px=40,py=20;function draw2(){const [g,W,H]=cx('c2');const s=3.6;g.fillStyle='#08101a';g.fillRect(0,0,128*s,64*s);for(let p=0;p<8;p++){ln(g,[[0,p*8*s],[128*s,p*8*s]],'#24313d',1);txt(g,'頁'+p,128*s+6,p*8*s+18,'#9aa5ae',12)}
+ g.fillStyle='rgba(255,216,74,.25)';g.fillRect(px*s,Math.floor(py/8)*8*s,s,8*s);g.fillStyle='#7fd0ff';g.fillRect(px*s,py*s,s,s);
+ const page=Math.floor(py/8),bit=py%8,col=px+2;$('pinfo').innerHTML='x='+px+' y='+py+'<br>→ 頁 <b class="y">'+page+'</b>、SH1106 行 <b class="y">'+col+'</b>（x+2）、位元 <b class="y">'+bit+'</b><br>送出的位元組 = 0x'+(1<<bit).toString(16).toUpperCase().padStart(2,'0')+'<br>定位指令 0x'+(0xB0+page).toString(16).toUpperCase()+' 0x'+(col&15).toString(16).toUpperCase().padStart(2,'0')+' 0x'+(0x10|(col>>4)).toString(16).toUpperCase()}
+$('c2').addEventListener('click',e=>{const r=$('c2').getBoundingClientRect();const sx=$('c2')._w/r.width;px=Math.min(127,Math.floor((e.clientX-r.left)*sx/3.6));py=Math.min(63,Math.floor((e.clientY-r.top)*sx/3.6));draw2()});draw2();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

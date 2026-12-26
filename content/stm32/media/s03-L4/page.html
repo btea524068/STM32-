@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 4 課　Modbus TCP 從站：讓 PLC 讀寫 STM32</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.pk{display:flex;flex-wrap:wrap;gap:3px;font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.pk span{padding:4px 5px;border-radius:4px;font-size:14px;cursor:pointer;color:#111;min-width:26px;text-align:center}
+.pk span small{display:block;font-size:10px;color:#222;line-height:11px}
+.f1{background:#7fd0ff}.f2{background:#ffd84a}.f3{background:#4cc27a}.f4{background:#ffa94d}.f5{background:#e39be0}.f6{background:#ff8a80}.f7{background:#b0bec5}
+select,input[type=text],input[type=number],textarea{background:#0d1012;color:#e9ecef;border:1px solid #4b5a68;border-radius:6px;padding:5px 8px;font-size:15px}
+textarea{width:100%;font-family:monospace}
+.kv td:first-child{white-space:nowrap;color:var(--y)}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+
+function hx(a){return a.map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ')}
+function pk(id,fields){ /* fields: [[bytes,class,label,desc]] */ const el=$(id);el.innerHTML='';fields.forEach(f=>{f[0].forEach((b,i)=>{const s=document.createElement('span');s.className=f[1];s.innerHTML=b.toString(16).toUpperCase().padStart(2,'0')+(i==0?'<small>'+f[2]+'</small>':'<small>&nbsp;</small>');s.title=f[3]||f[2];s.onclick=()=>{const t=$(id+'_t');if(t)t.textContent=f[2]+'：'+(f[3]||'')};el.appendChild(s)})})}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI＋乙太網 · 第 4 課</div><h1>第 4 課　Modbus TCP 從站：讓 PLC 讀寫 STM32</h1><div class="goal"><span>做出：H563 變成 Modbus TCP 從站，FX5U／Modbus Poll 讀寫 LED、按鈕、秒數、計數</span><span>學會：TCP 連線、埠 502、MBAP＋PDU 逐位元組、例外回應、照規格自己寫協定</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#tcp">TCP 時序</a><a href="#pkt">組封包</a><a href="#map">暫存器表</a><a href="#diy">自己寫</a><a href="#fx">FX5U 設定</a><a href="#pc">電腦測/除錯</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#burn">燒錄</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>Modbus TCP ＝ Modbus 的 PDU 外面包一層 MBAP，走 TCP 埠 502</h2>
+<div class="row"><div class="col"><svg viewBox="0 0 520 180" width="520">
+<rect x="10" y="20" width="500" height="40" rx="6" fill="#2f3b46"/><text x="260" y="46" fill="#e9ecef" text-anchor="middle" font-size="15">乙太網框（MAC）→ IP（192.168.3.20 → .100）→ TCP（埠 → 502）</text>
+<rect x="10" y="80" width="230" height="44" rx="6" fill="#7fd0ff"/><text x="125" y="107" fill="#111" text-anchor="middle" font-size="15">MBAP 7 位元組（TCP 才有）</text>
+<rect x="250" y="80" width="260" height="44" rx="6" fill="#ffd84a"/><text x="380" y="107" fill="#111" text-anchor="middle" font-size="15">PDU：功能碼＋資料（和 RTU 一樣）</text>
+<text x="260" y="160" fill="#9aa5ae" text-anchor="middle" font-size="13">RTU 的「站號＋CRC」在 TCP 換成 MBAP（CRC 交給乙太網/TCP 檢查）</text></svg></div>
+<div class="col"><div class="card"><b class="y">從站（伺服器）</b> = H563，一直「聽」502 等人來；<b class="b">主站（用戶端）</b> = FX5U / Modbus Poll，主動連過來、問一句等一句。<br><br>
+跟 PLC 對照：H563 就像一台 Modbus 從站變頻器，暫存器表是它的「參數表」；FX5U 用通信協議支援功能（或 ADPRW 的 TCP 版）去讀寫。</div>
+<div class="tip">PDU（功能碼＋資料）跟 FX5 MODBUS 串列通信篇完全一樣（§4.1 p.16、附3 p.45–52），學過 RS485 的直接沿用。</div></div></div></section>
+
+<section id="tcp"><h2><span class="n">2</span>TCP 先握手、再一問一答、最後揮手</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cs" width="720" height="420"></canvas></div>
+<div class="col"><button class="btn" onclick="sk(-1)">◀</button> <button class="btn" onclick="sk(1)">下一步 ▶</button> <button class="btn" onclick="sauto()">自動</button>
+<p class="big" id="sn"></p><div class="card" id="sd"></div>
+<div class="tip">NetX Duo 幫你做握手、重送、ACK；程式只寫 <span class="mono">listen → accept → receive/send → disconnect → relisten</span>（mb_tcp_server_nx.c）。</div></div></div></section>
+
+<section id="pkt"><h2><span class="n">3</span>組一包 Modbus TCP，看 H563 怎麼回（跟板子同一份暫存器表）</h2>
+<div class="row"><div class="col"><label>功能碼 <select id="fc" onchange="mbb()"><option value="3">03 讀保持暫存器</option><option value="6">06 寫單一暫存器</option><option value="16">16 寫多個暫存器</option><option value="1">01 讀線圈</option><option value="5">05 寫單一線圈</option><option value="2">02 讀輸入</option><option value="4">04 讀輸入暫存器（不支援）</option></select></label>
+<label>位址（0 起算）<input type="number" id="ad" value="0" min="0" max="65535" oninput="mbb()" style="width:90px"></label>
+<label>點數／值 <input type="text" id="qv" value="8" oninput="mbb()" style="width:160px"></label><span class="m">16 號：值用逗號分開，例 3,0,1</span>
+<p>交易號 <input type="number" id="ti" value="1" style="width:80px" oninput="mbb()"> 單元號 <input type="number" id="ui" value="1" style="width:60px" oninput="mbb()"></p></div>
+<div class="col" style="flex:2"><h3>請求（主站 → H563）</h3><div class="pk" id="rq"></div><p class="m" id="rq_t">點一個位元組看說明</p>
+<h3>回應（H563 → 主站）</h3><div class="pk" id="rs"></div><p class="m" id="rs_t"></p><p id="rsm" class="big"></p></div></div>
+<div class="tip">記住三件事：① 16 位元都是<b>高位元組在前</b>（大端，跟 SLMP 相反）② 長度 = 單元號＋PDU 的位元組數 ③ 回應的交易號照抄請求（主站靠它配對）。</div></section>
+
+<section id="map"><h2><span class="n">4</span>暫存器表（板子上的「參數表」）</h2>
+<table><tr><th>位址</th><th>Modbus Poll 寫法</th><th>內容</th><th>讀寫</th><th>範圍</th></tr>
+<tr><td>4x 0</td><td>40001</td><td>LED 命令 bit0=LD1 綠、bit1=LD2 黃、bit2=LD3 紅</td><td class="ok">讀寫</td><td>0～7，超過回例外 03</td></tr>
+<tr><td>4x 1</td><td>40002</td><td>B1 目前狀態（去彈跳後）</td><td>唯讀</td><td>0/1</td></tr>
+<tr><td>4x 2</td><td>40003</td><td>B1 按下次數</td><td>唯讀</td><td>0～65535</td></tr>
+<tr><td>4x 3、4</td><td>40004、40005</td><td>開機秒數（32 位元，<b>低字在前</b>，FX5U 直接當 D 雙字用）</td><td>唯讀</td><td></td></tr>
+<tr><td>4x 5</td><td>40006</td><td>計數器（運轉中每 100 ms +1，模擬產量）</td><td class="ok">讀寫</td><td>寫 0 清除</td></tr>
+<tr><td>4x 6</td><td>40007</td><td>溫度 ×10 ℃（模擬值 23.5～26.5）</td><td>唯讀</td><td>帶號</td></tr>
+<tr><td>4x 7</td><td>40008</td><td>運轉 1 / 停止 0（B1 按一下切換）</td><td class="ok">讀寫</td><td>0～1</td></tr>
+<tr><td>4x 8、9</td><td>40009、40010</td><td>保留</td><td>讀 0，寫回例外 02</td><td></td></tr>
+<tr><td>4x 10～19</td><td>40011～40020</td><td>自由區（PLC 放什麼都行）</td><td class="ok">讀寫</td><td></td></tr>
+<tr><td>0x 0～2</td><td>00001～00003</td><td>線圈 = LD1～LD3（和 4x0 的 bit0～2 同一份）</td><td class="ok">讀寫</td><td>05 只收 FF00/0000</td></tr>
+<tr><td>1x 0</td><td>10001</td><td>輸入 = B1</td><td>唯讀</td><td></td></tr></table>
+<div class="tip">「40001」是習慣寫法（4 = 保持暫存器、0001 = 第 1 個），封包裡真正的位址是 <b>0</b>。Modbus Poll 位址填 0、FX5U 協議裡填 0，對方說 40001 時要減 1。</div></section>
+
+<section id="diy"><h2><span class="n">5</span>照規格自己寫從站的 5 步（mb_tcp_server.c）</h2>
+<ol class="steps"><li><b>TCP 是水流</b>：一次 receive 可能半包、可能兩包黏一起 → 先放緩衝，用 <span class="mono">MbTcp_FrameLen</span> 看「6＋長度」夠了才處理</li>
+<li><b>檢查標頭</b>：協定號一定 0、長度 2～254，不對就斷線（不是 Modbus）</li>
+<li><b>CASE 功能碼</b>：每個功能碼先檢查點數（03 是 1～125）→ 再檢查位址範圍 → 最後才動資料</li>
+<li><b>寫多個先全部檢查</b>：有一個唯讀就整包回例外，不會「寫一半」（16、17）</li>
+<li><b>例外回應</b>：功能碼 + 0x80、後面 1 個例外碼（01 功能碼、02 位址、03 資料，FX5 MODBUS篇 附2 p.42）</li></ol>
+<h3>mb_tcp_server.c：判斷一整包</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint16_t</span> <span class="f">MbTcp_FrameLen</span>(<span class="k">const</span> <span class="k">uint8_t</span> *buf, <span class="k">uint16_t</span> have)
+{
+  <span class="k">uint16_t</span> proto;
+  <span class="k">uint16_t</span> len;
+
+  <span class="k">if</span> (have &lt; MB_MBAP_LEN)
+  {
+    <span class="k">return</span> 0U;                                   <span class="c">/* 標頭都還沒收齊 */</span>
+  }
+  proto = get16(&amp;buf[2]);
+  len = get16(&amp;buf[4]);
+  <span class="k">if</span> ((proto != 0U) || (len &lt; 2U) || (len &gt; (MB_ADU_MAX - 6U)))
+  {
+    <span class="k">return</span> MB_FRAME_BAD;                         <span class="c">/* 不是 Modbus：協定號一定是 0 */</span>
+  }
+  <span class="k">if</span> (have &lt; (<span class="k">uint16_t</span>)(6U + len))
+  {
+    <span class="k">return</span> 0U;                                   <span class="c">/* PDU 還沒收齊 */</span>
+  }
+  <span class="k">return</span> (<span class="k">uint16_t</span>)(6U + len);
+}</pre>
+<h3>mb_tcp_server.c：16 寫多個（先查後寫）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>    <span class="k">case</span> MB_FC_WRITE_HRS:                          <span class="c">/* 位址2 個數2 位元組數1 資料… */</span>
+      <span class="k">if</span> (in_len &lt; 6U)
+      {
+        <span class="k">return</span> exception_pdu(out, fc, MB_EX_ILLEGAL_VALUE);
+      }
+      addr = get16(&amp;in[1]);
+      qty = get16(&amp;in[3]);
+      <span class="k">if</span> ((qty &lt; 1U) || (qty &gt; 123U) || (in[5] != qty * 2U) || (in_len != (<span class="k">uint16_t</span>)(6U + in[5])))
+      {
+        <span class="k">return</span> exception_pdu(out, fc, MB_EX_ILLEGAL_VALUE);
+      }
+      ex = check_regs(map, addr, qty, &amp;in[6]);
+      <span class="k">if</span> (ex != MB_EX_NONE)
+      {
+        <span class="k">return</span> exception_pdu(out, fc, ex);
+      }
+      write_regs(map, addr, qty, &amp;in[6]);
+      <span class="k">for</span> (i = 0U; i &lt; 5U; i++)
+      {
+        out[i] = in[i];
+      }
+      <span class="k">return</span> 5U;</pre>
+<h3>mb_tcp_server_nx.c：NetX Duo 伺服器迴圈</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> VOID mb_thread_entry(ULONG arg)
+{
+  NX_PACKET *pkt;
+  ULONG got;
+  ULONG peer_ip;
+  ULONG peer_port;
+  UINT st;
+  <span class="k">uint32_t</span> idle;
+  (<span class="k">void</span>)arg;
+
+  <span class="f">nx_tcp_socket_create</span>(s_ip, &amp;s_sock, <span class="s">"modbus"</span>, NX_IP_NORMAL, NX_FRAGMENT_OKAY, NX_IP_TIME_TO_LIVE, TCP_WINDOW, NX_NULL, NX_NULL);
+  <span class="f">nx_tcp_server_socket_listen</span>(s_ip, MB_TCP_PORT, &amp;s_sock, LISTEN_QUEUE, NX_NULL);
+
+  <span class="k">while</span> (1)
+  {
+    <span class="c">/* ① 等主站連進來（SYN → SYN+ACK → ACK 由 NetX 完成） */</span>
+    st = <span class="f">nx_tcp_server_socket_accept</span>(&amp;s_sock, NX_WAIT_FOREVER);
+    <span class="k">if</span> (st == NX_SUCCESS)
+    {
+      s_stat.connects++;
+      <span class="f">nx_tcp_socket_peer_info_get</span>(&amp;s_sock, &amp;peer_ip, &amp;peer_port);
+      s_stat.peer_ip = (<span class="k">uint32_t</span>)peer_ip;
+      s_rx_len = 0U;
+      idle = 0U;
+      <span class="c">/* ② 一直收，直到斷線或閒置太久 */</span>
+      <span class="k">while</span> (idle &lt; MB_NX_IDLE_TIMEOUT_S)
+      {
+        st = <span class="f">nx_tcp_socket_receive</span>(&amp;s_sock, &amp;pkt, NX_IP_PERIODIC_RATE);
+        <span class="k">if</span> (st == NX_NO_PACKET)
+        {
+          idle++;                                    <span class="c">/* 1 秒沒東西 */</span>
+          continue;
+        }
+        <span class="k">if</span> (st != NX_SUCCESS)
+        {
+          <span class="k">break</span>;                                     <span class="c">/* 對方關了（NX_NOT_CONNECTED 等） */</span>
+        }
+        idle = 0U;
+        got = 0U;
+        <span class="f">nx_packet_data_extract_offset</span>(pkt, 0, &amp;s_rx[s_rx_len], (ULONG)(RX_BUF_SIZE - s_rx_len), &amp;got);
+        <span class="f">nx_packet_release</span>(pkt);
+        s_rx_len = (<span class="k">uint16_t</span>)(s_rx_len + got);
+        <span class="k">if</span> (!process_buffer())
+        {
+          <span class="k">break</span>;
+        }
+        <span class="k">if</span> (s_rx_len &gt;= RX_BUF_SIZE)
+        {
+          s_stat.errors++;                           <span class="c">/* 塞滿還湊不成一包：一定是亂碼 */</span>
+          <span class="k">break</span>;
+        }
+      }
+    }
+    <span class="c">/* ③ 收尾：斷線 → 放掉 → 重新聽 502 */</span>
+    <span class="f">nx_tcp_socket_disconnect</span>(&amp;s_sock, NX_IP_PERIODIC_RATE);
+    <span class="f">nx_tcp_server_socket_unaccept</span>(&amp;s_sock);
+    <span class="f">nx_tcp_server_socket_relisten</span>(s_ip, MB_TCP_PORT, &amp;s_sock);
+    s_stat.peer_ip = 0U;
+  }
+}</pre></section>
+
+<section id="fx"><h2><span class="n">6</span>讓 FX5U 當主站來讀寫（GX Works3）</h2>
+<ol class="steps"><li>導覽視窗 <span class="ui">參數</span> → <span class="ui">FX5UCPU</span> → <span class="ui">模組參數</span> → <span class="ui">乙太網埠</span> → <span class="ui">基本設置</span>：IP <b>192.168.3.250</b>、子網路遮罩 255.255.255.0</li>
+<li><span class="ui">對象設備連接配置設置</span> → <span class="ui">詳細設置</span>：把設備一覽的 <span class="ui">Active連接設備</span> 拖到左邊；<span class="ui">通信方法</span> 選 <span class="ui">通信協議</span>；對象 IP <b>192.168.3.100</b>、對象埠號 <b>502</b>；本站埠號自己填一個（例 4096）</li>
+<li><span class="ui">工具</span> → <span class="ui">通信協議支援功能</span> → 選 CPU 類型 → <span class="ui">文件</span> <span class="ui">新建</span> → <span class="ui">編輯</span> <span class="ui">添加協議</span> → <span class="ui">型號</span> 選 <b>MODBUS/TCP</b> → 協議名稱選 03 讀（或 23 RD/WR 多暫存器，一次讀寫，本板支援 17h）</li>
+<li>點 <span class="ui">變量未設置</span> 設軟元件（例：交易號、單元號、讀起始 0、點數 8 放 D1000～；讀回資料存 D1110～）→ <span class="ui">寫入PLC</span>，參數也要寫進去、重新上電</li>
+<li>程式：<span class="mono">SP.SOCOPEN "U0" K1 D100 M100</span> 開連線（SD10680.0 = 連線 1 已開）→ <span class="mono">SP.ECPRTCL "U0" K1 K1 D300 M300</span> 執行協議（D302 = 協議編號）</li></ol>
+<div class="warn">步驟 2～5 的畫面名稱與指令照「iO-GRID M 與 FX5U Modbus TCP 連線操作手冊」p.11–21（台灣廠商文件，GX Works3 繁中畫面）。指令每個運算元的意義、完成/異常位元，以三菱 FX5 用戶手冊（以太網通信篇）為準，這份資料我手上沒有，沒核對。</div></section>
+
+<section id="pc"><h2><span class="n">7</span>先用電腦測（Modbus Poll / QModMaster）</h2>
+<div class="row"><div class="col"><ol class="steps"><li>Modbus Poll：<span class="ui">Connection</span> → <span class="ui">Connect</span> → <span class="ui">Modbus TCP/IP</span>，IP 192.168.3.100、Port 502</li>
+<li><span class="ui">Setup</span> → <span class="ui">Read/Write Definition</span>：Slave ID 1、Function <span class="ui">03 Read Holding Registers</span>、Address 0、Quantity 10 → 看到秒數一直跳</li>
+<li>雙擊 40001 那格填 5 → LD1、LD3 亮（送出 06）</li>
+<li>QModMaster 免費：<span class="ui">Options</span> → <span class="ui">Modbus TCP</span> 填 IP/502 → <span class="ui">Connect</span>，Function Code 選 Read Holding Registers</li></ol></div>
+<div class="col"><h3>除錯訣竅</h3><table class="kv"><tr><td>Wireshark</td><td><span class="mono">tcp.port == 502</span>、<span class="mono">mbtcp</span>、<span class="mono">modbus.func_code == 3</span>、<span class="mono">modbus.exception_code</span></td></tr>
+<tr><td>連不上</td><td>ping 不到 → IP/網段/JP6；ping 得到但連不上 → 防火牆或程式沒 listen（序列埠要有 Modbus TCP server on port 502）</td></tr>
+<tr><td>Timeout</td><td>看 Wireshark 有沒有回；有回但工具說錯 → 交易號/單元號不合</td></tr>
+<tr><td>回 83 02</td><td>位址加點數超過 20（多半是 40001 沒減 1）</td></tr>
+<tr><td>回 86 03</td><td>LED 命令寫了 8 以上</td></tr>
+<tr><td>拔線後連不回</td><td>舊連線還佔著 → 本程式 60 秒沒資料會自己放掉；FX5U 端要重新 SOCOPEN</td></tr></table></div></div></section>
+<section id="wire"><h2><span class="n">⌁</span>接線（網路線一條就通）</h2>
+<div class="row"><div class="col" style="flex:2"><svg viewBox="0 0 760 250" width="760">
+<rect x="20" y="60" width="200" height="130" rx="10" fill="#25303a" stroke="#7fd0ff"/><text x="120" y="90" fill="#e9ecef" text-anchor="middle" font-size="16">NUCLEO-H563ZI</text>
+<text x="120" y="115" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.100</text><rect x="180" y="140" width="40" height="34" fill="#888"/><text x="120" y="160" fill="#9aa5ae" text-anchor="middle" font-size="12">RJ45 CN14 · JP6 ON</text>
+<text x="120" y="182" fill="#9aa5ae" text-anchor="middle" font-size="12">USB：ST-LINK（燒錄＋序列埠）</text>
+<rect x="300" y="100" width="160" height="60" rx="8" fill="#2f3b46" stroke="#9aa5ae"/><text x="380" y="135" fill="#e9ecef" text-anchor="middle" font-size="15">交換器（HUB）</text>
+<rect x="540" y="20" width="200" height="80" rx="10" fill="#2a2a1c" stroke="#ffd84a"/><text x="640" y="52" fill="#e9ecef" text-anchor="middle" font-size="16">FX5U</text><text x="640" y="76" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.250</text>
+<rect x="540" y="150" width="200" height="80" rx="10" fill="#1c2a22" stroke="#4cc27a"/><text x="640" y="182" fill="#e9ecef" text-anchor="middle" font-size="16">電腦 / NAS</text><text x="640" y="206" fill="#4cc27a" text-anchor="middle" font-size="14">192.168.3.20 / .10</text>
+<line x1="220" y1="157" x2="300" y2="130" stroke="#7fd0ff" stroke-width="3"/><line x1="460" y1="120" x2="540" y2="60" stroke="#ffd84a" stroke-width="3"/><line x1="460" y1="140" x2="540" y2="190" stroke="#4cc27a" stroke-width="3"/></svg></div>
+<div class="col"><div class="card">① 全部設 <b>192.168.3.x</b>、子網路遮罩 <b>255.255.255.0</b>（同網段才不用路由器）<br>② 只有兩台時可以直接一條線（LAN8742A 會自動換線序 Auto-MDIX）<br>③ 電腦 IP：Windows <span class="ui">設定</span> → <span class="ui">網路和網際網路</span> → <span class="ui">乙太網路</span> → <span class="ui">IP 指派</span> <span class="ui">編輯</span> → <span class="ui">手動</span> → IPv4 開 → 192.168.3.20 / 255.255.255.0<br>④ 先 <span class="mono">ping 192.168.3.100</span>，有回才往下做</div>
+<div class="tip">Wireshark 要看到 H563↔PLC 的封包：一般交換器只把封包送給目的地，電腦看不到。用「有鏡像埠的網管交換器」，或先拿電腦代替 PLC 測。</div></div></div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><div class="tip">CubeMX 本身是英文介面，下面框起來的是畫面上的字。乙太網基礎（時脈、ETH、PHY、ThreadX/NetX Duo 怎麼長出來）在<b>第 3 課</b>講過，這裡只列和第 3 課不一樣的地方。中介軟體選項名稱若和你的 CubeMX 版本不同，以畫面為準（對照官方 Nx_UDP_Echo_Server.ioc）。</div><ol class="steps"><li><span class="ui">Board Selector</span> 選 <b>NUCLEO-H563ZI</b>，問要不要預設周邊選 <span class="ui">No</span>（自己開，比較清楚）；或直接從官方範例 <b>Nx_UDP_Echo_Server.ioc</b> 開始改（最穩，第 3 課就是這樣）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">HSE</span> 選 <span class="ui">DIGITAL BYPASS Clock Source</span>（ST-LINK 給 8 MHz，UM3115 §10.1 p.20）；<span class="ui">Clock Configuration</span> HCLK 打 <b>250</b> MHz</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> 開；<span class="ui">SYS</span> → <span class="ui">Timebase Source</span> 選 <b>TIM6</b>（SysTick 留給 ThreadX）</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；腳位自動是 PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（UM3115 §11.7 p.24），<span class="ui">NVIC</span> 勾 <span class="ui">Ethernet global interrupt</span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> <span class="ui">Asynchronous</span> 115200（PD8/PD9 = ST-LINK 虛擬 COM，UM3115 §11.5 p.22）</li><li>腳位：PB0 <span class="ui">GPIO_Output</span> 標籤 <b>LD1</b>、PF4 <b>LD2</b>、PG4 <b>LD3</b>；PC13 <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">Pull-down</span></li><li><span class="ui">Middleware and Software Packs</span> → <span class="ui">X-CUBE-AZRTOS-H5</span>：勾 <span class="ui">ThreadX</span> <span class="ui">Core</span>、<span class="ui">NetX Duo</span> <span class="ui">NX Core</span>、<span class="ui">Network Interface</span> = <span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> = <span class="ui">LAN8742</span>（官方 .ioc：VP_NETXDUO_VS_*）</li><li><span class="ui">NetX Duo</span> 參數：<span class="ui">NX_APP_MEM_POOL_SIZE</span> <b>98304</b>（96 KB）、<span class="ui">NX_APP_PACKET_POOL_SIZE</span> <b>16</b>；IP 不勾 DHCP，<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 192.168.3.100、<span class="ui">NX_APP_DEFAULT_NET_MASK</span> 255.255.255.0</li><li>本課不用加別的中介軟體（Modbus TCP 是自己寫在 TCP socket 上，NetX Duo 沒有 Modbus 外掛）</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> <span class="ui">STM32CubeIDE</span> → <span class="ui">GENERATE CODE</span>；把 zip 裡的檔案蓋進專案（見 放進專案說明.txt）</li></ol></section>
+<section id="burn"><h2><span class="n">⇩</span>燒錄＋看序列埠</h2><ol class="steps">
+<li>USB 接板子上的 ST-LINK 孔（STLINK-V3EC，UM3115 p.12），不用另外買燒錄器</li>
+<li>STM32CubeProgrammer 右上選 <span class="ui">ST-LINK</span> → <span class="ui">Connect</span> → <span class="ui">Erasing & Programming</span> 選 zip 最上層的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>序列埠工具開 <b>STMicroelectronics STLink Virtual COM Port</b>，115200、8、N、1：開機會印 <span class="mono">IP 192.168.3.100 ready</span></li>
+<li>紅燈 LD3 常亮不閃 = 進了 Error_Handler（初始化失敗）→ 看序列埠最後一行</li></ol></section>
+<section id="code"><h2><span class="n">8</span>本課程式（邏輯層：暫存器表接到資料表）</h2><h3>app.c</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* ======== Modbus 暫存器表 → Machine（呼叫時已被鎖住） ======== */</span>
+<span class="k">static</span> <span class="k">uint16_t</span> hr_get(<span class="k">uint16_t</span> a)
+{
+  <span class="k">if</span> (a == HR_LED_CMD)   { <span class="k">return</span> g_mc.led_cmd; }
+  <span class="k">if</span> (a == HR_BTN)       { <span class="k">return</span> g_mc.btn; }
+  <span class="k">if</span> (a == HR_BTN_COUNT) { <span class="k">return</span> g_mc.btn_count; }
+  <span class="k">if</span> (a == HR_RUN_SEC_L) { <span class="k">return</span> (<span class="k">uint16_t</span>)(g_mc.run_sec &amp; 0xFFFFU); }
+  <span class="k">if</span> (a == HR_RUN_SEC_H) { <span class="k">return</span> (<span class="k">uint16_t</span>)(g_mc.run_sec &gt;&gt; 16); }
+  <span class="k">if</span> (a == HR_COUNTER)   { <span class="k">return</span> g_mc.counter; }
+  <span class="k">if</span> (a == HR_TEMP_X10)  { <span class="k">return</span> (<span class="k">uint16_t</span>)g_mc.temp_x10; }
+  <span class="k">if</span> (a == HR_RUN)       { <span class="k">return</span> g_mc.run; }
+  <span class="k">if</span> (a &gt;= HR_USER_FIRST) { <span class="k">return</span> g_mc.user[a - HR_USER_FIRST]; }
+  <span class="k">return</span> 0U;                                       <span class="c">/* 8、9 保留讀 0 */</span>
+}
+
+<span class="k">static</span> <span class="k">uint8_t</span> hr_check(<span class="k">uint16_t</span> a, <span class="k">uint16_t</span> v)
+{
+  <span class="k">if</span> (a == HR_LED_CMD) { <span class="k">return</span> (v &lt;= LED_CMD_MAX) ? MB_EX_NONE : MB_EX_ILLEGAL_VALUE; }
+  <span class="k">if</span> (a == HR_COUNTER) { <span class="k">return</span> MB_EX_NONE; }
+  <span class="k">if</span> (a == HR_RUN)     { <span class="k">return</span> (v &lt;= 1U) ? MB_EX_NONE : MB_EX_ILLEGAL_VALUE; }
+  <span class="k">if</span> (a &gt;= HR_USER_FIRST) { <span class="k">return</span> MB_EX_NONE; }
+  <span class="k">return</span> MB_EX_ILLEGAL_ADDR;                       <span class="c">/* 其他是唯讀或保留 */</span>
+}
+
+<span class="k">static</span> <span class="k">void</span> hr_set(<span class="k">uint16_t</span> a, <span class="k">uint16_t</span> v)
+{
+  <span class="k">if</span> (a == HR_LED_CMD)    { g_mc.led_cmd = v; }
+  <span class="k">if</span> (a == HR_COUNTER)    { g_mc.counter = v; }
+  <span class="k">if</span> (a == HR_RUN)        { g_mc.run = v; }
+  <span class="k">if</span> (a &gt;= HR_USER_FIRST) { g_mc.user[a - HR_USER_FIRST] = v; }
+}
+
+<span class="k">static</span> <span class="k">bool</span> coil_get(<span class="k">uint16_t</span> a)
+{
+  <span class="k">return</span> ((g_mc.led_cmd &gt;&gt; a) &amp; 1U) != 0U;
+}
+
+<span class="k">static</span> <span class="k">void</span> coil_set(<span class="k">uint16_t</span> a, <span class="k">bool</span> on)
+{
+  <span class="k">if</span> (on)
+  {
+    g_mc.led_cmd |= (<span class="k">uint16_t</span>)(1U &lt;&lt; a);
+  }
+  <span class="k">else</span>
+  {
+    g_mc.led_cmd &amp;= (<span class="k">uint16_t</span>)~(1U &lt;&lt; a);
+  }
+}
+
+<span class="k">static</span> <span class="k">bool</span> di_get(<span class="k">uint16_t</span> a)
+{
+  (<span class="k">void</span>)a;
+  <span class="k">return</span> g_mc.btn != 0U;
+}
+
+<span class="k">static</span> <span class="k">const</span> MbMap s_map =
+{
+  COIL_COUNT, DI_COUNT, HR_COUNT,
+  coil_get, coil_set, di_get, hr_get, hr_check, hr_set
+};</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">序列埠看到 IP 192.168.3.100 ready、Modbus TCP server on port 502</label></li><li><label><input type="checkbox">電腦 ping 192.168.3.100 有回</label></li><li><label><input type="checkbox">Modbus Poll 03 讀 40001～40010，40004 每秒 +1</label></li><li><label><input type="checkbox">寫 40001 = 7 → 三顆燈全亮；寫 9 → 工具顯示例外 03</label></li><li><label><input type="checkbox">按 B1 → 40008 在 1/0 之間切換、40006 停止/繼續增加</label></li><li><label><input type="checkbox">Wireshark 用 mbtcp 過濾看到請求和回應</label></li><li><label><input type="checkbox">（有 FX5U）PLC 讀到 D1110 = LED 命令值</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>H563 固定 IP <b>192.168.3.100/24</b>、閘道 192.168.3.1（同網段用不到）；FX5U 用出廠 192.168.3.250。</li><li>單元號（Unit ID）不檢查，收到什麼就照抄回去；一次只服務 1 個主站，第 2 個排隊。</li><li>60 秒沒收到任何請求就主動斷線（避免對方拔線後佔住連線）；FX5U 輪詢要比 60 秒快。</li><li>溫度是模擬值（23.5～26.5 ℃ 來回）；真溫度可用 H563 內部溫度感測（ADC，校正值 TEMPSENSOR_CAL1/CAL2，stm32h5xx_ll_adc.h）之後再加。</li><li>沒有密碼保護：Modbus TCP 本來就沒有，請只接在機台內網。</li><li><b>還沒在你的板子上實測</b>：程式在電腦上編譯過（0 警告），協定核心用單元測試＋真 TCP 模擬測過（見 驗證_4-7.txt）。</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>Modbus PDU、功能碼一覽、每個功能碼 1 包可存取點數</td><td>MELSEC iQ-F FX5 用戶手冊(MODBUS通信篇)</td><td>§4.1 p.16–17</td></tr><tr><td>例外碼 01/02/03/04、異常功能碼 81H～90H</td><td>同上</td><td>附2 p.42</td></tr><tr><td>各功能碼請求/回應格式</td><td>同上</td><td>附3 p.45–52</td></tr><tr><td>MBAP 標頭（交易號、協定 0、長度、單元號）、埠 502</td><td>MODBUS Messaging on TCP/IP Implementation Guide V1.0b</td><td>§3.1.3（modbus.org 本機連不上，未核對頁碼）</td></tr><tr><td>03 讀 108～110 範例位元組</td><td>MODBUS Application Protocol Spec V1.1b3</td><td>§6.3（同上，單元測試用）</td></tr><tr><td>TCP 三次握手</td><td>RFC 9293</td><td>§3.5 Establishing a Connection</td></tr><tr><td>FX5U 當 Modbus TCP 主站：參數、通信協議支援功能、SP.SOCOPEN/SP.ECPRTCL</td><td>iO-GRID M 與 FX5U Modbus TCP 連線操作手冊</td><td>p.11–21</td></tr><tr><td>NetX Duo TCP 伺服器 API（listen/accept/relisten）</td><td>stm32-mw-netxduo common/inc/nx_api.h</td><td>nx_tcp_server_socket_*</td></tr><tr><td>LED LD1 PB0、LD2 PF4、LD3 PG4、B1 PC13</td><td>UM3115 Rev3（NUCLEO-H563ZI）</td><td>§11.1、§11.2 p.21</td></tr><tr><td>乙太網 LAN8742A、RMII 腳位、JP6</td><td>UM3115</td><td>§11.7 p.24</td></tr><tr><td>時脈、ETH、ThreadX/NetX 設定</td><td>STM32CubeH5 範例 Nx_UDP_Echo_Server</td><td>main.c、app_netxduo.c、.ioc</td></tr><tr><td>單元測試 20 項、真 TCP 6 項</td><td>模擬測試_4-7/結果_4-7.txt、結果_網路模擬_4-7.txt</td><td>全過</td></tr></table></section>
+<script>
+function seqDraw(id,steps,k){const [g,W,H]=cx(id);const L=120,R=W-120;txt(g,steps.left,L,24,'#7fd0ff',15,'center');txt(g,steps.right,R,24,'#ffd84a',15,'center');
+ ln(g,[[L,34],[L,H-10]],'#36404a',3);ln(g,[[R,34],[R,H-10]],'#36404a',3);
+ steps.s.forEach((s,i)=>{if(i>k)return;const y=56+i*((H-70)/steps.s.length);const a=s[0]=='>'?L:R,b=s[0]=='>'?R:L;const col=i==k?'#ffd84a':'#9aa5ae';ln(g,[[a,y],[b,y+14]],col,i==k?3:2);
+  const d=b>a?-1:1;g.fillStyle=col;g.beginPath();g.moveTo(b,y+14);g.lineTo(b+10*d,y+8);g.lineTo(b+10*d,y+20);g.fill();txt(g,s[1],(L+R)/2,y+2,i==k?'#e9ecef':'#9aa5ae',14,'center')});
+ return steps.s[k]}
+
+const S4={left:'主站 Modbus Poll 192.168.3.20:51234',right:'H563 192.168.3.100:502',s:[['>','SYN（我要連）'],['<','SYN+ACK（好，我也要連）'],['>','ACK（收到）→ 連線建立'],['>','00 01 00 00 00 06 01 | 03 00 00 00 0A'],['<','00 01 00 00 00 17 01 | 03 14 …20 位元組'],['>','ACK（TCP 確認收到）'],['>','FIN（我要斷）'],['<','ACK + FIN'],['>','ACK → 連線結束']]};
+const D4=['主站先送 SYN，序號隨機。H563 的 NetX 在 accept() 裡等這個。','H563 回 SYN+ACK。這一步完全由 NetX Duo 做，你的程式還在 accept() 裡。','主站回 ACK，accept() 回傳成功 → 程式進入「一直 receive」迴圈。','Modbus 請求：交易號 0001、協定 0000、長度 0006、單元號 01、PDU 03 讀 0000 起 10 個。','回應：長度 0x17 = 23（單元號 1 + 功能碼 1 + 位元組數 1 + 20 位元組資料）。','TCP 層的 ACK，跟 Modbus 無關（NetX 自動）。','主站要斷：receive() 回 NX_NOT_CONNECTED → 程式跳出迴圈。','H563 disconnect() 送 FIN。','unaccept() → relisten()：再聽 502，等下一個主站。'];
+let sk_i=0,st_t=null;function sk(d){sk_i=Math.max(0,Math.min(S4.s.length-1,sk_i+d));seqDraw('cs',S4,sk_i);$('sn').textContent=(sk_i+1)+' / '+S4.s.length;$('sd').textContent=D4[sk_i]}
+function sauto(){if(st_t){clearInterval(st_t);st_t=null;return}sk_i=-1;st_t=setInterval(()=>{if(sk_i>=S4.s.length-1){clearInterval(st_t);st_t=null;return}sk(1)},1300)}sk(0);
+/* 板子的暫存器表（同 app.c） */
+const HR=[0,0,3,1234,0,567,253,1,0,0,0,0,0,0,0,0,0,0,0,0];let COIL=0;
+function hrCheck(a,v){if(a==0)return v<=7?0:3;if(a==5)return 0;if(a==7)return v<=1?0:3;if(a>=10&&a<20)return 0;return 2}
+function b16(v){return [(v>>8)&255,v&255]}
+function mbb(){const fc=+$('fc').value,ad=+$('ad').value,ti=+$('ti').value,un=+$('ui').value;let qv=$('qv').value;let pdu,desc;
+ if(fc==16){const vals=qv.split(',').map(x=>+x||0);pdu=[16,...b16(ad),...b16(vals.length),vals.length*2];vals.forEach(v=>pdu.push(...b16(v)))}
+ else if(fc==5){const on=(+qv)!=0;pdu=[5,...b16(ad),on?0xFF:0,0]}
+ else if(fc==6){pdu=[6,...b16(ad),...b16(+qv)]}
+ else pdu=[fc,...b16(ad),...b16(+qv)];
+ const req=[...b16(ti),0,0,...b16(pdu.length+1),un];
+ const F=[[req.slice(0,2),'f1','交易號','主站自己編，回應照抄，用來配對'],[req.slice(2,4),'f7','協定','Modbus 一定是 0000'],[req.slice(4,6),'f2','長度','後面還有幾個位元組（單元號＋PDU）= '+(pdu.length+1)],[[un],'f3','單元號','TCP 直連時通常 1 或 FF；閘道器用它分 RS485 站號'],[[pdu[0]],'f4','功能碼','0x'+pdu[0].toString(16)],[pdu.slice(1,3),'f5','位址','高位元組在前 = '+ad],[pdu.slice(3,5),'f6',fc==5?'值':fc==6?'值':'點數',''],[pdu.slice(5),'f7','資料','']].filter(f=>f[0].length);pk('rq',F);
+ /* 模擬 H563 */let r,ex=0;const qty=(pdu[3]<<8)|pdu[4];
+ if(fc==3){if(qty<1||qty>125)ex=3;else if(ad+qty>20)ex=2;else{r=[3,qty*2];for(let i=0;i<qty;i++)r.push(...b16(HR[ad+i]))}}
+ else if(fc==6){ex=ad>=20?2:hrCheck(ad,qty);if(!ex){HR[ad]=qty;if(ad==0)COIL=qty;r=pdu.slice()}}
+ else if(fc==16){const n=(pdu[3]<<8)|pdu[4];if(n<1||n>123)ex=3;else if(ad+n>20)ex=2;else{for(let i=0;i<n&&!ex;i++)ex=hrCheck(ad+i,(pdu[6+2*i]<<8)|pdu[7+2*i]);if(!ex){for(let i=0;i<n;i++)HR[ad+i]=(pdu[6+2*i]<<8)|pdu[7+2*i];COIL=HR[0];r=pdu.slice(0,5)}}}
+ else if(fc==1||fc==2){const cnt=fc==1?3:1;if(qty<1||qty>2000)ex=3;else if(ad+qty>cnt)ex=2;else{let byte=0;for(let i=0;i<qty;i++){const on=fc==1?(COIL>>(ad+i))&1:0;byte|=on<<i}r=[fc,1,byte]}}
+ else if(fc==5){const v=(pdu[3]<<8)|pdu[4];if(v!=0xFF00&&v!=0)ex=3;else if(ad>=3)ex=2;else{if(v)COIL|=1<<ad;else COIL&=~(1<<ad);HR[0]=COIL;r=pdu.slice()}}
+ else ex=1;
+ if(ex)r=[fc|0x80,ex];const rh=[...b16(ti),0,0,...b16(r.length+1),un];
+ const RF=[[rh.slice(0,2),'f1','交易號','照抄請求'],[rh.slice(2,4),'f7','協定','0000'],[rh.slice(4,6),'f2','長度',''+(r.length+1)],[[un],'f3','單元號','照抄'],[[r[0]],ex?'f6':'f4',ex?'例外功能碼':'功能碼',ex?'功能碼 + 0x80':''],[r.slice(1),ex?'f6':'f3',ex?'例外碼':'資料',ex?['','01 不支援的功能碼','02 位址不存在/唯讀','03 數量或值不對'][ex]:'']];pk('rs',RF);
+ $('rsm').innerHTML=ex?'<span class="bad">例外 '+ex+'：'+['','功能碼不支援','位址不存在或唯讀','數量或值不合'][ex]+'</span>':'<span class="ok">正常回應</span>　LED：'+['LD1','LD2','LD3'].map((s,i)=>(COIL>>i)&1?'<b class="y">'+s+'●</b>':s+'○').join(' ')}
+mbb();
+</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 格式與數值對照意法半導體官方範例／原始碼與三菱 FX5 手冊（頁碼見「出處」）</div></main>
+</body></html>

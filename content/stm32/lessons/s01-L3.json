@@ -1,0 +1,308 @@
+{
+  "id": "s01-L3",
+  "minutes": 55,
+  "goal": "看懂計時器從時脈、PSC/ARR、UIF 旗標、NVIC 優先權到回呼函式的整條路，能自己開一個任意週期的計時中斷，並用軟體寫出 TON。",
+  "deep": [
+    {
+      "h": "TIM6 的暫存器：PSC、ARR、CNT 與「緩衝」",
+      "body": "TIM6 是 16 位元基本計時器：`CNT` 每個計時器時脈（72 MHz ÷ (PSC+1)）+1，數到 `ARR` 的下一下歸 0 並產生**更新事件**，`SR.UIF`=1；`DIER.UIE`=1 才送中斷；`CR1.CEN`=1 才開始數。\n**PSC 有緩衝**：新值要等下一次更新事件才生效，所以 HAL 寫完 PSC 立刻寫 `EGR = UG` 手動更新，並先設 `CR1.URS` 讓這次不設 UIF（否則一開中斷就多進一次）。ARR 有沒有緩衝看 `CR1.ARPE`，本課關閉，寫了立刻生效。\nPSC、ARR 最大 65535 → TIM6 最長週期約 59.6 秒。",
+      "plc": "PSC 像高速計數器前面的分頻，ARR 像比較設定值；UIF 就是「計數到」的接點。",
+      "src": "RM0008 Rev21 §17 p.469（§17.3.1 p.470）；stm32f1xx_hal_tim.c TIM_Base_SetConfig；stm32f103xe.h TIM_CR1_URS、TIM_EGR_UG"
+    },
+    {
+      "h": "UIF 一定要清，不然會卡死在中斷",
+      "body": "更新事件把 SR.UIF 設 1，NVIC 呼叫 `TIM6_IRQHandler`（名字由啟動檔向量表規定，TIM6_IRQn = 54）。硬體**不會自己清 UIF**：中斷結束時還是 1，就會立刻再進一次，主程式永遠跑不到。\nHAL_TIM_IRQHandler 讀 SR、DIER → 看到 UIF 且 UIE 有開 → `__HAL_TIM_CLEAR_FLAG(TIM_FLAG_UPDATE)` → 呼叫 HAL_TIM_PeriodElapsedCallback。所以你只寫回呼，清旗標 HAL 做了。以後自己寫暫存器版中斷，第一行就是 `TIM6->SR = ~TIM_SR_UIF;`。",
+      "plc": "像中斷程式 I 的要因要自己復歸，不復歸就一直重複觸發。",
+      "src": "stm32f1xx_hal_tim.c HAL_TIM_IRQHandler（TIM Update event 段）；stm32f103xe.h TIM6_IRQn、TIM_SR_UIF"
+    },
+    {
+      "h": "NVIC 優先權：誰能打斷誰",
+      "body": "HAL_Init 把優先權分組設成 NVIC_PRIORITYGROUP_4：0～15 共 16 級，**數字越小越優先**，高優先可以打斷低優先。\n本課：SysTick = 15（hal_conf.h 的 TICK_INT_PRIORITY 0x0F，最低）、TIM6 = 1；之後 USART1 = 2、TIM7 = 0。\n後果：**在 TIM6 中斷（App_Tick1ms、Key_Scan5ms）裡呼叫 HAL_Delay 會永遠卡住**——HAL_Delay 等 SysTick 加 uwTick，但 SysTick 優先權較低、打不進來。HAL_GetTick 在 TIM6 中斷裡也是停的。中斷裡要時間就用 Tick_Ms()。",
+      "plc": "PLC 中斷程式之間也有優先順序；差別是 STM32 中斷可以被更高優先的中斷打斷（巢狀）。",
+      "src": "stm32f1xx_hal.c HAL_Init（NVIC_PRIORITYGROUP_4）；stm32f1xx_hal_conf.h TICK_INT_PRIORITY；本課 stm32f1xx_hal_msp.c；RM0008 Rev21 §10.1 p.197"
+    },
+    {
+      "h": "volatile、原子性與「設 now 還是加 ms」",
+      "body": "ms_count 被中斷改、主程式讀。-O2 時編譯器可能只讀一次放暫存器，主程式就看不到變化；`volatile` 強迫每次真的去記憶體讀。\nCortex-M3 讀寫對齊的 32 位元變數是一個指令，不會讀一半；但 `x++` 是讀-加-寫，主程式和中斷**都寫**同一變數就會掉值。ms_count 只有中斷寫，所以安全。\nTick_Every 成立時 `*last = now`：主迴圈晚 3 ms 到，下一次就從晚的時間起算，長期會漂移。要長期準就改 `*last += ms`（改改看第 2 題）。",
+      "plc": "volatile ≈ 每次都讀軟元件現值，不用上一次掃描的影像；*last += ms ≈ 定週期中斷，*last = now ≈ 每次重新啟動的 TON。",
+      "src": "本課 tick.c；stm32f1xx_hal_tim.c；ARM Cortex-M3 對齊存取（由 32 位元單一 LDR/STR 指令完成）"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "TIM6->PSC",
+      "bits": "16 位元預除頻：計時器時脈 = 72 MHz ÷ (PSC+1)；本課 71 → 1 MHz",
+      "why": "有緩衝，更新事件才生效",
+      "src": "RM0008 §17；TIM_Base_SetConfig"
+    },
+    {
+      "reg": "TIM6->ARR",
+      "bits": "16 位元自動重載：數 0～ARR，共 ARR+1 下；本課 999 → 1 ms",
+      "why": "ARPE=0 時寫入立刻生效",
+      "src": "RM0008 §17"
+    },
+    {
+      "reg": "TIM6->CR1",
+      "bits": "CEN bit0 開始數；URS bit2；OPM bit3；ARPE bit7",
+      "why": "HAL_TIM_Base_Start_IT 最後設 CEN",
+      "src": "stm32f103xe.h TIM_CR1_CEN、TIM_CR1_URS、TIM_CR1_ARPE"
+    },
+    {
+      "reg": "TIM6->DIER",
+      "bits": "UIE bit0 =1 更新事件送中斷",
+      "why": "HAL_TIM_Base_Start_IT 設它",
+      "src": "stm32f103xe.h TIM_DIER_UIE"
+    },
+    {
+      "reg": "TIM6->SR",
+      "bits": "UIF bit0：更新事件發生 =1，寫 0 清除",
+      "why": "不清會一直進中斷",
+      "src": "stm32f103xe.h TIM_SR_UIF；HAL_TIM_IRQHandler"
+    },
+    {
+      "reg": "TIM6->EGR",
+      "bits": "UG bit0 =1 手動產生更新事件",
+      "why": "讓 PSC 立刻載入",
+      "src": "stm32f103xe.h TIM_EGR_UG"
+    }
+  ],
+  "why": [
+    {
+      "title": "中斷怎麼一路走到 Tick_1ms_ISR",
+      "file": "Core/Src/stm32f1xx_it.c + callbacks.c",
+      "code": "void TIM6_IRQHandler(void)\n{\n  HAL_TIM_IRQHandler(&htim6);   /* → HAL_TIM_PeriodElapsedCallback */  /* ① */\n}\n\nvoid HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)\n{\n  if (htim->Instance == TIM6)  /* ② */\n  {\n    Tick_1ms_ISR();               /* tick.c：1 ms 時基、掃按鍵 */  /* ③ */\n  }\n}",
+      "notes": [
+        "① 向量表裡 TIM6 的位置指向這個函式（名字一個字都不能錯）；HAL_TIM_IRQHandler 查 SR，清掉 UIF，再呼叫回呼。",
+        "② TIM6、TIM7 都會呼叫同一個回呼，所以要用 htim->Instance 分是誰。第 5 課起 TIM7 也走這裡。",
+        "③ 真正的工作交給自己的模組，callbacks.c 只當「轉接」，CubeMX 產生的檔案都不用改。"
+      ]
+    },
+    {
+      "title": "msp.c：時脈、優先權、開中斷",
+      "file": "Core/Src/stm32f1xx_hal_msp.c",
+      "code": "void HAL_TIM_Base_MspInit(TIM_HandleTypeDef *htim_base)\n{\n  if (htim_base->Instance == TIM6)\n  {\n    __HAL_RCC_TIM6_CLK_ENABLE();  /* ① */\n    HAL_NVIC_SetPriority(TIM6_IRQn, 1, 0);      /* 1 ms 時基 */  /* ② */\n    HAL_NVIC_EnableIRQ(TIM6_IRQn);  /* ③ */\n  }\n}",
+      "notes": [
+        "① TIM6 掛在 APB1，開 RCC_APB1ENR 的 TIM6EN；沒開時脈，PSC/ARR 寫不進去。",
+        "② 優先權 1：比 SysTick（15）高，比第 5 課的 TIM7（0）低。",
+        "③ NVIC 這一關打開，TIM6 的中斷請求才會進得來。CubeMX 的 NVIC Settings 打勾就是產生這一行。"
+      ]
+    },
+    {
+      "title": "tick.c Tick_Every：PLC TON 的寫法",
+      "file": "Core/Src/tick.c",
+      "code": "bool Tick_Every(uint32_t *last, uint32_t ms)\n{\n  uint32_t now = ms_count;  /* ① */\n  if ((uint32_t)(now - *last) >= ms)  /* ② */\n  {\n    *last = now;  /* ③ */\n    return true;\n  }\n  return false;\n}",
+      "notes": [
+        "① 先把 volatile 變數讀一次到區域變數：比較和寫回用同一個值，不會中間被中斷改掉。",
+        "② 無號數相減 = 經過時間，ms_count 繞回 0 也算得對。",
+        "③ 從「現在」重新起算。主迴圈晚到幾 ms，週期就跟著拉長；要長期不漂移改用 *last += ms。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "LED0、LED1 閃的速度",
+      "how": "app.c 的 `Tick_Every(&t_led0, 500U)`、`Tick_Every(&t_led1, 100U)` 改數字（ms）。"
+    },
+    {
+      "want": "時基改成 0.5 ms",
+      "how": "CubeMX TIM6 Counter Period 改 499（main.c 的 htim6.Init.Period），但 tick.c 的 ms_count 就變成 0.5 ms 一次，Tick_Ms、Tick_Every、key_div 都要跟著改；入門不建議。"
+    },
+    {
+      "want": "加一顆每秒閃一次的心跳燈",
+      "how": "app.c 加 `static uint32_t t_led2 = 0U;`，App_Loop 加 `if (Tick_Every(&t_led2, 1000U)) { Led_Toggle(LED_2); }`（K2 那段要拿掉，不然兩邊搶 LED2）。"
+    },
+    {
+      "want": "每 1 ms 要做的事",
+      "how": "寫在 app.c 的 App_Tick1ms()（tick.c 每 1 ms 會呼叫），只能放很快的事，不能 printf、不能 HAL_Delay。"
+    },
+    {
+      "want": "按鍵掃描改 10 ms",
+      "how": "tick.c `if (key_div >= 5U)` 改 10U，同時 key.c `held_ms[i] += 5U` 改 10U。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "K2 改成「LED1 快閃 開／關」，關的時候 LED1 要熄掉",
+      "hint": "多一個 bool 旗標，快閃那個 if 再加一個條件；關的瞬間記得把燈熄掉，不然可能停在亮。",
+      "answer": "加 fast_on 旗標；K2 切換它；快閃條件改 `fast_on && Tick_Every(...)`。注意 && 左邊不成立時右邊不會執行，t_led1 不會更新，重新打開時會馬上閃一次。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 變數區：static bool led2 那行換成 */\nstatic bool fast_on = true;            /* LED1 快閃要不要跑（取代 led2，LED2 這題不用） */\n\n/* app.c：K2 那段換成 */\n  if (Key_TakePress(KEY_K2))\n  {\n    fast_on = !fast_on;                 /* K2：LED1 快閃 開／關 */\n    if (!fast_on)\n    {\n      Led_Set(LED_1, false);            /* 關掉時順便熄燈 */\n    }\n  }\n\n/* app.c：LED1 快閃那段換成 */\n  if (fast_on && Tick_Every(&t_led1, 100U))\n  {\n    Led_Toggle(LED_1);\n  }"
+    },
+    {
+      "q": "寫一個不會累積誤差的 Tick_EveryFixed()，讓 LED0 用它",
+      "hint": "跟 Tick_Every 只差一行：成立時 *last 不設成 now，而是……？",
+      "answer": "`*last += ms`：下一次的目標時間永遠是「上一次的目標 + ms」，主迴圈晚到也會在之後補回來，平均週期精確等於 ms。代價：如果卡住很久（例如卡住模式 500 ms），回來後會連續成立好幾次補進度。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* tick.h 加 */\nbool     Tick_EveryFixed(uint32_t *last, uint32_t ms);  /* 同上，但下一次從「該到的時間」起算，不累積誤差 */\n\n/* tick.c 檔尾加 */\n/* 跟 Tick_Every 一樣，差在 *last 加 ms（排定的時間），不是設成 now（實際的時間）\n * 主迴圈偶爾晚到，下一次會自動補回來，長時間平均週期剛好等於 ms */\nbool Tick_EveryFixed(uint32_t *last, uint32_t ms)\n{\n  uint32_t now = ms_count;\n  if ((uint32_t)(now - *last) >= ms)\n  {\n    *last += ms;\n    return true;\n  }\n  return false;\n}\n\n/* app.c */\n  if (Tick_EveryFixed(&t_led0, 500U))"
+    },
+    {
+      "q": "做一個真正的 TON：K2 按住 2 秒 LED2 才亮，一放開立刻滅",
+      "hint": "要記「線圈剛 ON 的時間」；用 Key_IsDown（已去彈跳）當線圈；放開要復歸。",
+      "answer": "Key_IsDown 當線圈：剛 ON 記下 Tick_Ms()，之後經過時間 ≥ 2000 就讓接點（LED2）ON；放開就清掉。跟 PLC 的 TON 完全一樣：線圈斷電，現在值和接點立刻歸零。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 變數區（取代 static bool led2 那行） */\nstatic bool led2 = false;\nstatic uint32_t ton_start = 0U;         /* TON：開始按住的時間 */\nstatic bool     ton_running = false;    /* TON：線圈有電嗎 */\n#define TON_PRESET_MS 2000U             /* TON 設定值 */\n\n/* app.c：K2 那段換成 */\n  /* TON：K2 按住（已去彈跳）= 線圈 ON；放開 = 線圈 OFF、立刻復歸 */\n  if (Key_IsDown(KEY_K2))\n  {\n    if (!ton_running)\n    {\n      ton_running = true;\n      ton_start = Tick_Ms();            /* 線圈剛 ON：記下開始時間 */\n    }\n    led2 = ((Tick_Ms() - ton_start) >= TON_PRESET_MS);   /* 計時到 = 接點 ON */\n  }\n  else\n  {\n    ton_running = false;\n    led2 = false;\n  }\n  Led_Set(LED_2, led2);"
+    }
+  ],
+  "checks": [
+    "正常模式：LED0 每 0.5 秒換一次（1 秒一個週期）、LED1 每 0.1 秒換一次",
+    "正常模式按 K2，LED2 幾乎同時切換（感覺不到延遲）",
+    "按 K1 進卡住模式：LED1 快閃停住，LED0 照樣約每 0.5 秒換一次",
+    "卡住模式按 K2 一下，LED2 要等一下才切（但不會漏掉，因為按鍵在中斷裡掃）",
+    "再按 K1 回正常，兩顆燈恢復各自的速度",
+    "能說出 PSC=71、ARR=999 為什麼是 1 ms，以及 UIF 不清會怎樣"
+  ],
+  "faq": [
+    {
+      "q": "燈完全不閃、按鍵也沒反應",
+      "a": "main.c 的 USER CODE BEGIN 2 有沒有 `HAL_TIM_Base_Start_IT(&htim6);`？CubeMX 只負責設定，不會幫你啟動計時器。也確認 CubeMX TIM6 的 NVIC Settings 有勾 TIM6 global interrupt（msp.c 要有 HAL_NVIC_EnableIRQ(TIM6_IRQn)）。",
+      "tags": [
+        "不閃",
+        "沒反應",
+        "Start_IT",
+        "中斷"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "閃的速度不對（快很多或慢很多）",
+      "a": "檢查 TIM6 的 Prescaler = 71、Counter Period = 999；Clock Configuration 的 APB1 Timer clocks 要顯示 72 MHz（APB1 ÷2 時計時器時脈 ×2）。HSE 沒設好、系統跑在 8 MHz 時也會慢 9 倍。",
+      "tags": [
+        "太快",
+        "太慢",
+        "PSC",
+        "ARR"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "程式一跑就卡住不動",
+      "a": "最常見：在中斷或回呼（HAL_TIM_PeriodElapsedCallback、App_Tick1ms）裡呼叫了 HAL_Delay 或 printf。SysTick 優先權比 TIM6 低，HAL_Delay 永遠等不到。中斷裡只設旗標，慢的事交給主迴圈。",
+      "tags": [
+        "卡住",
+        "HAL_Delay",
+        "中斷"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "編譯說 multiple definition of HAL_TIM_PeriodElapsedCallback",
+      "a": "CubeMX 的 SYS → Timebase Source 如果選了 TIM6，它會在 main.c 產生一個同名回呼。Timebase Source 保持 SysTick，TIM6 只在 Timers 裡啟用。或你把回呼同時寫在 main.c 和 callbacks.c，只留 callbacks.c 那個。",
+      "tags": [
+        "multiple definition",
+        "回呼",
+        "Timebase"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "TIM6_IRQHandler 有寫但從來沒進去",
+      "a": "函式名字一個字都不能錯（要跟啟動檔 startup_stm32f103xe.s 的向量表一樣），而且要放在 stm32f1xx_it.c 並引用 htim6。名字打錯不會報錯，只會跑到預設的無限迴圈。",
+      "tags": [
+        "IRQHandler",
+        "沒進中斷",
+        "向量表"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "變數在中斷裡有改，主程式卻一直讀到舊值",
+      "a": "主程式和中斷共用的變數要加 volatile。-O2 最佳化時，沒加 volatile 的變數可能只讀一次就放在暫存器裡。",
+      "tags": [
+        "volatile",
+        "讀不到",
+        "最佳化"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "卡住模式下 K2 還是會反應，那卡住到底差在哪？",
+      "a": "按鍵在 TIM6 中斷裡掃，不會漏；但「處理按鍵」的程式在主迴圈，要等 HAL_Delay 結束才輪到，所以反應最多慢 500 ms。這就是為什麼主迴圈不能卡。",
+      "tags": [
+        "卡住模式",
+        "K2",
+        "延遲"
+      ],
+      "where": "video"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線，用板上 LED 和按鍵；TIM6 是晶片內部的計時器，沒有接腳。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PA0 / PC13",
+        "to": "K1 / K2",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB0 / PB1 / PB5",
+        "to": "LED0 / LED1 / LED2",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "block",
+        "items": [
+          {
+            "a": "TIM6",
+            "b": "內部計時器",
+            "note": "72 MHz ÷ 72 ÷ 1000 = 1 kHz 中斷，沒有外接腳"
+          }
+        ],
+        "caption": "計時器在晶片裡面，不用接線"
+      },
+      {
+        "type": "button",
+        "pin": "PA0",
+        "pull": "ext",
+        "r": "10kΩ",
+        "name": "K1"
+      },
+      {
+        "type": "button",
+        "pin": "PC13",
+        "pull": "int",
+        "name": "K2"
+      },
+      {
+        "type": "led",
+        "pin": "PB0",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED0"
+      },
+      {
+        "type": "led",
+        "pin": "PB1",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED1"
+      },
+      {
+        "type": "led",
+        "pin": "PB5",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED2"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 2 課。CubeMX：Timers → TIM6 勾 Activated，Prescaler 71、Counter Period 999，NVIC Settings 勾 TIM6 global interrupt（System Core → NVIC 優先權 1）→ GENERATE CODE。main.c USER CODE BEGIN 2 加 `HAL_TIM_Base_Start_IT(&htim6);`；放進 tick.c、tick.h、callbacks.c 和新的 app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。",
+      "操作：開機後 LED0 慢閃、LED1 快閃；按 K2 切 LED2；按 K1 進「卡住模式」比較差別，再按 K1 回來。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §17 p.469、§17.3.1 p.470（TIM6/TIM7 基本計時器）；§15.3.1 p.368（時基單元）",
+    "RM0008 Rev21 §7.2 p.92（APB1 計時器時脈 ×2）；§10.1 p.197（NVIC）",
+    "stm32f103xe.h：TIM6_IRQn = 54、TIM_CR1_CEN/URS/ARPE、TIM_DIER_UIE、TIM_SR_UIF、TIM_EGR_UG",
+    "stm32f1xx_hal_tim.c：TIM_Base_SetConfig、HAL_TIM_Base_Start_IT、HAL_TIM_IRQHandler",
+    "stm32f1xx_hal.c HAL_Init（NVIC_PRIORITYGROUP_4）；stm32f1xx_hal_conf.h TICK_INT_PRIORITY 0x0F",
+    "本課 模擬測試 結果_L3.txt：5 項全過"
+  ]
+}

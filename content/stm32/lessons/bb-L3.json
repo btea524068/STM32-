@@ -1,0 +1,191 @@
+{
+ "id": "bb-L3",
+ "title": "第 3 關　外接 LED＋不卡住的計時",
+ "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+ "minutes": 60,
+ "goal": "接 3 顆 LED，用 HAL_GetTick 做出像 TON 的計時器，用狀態機管「停止／運轉／歸零中」。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "A0（PA0）、A1（PA1）是 TIM2 的通道 1、2：計時器可以直接從這兩腳出 A、B 相方波，第 8 關會用到。D0（PA10）之後當 Z 相輸出。現在先當一般輸出點燈，線接好就不用再拆。L432 沒有 TIM3、TIM4，TIM2 是唯一 32 位元又有兩個通道在可用腳上的計時器，所以 A/B 相給它。",
+   "src": "本課程第 3 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "非阻塞計時：一個 while 迴圈同時做很多事",
+   "body": "每圈讀一次 HAL_GetTick，跟「開始時間」相減，夠了才動作；沒到就直接往下做別的事。這樣按鈕、LED、之後的顯示都能在同一個迴圈裡輪流處理，就像 PLC 一次掃描把所有 TON 都更新一遍。\nuint32_t 毫秒約 49.7 天繞回 0；無號數相減會自動處理繞回，所以「現在 − 開始 ≥ 設定」永遠對。",
+   "src": "本課程第 3 關"
+  },
+  {
+   "h": "這關學到",
+   "body": "HAL_Delay 會讓整支程式停住（像 PLC 掃描被卡住）；while 迴圈就是掃描週期；狀態機＝PLC 的步進。電流：(3.3−2.0)÷1k ≈ 1.3mA，LED 夠亮、腳也安全。",
+   "plc": "「現在−開始 ≥ 設定」就是 TON；switch 狀態＝SFC 步進。"
+  }
+ ],
+ "regs": [],
+ "why": [],
+ "mods": [
+  {
+   "want": "按鈕反應更穩",
+   "how": "去彈跳時間 20 ms 改 30～50 ms（太長會覺得按了沒反應）"
+  },
+  {
+   "want": "多一種燈號",
+   "how": "switch 多加一個 case，按鈕切換時狀態號 +1，超過就回 0"
+  }
+ ],
+ "tries": [
+  {
+   "q": "為什麼「現在 − 開始 ≥ 設定」約 49 天後還是對的，「現在 > 開始＋設定」不一定？",
+   "hint": "HAL_GetTick 是 32 位元毫秒，會繞回 0",
+   "answer": "2^32 ms ≈ 49.7 天後計數繞回 0。無號數相減本身就會繞回，差值還是對的；但「開始＋設定」可能已經繞回變成很小的數，比較就錯了。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "三種狀態 LED 亮法不同，按鈕反應立刻，不再彈跳",
+  "3 顆 LED 都能單獨點亮（先寫一行測試）",
+  "按鈕切換狀態時，LED 立刻反應（沒有被 HAL_Delay 卡住）",
+  "連按 10 下只切換 10 次"
+ ],
+ "faq": [
+  {
+   "q": "LED 長短腳接反",
+   "a": "不亮。",
+   "tags": [
+    "LED"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "時間比較寫成「現在 > 開始＋設定」",
+   "a": "約 49 天後會出錯，用相減就不會。",
+   "tags": [
+    "第3關"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "LED 很暗",
+   "a": "確認是 1kΩ 不是 10kΩ（色碼棕黑紅＝1kΩ、棕黑橙＝10kΩ）。",
+   "tags": [
+    "LED",
+    "電阻"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "HAL_GetTick 一直是 0",
+   "a": "SysTick 中斷沒在跑：不要在 CubeMX 改 SYS 的 Timebase，也不要把全部中斷關掉（__disable_irq）。",
+   "tags": [
+    "計時",
+    "HAL_GetTick"
+   ],
+   "where": "deep"
+  }
+ ],
+ "wiring": {
+  "summary": "接 3 組 LED：A0、A1、D0 各經 1kΩ 到 LED 長腳，短腳到 GND。這 3 支腳之後就是 A、B、Z 相。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "A0／PA0 ★",
+    "to": "1kΩ → LED A（A 相） 長腳（綠線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED A（A 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "A1／PA1 ★",
+    "to": "1kΩ → LED B（B 相） 長腳（黃線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED B（B 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "D0／PA10 ★",
+    "to": "1kΩ → LED Z（Z 相） 長腳（紫線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED Z（Z 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "右排 GND",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "led",
+    "pin": "PA0",
+    "active": "high",
+    "r": "1kΩ",
+    "vcc": "3.3V",
+    "name": "LED A（A 相）"
+   },
+   {
+    "type": "led",
+    "pin": "PA1",
+    "active": "high",
+    "r": "1kΩ",
+    "vcc": "3.3V",
+    "name": "LED B（B 相）"
+   },
+   {
+    "type": "led",
+    "pin": "PA10",
+    "active": "high",
+    "r": "1kΩ",
+    "vcc": "3.3V",
+    "name": "LED Z（Z 相）"
+   }
+  ],
+  "breadboard": [
+   "1. 照接線圖接 3 組「腳 → 1kΩ → LED 長腳，LED 短腳 → GND」。",
+   "2. 接線表第 1 條：A0／PA0 ★ → 1kΩ → LED A（A 相） 長腳，綠線",
+   "3. 接線表第 2 條：LED A（A 相） 短腳 → GND 軌，黑線",
+   "4. 接線表第 3 條：A1／PA1 ★ → 1kΩ → LED B（B 相） 長腳，黃線",
+   "5. 接線表第 4 條：LED B（B 相） 短腳 → GND 軌，黑線",
+   "6. 接線表第 5 條：D0／PA10 ★ → 1kΩ → LED Z（Z 相） 長腳，紫線",
+   "7. 接線表第 6 條：LED Z（Z 相） 短腳 → GND 軌，黑線",
+   "8. 接線表第 7 條：右排 GND → GND 軌，黑線"
+  ],
+  "parts": [
+   {
+    "name": "3mm LED",
+    "spec": "紅、綠、黃各 1 顆",
+    "qty": 3,
+    "note": "第一批；第 3、8、9 關看 A、B、Z 相"
+   },
+   {
+    "name": "電阻 1kΩ",
+    "spec": "1/4W 金屬膜",
+    "qty": 3,
+    "note": "第一批；LED 3 顆、S8050 基極 4 顆"
+   }
+  ],
+  "operate": [
+   "CubeMX 設定：腳位圖上點 PA0、PA1、PA10（腳位圖點這三腳）→ GPIO_Output（一般輸出）",
+   "CubeMX 設定：User Label（自己取的名字）→ LED_A、LED_B、ENC_Z",
+   "程式裡不再用 HAL_Delay，改成「現在時間 − 開始時間 ≥ 設定值」來判斷時間到了沒。",
+   "按鈕加 20ms 去彈跳。",
+   "用 switch 寫 3 個狀態，每個狀態 LED 亮法不同，按鈕切換狀態。"
+  ]
+ },
+ "figs": [
+  "bb/L3.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 3 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對"
+ ]
+}

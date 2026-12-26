@@ -1,0 +1,621 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 8 課　Bootloader：用 USB 線上更新韌體</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · 白羊座 STM32F103VET6 · 第 8 課</div><h1>第 8 課　Bootloader：用 USB 線上更新韌體</h1><div class="goal"><span>做出：自己的 Bootloader＋網頁燒錄工具，之後更新程式不用跳線</span><span>學會：Flash 分區、向量表與 VTOR、跳轉清單、自訂封包協定、不變磚設計</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#map">分區</a><a href="#vec">向量表</a><a href="#flow">開機</a><a href="#jmp">跳轉</a><a href="#pkt">封包</a><a href="#safe">不變磚</a><a href="#plc">對照PLC</a><a href="#how">訣竅</a><a href="#wire">第一次燒</a><a href="#mx">設定</a><a href="#code">程式</a><a href="#tool">燒錄工具</a><a href="#pass">過關</a><a href="#assume">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="map"><h2><span class="n">1</span>Flash 切兩塊：Bootloader 永遠不動</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cm" width="660" height="250"></canvas>
+<label>應用程式大小：<b id="mk"></b> KB</label><input type="range" min="1" max="494" value="13" id="ms" oninput="drawMap()"></div>
+<div class="col"><div class="card"><b class="b">藍</b> 頁 0～7　Bootloader 16 KB（本課 7780 位元組）<br><b class="ok">綠</b> 頁 8～254　應用程式（最大 494 KB）<br><b class="y">黃</b> 頁 255　有效標記<br><br>
+每格 = 1 頁 = <b>2 KB</b>（PM0075 表4，F103VE 共 256 頁）。抹除只能整頁抹。</div>
+<p class="big mono" id="mt"></p><p class="m" id="mt2"></p></div></div>
+<div class="tip">跟 PLC 一樣：<b>Bootloader ≈ CPU 的系統程式</b>（出廠就在、不會被你的程式蓋掉），<b>應用程式 ≈ 使用者程式</b>，<b>有效標記 ≈「寫入完成」旗標</b>。</div></section>
+
+<section id="vec"><h2><span class="n">2</span>CPU 一開機只讀兩個字</h2>
+<div class="row"><div class="col"><canvas id="cv" width="520" height="250"></canvas>
+<div style="display:flex;gap:6px"><button class="btn" id="vb0" onclick="vecPick(0)">本課 Bootloader</button><button class="btn" id="vb1" onclick="vecPick(1)">應用程式 v1</button></div></div>
+<div class="col"><div class="card">向量表第 <b>0</b> 字 = <b class="y">初始堆疊指標</b> → 載入 MSP<br>第 <b>1</b> 字 = <b class="b">重設向量</b> → 載入 PC（PM0056 §2.3.4 p.35）<br><br>
+多位元組是<b>小端</b>：<span class="mono">FF FF 00 20</span> 要倒過來讀成 <span class="mono">0x2000FFFF</span>。<br>
+重設向量最低位元一定是 <b>1</b>（Thumb 指令），真正位址要去掉那個 1。</div>
+<div class="tip">BOOT0 = 0 開機時，位址 0 會對應到 Flash 0x08000000（RM0008 §3.4 p.60）→ 永遠先跑 <b>Bootloader</b>。應用程式的向量表放在 0x08004000，要靠 <b>VTOR</b> 告訴 CPU 中斷去那裡找。</div></div></div></section>
+
+<section id="flow"><h2><span class="n">3</span>開機去哪：4 種情況</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cf" width="680" height="300"></canvas></div>
+<div class="col"><div style="display:flex;flex-direction:column;gap:6px">
+<button class="btn" onclick="flow(0)">正常開機（程式有效、沒人打招呼）</button><button class="btn" onclick="flow(1)">電腦在 1 秒內送 HELLO</button>
+<button class="btn" onclick="flow(2)">按住 K1 開機／應用程式說 boot</button><button class="btn" onclick="flow(3)">上次更新到一半斷電</button></div>
+<p id="fmsg" class="card" style="margin-top:8px"></p></div></div></section>
+
+<section id="jmp"><h2><span class="n">4</span>跳過去之前：把房間恢復原狀</h2>
+<p class="m">把勾拿掉，看漏做會怎樣（都是新手最常卡住的地方）</p>
+<div class="row"><div class="col"><ul class="check" id="jl"></ul></div><div class="col"><div class="card" id="jr" style="min-height:150px"></div></div></div>
+<h3>bl_jump.c：照順序 ①～⑨</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> Jump_ToApp(<span class="k">uint32_t</span> base)
+{
+  <span class="k">uint32_t</span> sp = *(<span class="k">volatile</span> <span class="k">uint32_t</span> *)base;            <span class="c">/* 第 0 字：堆疊指標 */</span>
+  <span class="k">uint32_t</span> pc = *(<span class="k">volatile</span> <span class="k">uint32_t</span> *)(base + 4U);     <span class="c">/* 第 1 字：重設向量 */</span>
+  EntryFn entry = (EntryFn)pc;
+
+  <span class="f">HAL_RCC_DeInit</span>();                     <span class="c">/* ② 時脈回 HSI（裡面要用 SysTick 計逾時，所以先做） */</span>
+  <span class="f">HAL_DeInit</span>();                         <span class="c">/* ① APB1／APB2 周邊全部重設（USART1、GPIO…） */</span>
+
+  __disable_irq();                      <span class="c">/* ③ 關中斷 */</span>
+
+  SysTick-&gt;CTRL = 0U;                   <span class="c">/* ④ 停 SysTick（PM0056 §4.5.1 p.151） */</span>
+  SysTick-&gt;LOAD = 0U;
+  SysTick-&gt;VAL = 0U;
+
+  <span class="k">for</span> (<span class="k">uint32_t</span> i = 0U; i &lt; NVIC_REG_COUNT; i++)
+  {
+    NVIC-&gt;ICER[i] = 0xFFFFFFFFUL;       <span class="c">/* ⑤ 關掉所有中斷致能（§4.3.3 p.121） */</span>
+    NVIC-&gt;ICPR[i] = 0xFFFFFFFFUL;       <span class="c">/*    清掉所有掛起（§4.3.5 p.123） */</span>
+  }
+  SCB-&gt;ICSR = SCB_ICSR_PENDSTCLR_Msk;   <span class="c">/*    SysTick 的掛起也清掉 */</span>
+
+  SCB-&gt;VTOR = base;                     <span class="c">/* ⑥ 向量表搬到應用程式（§4.4.4 p.133） */</span>
+  __DSB();
+  __ISB();
+
+  __set_MSP(sp);                        <span class="c">/* ⑦ 堆疊指標換成應用程式的 */</span>
+  __enable_irq();                       <span class="c">/* ⑧ 打開（現在沒有任何中斷會進來） */</span>
+  entry();                              <span class="c">/* ⑨ 跳！ */</span>
+
+  <span class="k">while</span> (1)
+  {
+    <span class="c">/* 不會到這裡 */</span>
+  }
+}</pre></section>
+
+<section id="pkt"><h2><span class="n">5</span>封包：一格一格是什麼</h2>
+<div class="row"><div class="col"><label>指令 <select id="pc" onchange="drawPkt()"><option value="1">01 HELLO 打招呼</option><option value="2">02 START 長度＋CRC32</option><option value="3" selected>03 DATA 資料</option><option value="4">04 END 結束</option><option value="5">05 RUN 重開</option></select></label>
+<label style="margin-left:10px">序號 <input id="pq" type="number" value="3" min="0" max="65535" style="width:80px" onchange="drawPkt()"></label>
+<label>資料長度 <b id="pln"></b> 位元組</label><input type="range" id="pl" min="0" max="256" value="16" oninput="drawPkt()">
+<button class="btn" onclick="noise()">⚡ 加雜訊（翻一個位元）</button></div>
+<div class="col"><div class="card" id="pinfo"></div></div></div>
+<div id="pb" class="mono" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:8px;font-size:13px"></div>
+<table style="margin-top:10px"><tr><th>欄位</th><th>位元組</th><th>內容</th></tr>
+<tr><td><b class="bad">標頭</b></td><td>2</td><td>A5 5A：從一堆文字裡認出「封包開始」</td></tr>
+<tr><td><b class="y">指令</b></td><td>1</td><td>01 HELLO、02 START、03 DATA、04 END、05 RUN；回覆 06 ACK、15 NAK</td></tr>
+<tr><td><b class="b">序號</b></td><td>2</td><td>DATA 第幾包 → 位址 = 0x08004000 + 序號 × 256；重送時板子靠它認出「這包寫過了」</td></tr>
+<tr><td><b class="ok">長度</b></td><td>2</td><td>0～256，後面幾個資料位元組</td></tr>
+<tr><td>資料</td><td>0～256</td><td>回覆的資料 = [原指令, 狀態碼, …]</td></tr>
+<tr><td><b style="color:#e39be0">CRC16</b></td><td>2</td><td>CRC-16/CCITT-FALSE（0x1021、初值 FFFF），從指令算到資料最後；錯 → NAK 01 → 重送</td></tr></table>
+<h3>送一包、等回覆、再送下一包</h3>
+<canvas id="cp" width="1040" height="230"></canvas>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="fly(0)">正常</button><button class="btn" onclick="fly(1)">雜訊：CRC 錯</button><button class="btn" onclick="fly(2)">掉字：等不到回覆</button><button class="btn" onclick="fly(3)">回覆掉了：重送同一包</button></div>
+<div class="tip">為什麼不一直送？抹一頁要 <b>20～40 ms</b>，抹寫時 CPU 讀 Flash 會停住（PM0075 §1.2 p.10），這時來的字會漏掉。「送一包→等 ACK」最簡單又不會漏，跟 MC 協定一問一答一樣。</div></section>
+
+<section id="safe"><h2><span class="n">6</span>為什麼斷電也不會變磚</h2>
+<canvas id="cs" width="1040" height="190"></canvas>
+<label>拖這條：在哪一刻斷電？</label><input type="range" id="ss" min="0" max="1000" value="420" oninput="drawSafe()">
+<p class="big" id="smsg"></p>
+<div class="row"><div class="col"><div class="card">① <b>START 第一件事就抹掉有效標記</b> → 從此刻起舊程式算無效<br>② 資料寫完，板子自己算<b>整體 CRC32</b>，跟電腦給的比<br>③ 對了才寫標記：長度、CRC、反相 MAGIC，<b>MAGIC 最後一個寫</b><br>④ Bootloader 自己的 16 KB <b>從來不抹不寫</b> → 再爛都還能重送</div></div>
+<div class="col"><h3>bl_update.c：MAGIC 最後寫</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  <span class="c">/* 有效標記：長度、CRC、反相 MAGIC 先寫，MAGIC 最後寫 */</span>
+  <span class="k">bool</span> ok = <span class="k">true</span>;
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 4U,  (<span class="k">uint16_t</span>)(u-&gt;img_len &amp; 0xFFFFU));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 6U,  (<span class="k">uint16_t</span>)(u-&gt;img_len &gt;&gt; 16));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 8U,  (<span class="k">uint16_t</span>)(u-&gt;img_crc &amp; 0xFFFFU));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 10U, (<span class="k">uint16_t</span>)(u-&gt;img_crc &gt;&gt; 16));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 12U, (<span class="k">uint16_t</span>)((<span class="k">uint32_t</span>)(~INFO_MAGIC) &amp; 0xFFFFU));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 14U, (<span class="k">uint16_t</span>)((<span class="k">uint32_t</span>)(~INFO_MAGIC) &gt;&gt; 16));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 0U,  (<span class="k">uint16_t</span>)(INFO_MAGIC &amp; 0xFFFFU));
+  ok = ok &amp;&amp; Flash_WriteHalf(INFO_ADDR + 2U,  (<span class="k">uint16_t</span>)(INFO_MAGIC &gt;&gt; 16));</pre></div></div></section>
+
+<section id="plc"><h2><span class="n">7</span>對照 PLC</h2><table><tr><th>STM32 本課</th><th>PLC 裡類似的東西</th></tr>
+<tr><td>Bootloader（0x08000000，不會被覆寫）</td><td>CPU 的系統程式／開機程式</td></tr>
+<tr><td>應用程式（0x08004000）</td><td>使用者程式（GX Works3 寫入的程式）</td></tr>
+<tr><td>開機等 1 秒、收到 HELLO 進更新模式</td><td>STOP 狀態才能寫入程式；寫完切 RUN</td></tr>
+<tr><td>有效標記＋CRC32 檢查</td><td>寫入中斷電 → 程式異常，CPU 不會跑壞掉的程式</td></tr>
+<tr><td>網頁工具／送檔.py 經 USB 送 .bin</td><td>GX Works3 經 USB／乙太網寫入</td></tr>
+<tr><td>按住 K1 開機強制進更新</td><td>RUN/STOP 開關撥到 STOP</td></tr>
+<tr><td>BKP_DR1 暗號 + 軟體重開</td><td>遠端 STOP／遠端 RESET</td></tr></table>
+<div class="tip">FX5U 也有「用 SD 卡更新 CPU 韌體」的做法（概念相同：開機時系統程式先檢查卡上檔案，再決定要不要寫入）。詳細步驟以三菱 FX5 手冊為準，這裡只是概念對照。</div></section>
+
+<section id="how"><h2><span class="n">8</span>自己寫一個 Bootloader：步驟與訣竅</h2><ol class="steps">
+<li><b>先切分區</b>：查 Flash 每頁多大（PM0075 表4），Bootloader 大小取「整頁」，留最後一頁放標記。兩個專案共用一個 boot_cfg.h，數字只寫一次。</li>
+<li><b>先寫 Flash 驅動</b>：解鎖 → 抹頁 → 半字寫入 → 讀回比對。每一步都檢查 BSY、PGERR（PM0075 §2.3.3～2.3.4）。</li>
+<li><b>協定先在電腦上跑</b>：解析器、CRC、更新流程不碰暫存器 → 用假 Flash 陣列測完再上板子（本課 66 項模擬）。</li>
+<li><b>最後才寫跳轉</b>：照 ①～⑨ 清單。應用程式第一行印 VTOR，一看就知道有沒有搬對。</li>
+<li><b>一定留「後門」</b>：按住 K1 開機進更新模式。再糟也不用重燒 Bootloader。</li></ol>
+<h3>跳不過去／跳過去就當機：常見原因</h3><table><tr><th>症狀</th><th>原因</th><th>怎麼查、怎麼改</th></tr>
+<tr><td>主程式能跑，一進中斷就當</td><td>應用程式沒搬 <b>VTOR</b>，中斷跑去 Bootloader 的向量表</td><td>system_stm32f1xx.c 打開 USER_VECT_TAB_ADDRESS、OFFSET 0x4000；印 SCB->VTOR</td></tr>
+<tr><td>HAL_Delay 永遠不回來</td><td>跳之前關了中斷（PRIMASK=1）沒打開</td><td>清完 NVIC 掛起後 __enable_irq()</td></tr>
+<tr><td>一跳就 HardFault</td><td>SysTick 沒停，在 VTOR 改好前就來中斷；或 bin 連結在 0x08000000</td><td>先停 SysTick 再改 VTOR；看 .map 的 .isr_vector 要在 0x08004000</td></tr>
+<tr><td>應用程式 SystemClock_Config 失敗</td><td>Bootloader 留著 PLL 當系統時脈，HAL 不准在使用中改 PLL</td><td>跳之前 HAL_RCC_DeInit() 回 HSI</td></tr>
+<tr><td>堆疊亂掉、變數莫名改變</td><td>沒換 MSP，還在用 Bootloader 的堆疊位置</td><td>__set_MSP(向量表第 0 字)</td></tr>
+<tr><td>寫入一直 PGERR</td><td>那格沒先抹（不是 0xFFFF）</td><td>寫之前那一頁要整頁抹除</td></tr>
+<tr><td>更新完參數不見／標記被蓋</td><td>應用程式自己用最後一頁存參數</td><td>參數頁改放 0x0807F000（頁 254），應用程式長度上限跟著少 2 KB</td></tr></table></section>
+
+<section id="wire"><h2><span class="n">9</span>接線與第一次燒錄（只要一次）</h2>
+<div class="row"><div class="col"><canvas id="cw" width="520" height="230"></canvas></div><div class="col"><ol class="steps">
+<li>只接 <b>USB1</b>（CH340K），不用其他線。</li>
+<li>J8 <b>第 3 腳（3V3）↔ 第 5 腳（BOOT0）</b>插杜邦線 → 按 <b>RST</b></li>
+<li>STM32CubeProgrammer：<span class="ui">UART</span>、115200、<span class="ui">Parity</span> <b>Even</b> → <span class="ui">Connect</span></li>
+<li><span class="ui">Erasing & Programming</span> 選 <b>第8課_bootloader.hex</b> → <span class="ui">Start Programming</span></li>
+<li>拔掉 J8 線 → 按 RST → LED0 快閃（還沒有應用程式）</li>
+<li>關掉 CubeProgrammer，打開本頁下面的<b>燒錄工具</b>送 <b>第8課_應用程式範例.bin</b></li></ol></div></div>
+<div class="warn">之後更新應用程式<b>都不用再插 J8</b>。CubeProgrammer 若選了「全部抹除」，Bootloader 也會被抹掉，要再燒一次。</div></section>
+
+<section id="mx"><h2><span class="n">⚙</span>專案設定（兩個專案）</h2><div class="row">
+<div class="col"><h3>A. Bootloader 專案</h3><ol class="steps">
+<li>CubeMX：RCC HSE 晶振、SYS <span class="ui">Debug</span> <span class="ui">Serial Wire</span>、時脈 72 MHz（同 01 第 1 課）</li>
+<li>PB0/PB1/PB5 <span class="ui">GPIO_Output</span> 標籤 LED0/1/2、PA0 <span class="ui">GPIO_Input</span> 上拉 標籤 K1</li>
+<li><span class="ui">USART1</span> <span class="ui">Asynchronous</span> 115200（<b>不用</b>開中斷）</li>
+<li>連結檔 STM32F103VETX_FLASH.ld：FLASH 的 <b>LENGTH = 16K</b></li>
+<li>建置完看 .map：.isr_vector 在 0x08000000，總長不超過 0x4000</li></ol></div>
+<div class="col"><h3>B. 應用程式專案（你以後的每個專案）</h3><ol class="steps">
+<li>連結檔：<b>FLASH ORIGIN = 0x8004000、LENGTH = 494K</b></li>
+<li>Core/Src/system_stm32f1xx.c：拿掉 <span class="mono">#define USER_VECT_TAB_ADDRESS</span> 的註解，<span class="mono">VECT_TAB_OFFSET</span> 改 <b>0x00004000U</b></li>
+<li>要出 .bin：專案右鍵 <span class="ui">Properties</span> → <span class="ui">C/C++ Build</span> → <span class="ui">Settings</span> → <span class="ui">MCU/MPU Post build outputs</span> → 勾 <span class="ui">Convert to binary file (-O binary)</span></li>
+<li>用 <b>.bin</b> 給燒錄工具（.hex 要給 CubeProgrammer）</li>
+<li>每次 CubeMX 重新產生程式後，回來<b>確認第 2 步還在</b>（這個檔沒有 USER CODE 區，我沒辦法確定會不會被蓋）</li></ol></div></div></section>
+
+<section id="code"><h2><span class="n">10</span>本課程式（重點片段）</h2>
+<h3>boot.c：開機決定</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> Boot_Main(<span class="k">void</span>)
+{
+  Proto_Reset(&amp;parser);
+  Upd_Init(&amp;upd);
+
+  Uart_Puts(<span class="s">"\r\n[BL] Bootloader v1.0  app@0x"</span>);
+  Uart_PutHex32(APP_BASE);
+  Uart_Puts(<span class="s">"\r\n"</span>);
+
+  <span class="k">bool</span> req = take_boot_request();
+  <span class="k">bool</span> key = k1_down();
+  AppCheck chk = Upd_CheckApp();
+  Uart_Puts(<span class="s">"[BL] app check: "</span>);
+  Uart_Puts(CHECK_TEXT[chk]);
+  Uart_Puts(<span class="s">"\r\n"</span>);
+
+  BootAction act = Boot_Decide(req, key, chk);
+  <span class="k">if</span> (act == BOOT_WAIT_WINDOW)
+  {
+    <span class="k">if</span> (!wait_window())
+    {
+      Uart_Puts(<span class="s">"[BL] jump\r\n"</span>);
+      Uart_Flush();
+      Jump_ToApp(APP_BASE);            <span class="c">/* 不會回來 */</span>
+    }
+  }
+  Uart_Puts(<span class="s">"[BL] update mode\r\n"</span>);</pre>
+<h3>bl_update.c：收一包 DATA（重送、跳號、抹頁、半字寫入）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* ---- DATA：第 seq 包 ---- */</span>
+<span class="k">static</span> <span class="k">uint16_t</span> on_data(Updater *u, <span class="k">const</span> Frame *in, <span class="k">uint8_t</span> *rsp)
+{
+  <span class="k">if</span> (!u-&gt;started)
+  {
+    <span class="k">return</span> nak(rsp, in, ST_NOT_START);
+  }
+  <span class="k">if</span> ((u-&gt;next_seq &gt; 0U) &amp;&amp; (in-&gt;seq == (<span class="k">uint16_t</span>)(u-&gt;next_seq - 1U)))
+  {
+    <span class="k">return</span> ack(rsp, in);                  <span class="c">/* 重送的同一包：已經寫過了，只再回 ACK */</span>
+  }
+  <span class="k">if</span> (in-&gt;seq != u-&gt;next_seq)
+  {
+    <span class="k">uint8_t</span> want[2];
+    want[0] = (<span class="k">uint8_t</span>)(u-&gt;next_seq &amp; 0xFFU);
+    want[1] = (<span class="k">uint8_t</span>)(u-&gt;next_seq &gt;&gt; 8);
+    <span class="k">return</span> reply(rsp, RSP_NAK, in, ST_BAD_SEQ, want, 2U);
+  }
+  <span class="k">uint32_t</span> addr = APP_BASE + ((<span class="k">uint32_t</span>)in-&gt;seq * PACKET_SIZE);
+  <span class="k">uint32_t</span> end = addr + in-&gt;len;
+  <span class="k">uint32_t</span> img_end = APP_BASE + u-&gt;img_len;
+  <span class="k">if</span> ((in-&gt;len == 0U) || (end &gt; img_end))
+  {
+    <span class="k">return</span> nak(rsp, in, ST_BAD_LEN);
+  }
+  <span class="k">if</span> ((in-&gt;len != PACKET_SIZE) &amp;&amp; (end != img_end))
+  {
+    <span class="k">return</span> nak(rsp, in, ST_BAD_LEN);      <span class="c">/* 只有最後一包可以不滿 256 */</span>
+  }
+  <span class="c">/* 這一包會用到還沒抹的頁 → 先抹 */</span>
+  <span class="k">while</span> (u-&gt;erased_end &lt; end)
+  {
+    <span class="k">if</span> (!Flash_ErasePage(u-&gt;erased_end))
+    {
+      <span class="k">return</span> nak(rsp, in, ST_FLASH_ERR);
+    }
+    u-&gt;erased_end += BL_PAGE_SIZE;
+  }
+  <span class="c">/* 兩個位元組組成一個半字（小端：低位元組在低位址）；奇數長度最後補 0xFF */</span>
+  <span class="k">for</span> (<span class="k">uint32_t</span> i = 0U; i &lt; in-&gt;len; i += 2U)
+  {
+    <span class="k">uint16_t</span> lo = in-&gt;data[i];
+    <span class="k">uint16_t</span> hi = 0xFFU;
+    <span class="k">if</span> ((i + 1U) &lt; in-&gt;len)
+    {
+      hi = in-&gt;data[i + 1U];
+    }
+    <span class="k">uint16_t</span> half = (<span class="k">uint16_t</span>)(lo | (<span class="k">uint16_t</span>)(hi &lt;&lt; 8));
+    <span class="k">if</span> (!Flash_WriteHalf(addr + i, half))
+    {
+      <span class="k">return</span> nak(rsp, in, ST_FLASH_ERR);
+    }
+  }
+  u-&gt;next_seq++;
+  <span class="k">return</span> ack(rsp, in);
+}</pre>
+<h3>bl_flash.c：照 PM0075 §2.3.3 寫一個半字</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* 半字寫入（PM0075 §2.3.3 p.13～14） */</span>
+<span class="k">bool</span> Flash_WriteHalf(<span class="k">uint32_t</span> addr, <span class="k">uint16_t</span> v)
+{
+  <span class="k">if</span> (!wait_not_busy())                  <span class="c">/* 1. 確認沒在忙 */</span>
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  clear_flags();
+  FLASH-&gt;CR |= FLASH_CR_PG;              <span class="c">/* 2. 選「寫入」 */</span>
+  *(<span class="k">volatile</span> <span class="k">uint16_t</span> *)addr = v;        <span class="c">/* 3. 直接對位址寫 16 位元 */</span>
+  <span class="k">bool</span> ok = wait_not_busy();             <span class="c">/* 4. 等做完（約 52 µs） */</span>
+  FLASH-&gt;CR &amp;= ~FLASH_CR_PG;             <span class="c">/* 5. 關掉寫入 */</span>
+  <span class="k">if</span> ((FLASH-&gt;SR &amp; (FLASH_SR_PGERR | FLASH_SR_WRPRTERR)) != 0U)
+  {
+    ok = <span class="k">false</span>;                          <span class="c">/* 那格沒先抹、或有保護 */</span>
+  }
+  <span class="k">if</span> (*(<span class="k">volatile</span> <span class="k">uint16_t</span> *)addr != v)   <span class="c">/* 6. 讀回比對 */</span>
+  {
+    ok = <span class="k">false</span>;
+  }
+  <span class="k">return</span> ok;
+}</pre>
+<h3>應用程式 boot_req.c：不用按鍵就能進 Bootloader</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> BootReq_EnterBootloader(<span class="k">void</span>)
+{
+  __HAL_RCC_PWR_CLK_ENABLE();
+  __HAL_RCC_BKP_CLK_ENABLE();
+  <span class="f">HAL_PWR_EnableBkUpAccess</span>();       <span class="c">/* DBP = 1：允許寫備份域 */</span>
+  BKP-&gt;DR1 = BOOT_REQ_MAGIC;        <span class="c">/* 留言：請留下來 */</span>
+  <span class="f">HAL_Delay</span>(5);                     <span class="c">/* 讓序列埠最後幾個字送完 */</span>
+  NVIC_SystemReset();               <span class="c">/* 軟體重開（PM0056 §4.4.5 AIRCR p.134） */</span>
+}</pre></section>
+<section id="tool"><h2><span class="n">11</span>燒錄工具（Chrome／Edge 直接用）</h2>
+<div id="t_nosup" class="warn" style="display:none">這個瀏覽器沒有 Web Serial（序列埠）功能。請用電腦版 <b>Chrome</b> 或 <b>Edge</b> 打開這個檔案；或改用 zip 裡的 <b>送檔.py</b>。</div>
+<div class="row"><div class="col">
+<ol class="steps">
+<li><button class="btn" onclick="tSelPort()">選序列埠</button> <span id="t_port" class="m">還沒選（選 USB-SERIAL CH340）</span></li>
+<li><label class="btn">選 .bin 檔<input type="file" accept=".bin" id="t_file" style="display:none" onchange="tSelFile(this)"></label> <span id="t_bin" class="m">還沒選</span></li>
+<li><button class="btn on" id="t_go" onclick="tStart()">開始更新</button>
+ <label class="m" style="margin-left:8px"><input type="checkbox" id="t_boot" checked> 先送 boot 指令</label></li>
+</ol>
+<p class="m">沒反應就按一下板子的 <b>RST</b>（或按住 K1 再按 RST）。
+ <button class="btn" onclick="tPulseRts()" title="CH340 的 RTS 接 NRST">重開板子（RTS 脈衝）</button>
+ <button class="btn" onclick="tMonitor()">看板子訊息 5 秒</button></p>
+<div style="background:#0d1012;border-radius:8px;height:22px;overflow:hidden"><div id="t_bar" style="height:100%;width:0;background:var(--g);transition:width .1s"></div></div>
+<p><span id="t_pct" class="big">0 %</span> <span id="t_stat" class="m"></span></p>
+<div id="t_grid" style="display:flex;flex-wrap:wrap;gap:2px"></div>
+<p class="m"><span style="color:#5c6670">■</span> 還沒送　<span class="y">■</span> 送出等回覆　<span class="ok">■</span> 寫入成功　<span class="bad">■</span> 重送過</p>
+</div><div class="col">
+<h3>過程</h3><pre id="t_log" style="height:200px;white-space:pre-wrap"></pre>
+<h3>板子印的字</h3><pre id="t_txt" style="height:120px;white-space:pre-wrap"></pre>
+</div></div>
+<div class="tip">連線時本工具會把 <b>DTR、RTS 都設成 false</b>：白羊座 USB1 的 DTR 接 BOOT0、RTS 接 NRST（原理圖 V1.2），拉起來會重開或跑進晶片內建燒錄模式。</div>
+</section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">用 CubeProgrammer 燒 bootloader.hex，拔 J8 線按 RST：LED0 快閃、序列埠印 [BL] app check: NO_INFO</label></li><li><label><input type="checkbox">網頁工具送 第8課_應用程式範例.bin：進度到 100 %，板子印 [APP] v1.0 VTOR=0x08004000，LED 跑馬燈</label></li><li><label><input type="checkbox">送 第8課_應用程式範例_v2.bin：不用按任何鍵，跑馬燈變快、反方向</label></li><li><label><input type="checkbox">更新到一半拔 USB：插回去 LED0 快閃，再送一次就恢復</label></li><li><label><input type="checkbox">按住 K1 再按 RST：LED1 慢閃（強制更新模式）</label></li></ul></section>
+<section id="assume"><h2><span class="n">!</span>假設與注意</h2><ul>
+<li><b class="bad">沒有在你的板子上實測。</b>兩個程式都用 arm-none-eabi-gcc 13.2 編譯 0 警告、.map 位址檢查過；協定、CRC、Flash 寫入流程、斷電、重送用電腦模擬 66 項全過（模擬 Flash 照 PM0075 規則：只能 1→0、要先頁抹除、半字寫入）。跳轉那段（bl_jump.c）只能上板子才驗得到。</li>
+<li>分區自己定的：Bootloader 16 KB（實際約 8 KB，留空間給你加功能）、有效標記在最後一頁 0x0807F800。<b>應用程式不要用最後一頁存參數</b>（02 進階若用了最後一頁，改到頁 254）。</li>
+<li>Web Serial 只有電腦版 Chrome／Edge 有；檔案直接用瀏覽器打開即可。打開序列埠時作業系統可能短暫拉一下 DTR/RTS，板子可能會重開一次——沒關係，工具會一直打招呼 15 秒。</li>
+<li>「重開板子（RTS 脈衝）」按鈕靠 CH340 的 RTS 接 NRST（原理圖 V1.2），CH340 控制線行為各電腦不一定，沒實測，不靈就按板子 RST。</li>
+<li>鮑率固定 115200；更新 13 KB 範例約 2 秒，494 KB 滿檔估計約 1 分鐘（每包約 30 ms）。</li>
+<li>只有範例應用程式認得 <span class="mono">boot</span> 指令；你自己的程式要有同樣功能，把 boot_req.c 放進去，收到指令呼叫它。</li>
+<li>沒有加密、沒有簽章：任何人拿 USB 線都能更新。產品要防拷，要另外加讀出保護（RDP）與簽章檢查。</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>Flash 組織：頁 2 KB、256 頁</td><td>PM0075 Rev2</td><td>§1.2 表4 p.8</td></tr><tr><td>抹寫時 HSI 要開、讀 Flash 會停住</td><td>PM0075</td><td>§1.2 p.10</td></tr><tr><td>解鎖鑰匙 KEY1/KEY2</td><td>PM0075</td><td>§2.3.1 p.12、§3.2 KEYR p.24</td></tr><tr><td>半字寫入、PGERR、0x0000 例外</td><td>PM0075</td><td>§2.3.3 p.13–14</td></tr><tr><td>頁抹除步驟</td><td>PM0075</td><td>§2.3.4 p.14–15、圖2</td></tr><tr><td>FLASH_SR／CR／AR</td><td>PM0075</td><td>§3.4 p.25、§3.5 p.26、§3.6 p.27</td></tr><tr><td>內建 Flash 位址</td><td>RM0008 Rev21</td><td>§3.3.3 p.54</td></tr><tr><td>開機模式 BOOT0／BOOT1、位址 0 對應</td><td>RM0008</td><td>§3.4 p.60</td></tr><tr><td>USART_SR RXNE／TXE／TC／ORE</td><td>RM0008</td><td>§27.6.1 p.818</td></tr><tr><td>向量表：第 0 字 SP、第 1 字重設、最低位元 1</td><td>PM0056 Rev7（Cortex-M3 程式設計手冊）</td><td>§2.3.4 p.35、§2.1.3 p.14–15</td></tr><tr><td>VTOR</td><td>PM0056</td><td>§4.4.4 p.133</td></tr><tr><td>AIRCR 軟體重開</td><td>PM0056</td><td>§4.4.5 p.134</td></tr><tr><td>NVIC ICER／ICPR</td><td>PM0056</td><td>§4.3.3 p.121、§4.3.5 p.123</td></tr><tr><td>SysTick CTRL</td><td>PM0056</td><td>§4.5.1 p.151</td></tr><tr><td>CPSID/CPSIE、MSR</td><td>PM0056</td><td>§3.9.2 p.98、§3.9.7 p.101</td></tr><tr><td>VECT_TAB_OFFSET 要 0x200 的倍數</td><td>意法半導體 system_stm32f1xx.c（cmsis_device_f1）</td><td>註解</td></tr><tr><td>Flash 抹寫時間</td><td>DS5792 Rev13</td><td>表29 p.64</td></tr><tr><td>Web Serial：requestPort、open、setSignals（DTR/RTS）</td><td>MDN Web Docs</td><td>SerialPort、setSignals() 頁</td></tr><tr><td>USB1 DTR→BOOT0、RTS→NRST、J8</td><td>白羊座原理圖 V1.2</td><td>USB、IO 區塊</td></tr><tr><td>模擬測試</td><td>結果_L8.txt</td><td>66 項全過</td></tr></table></section>
+
+<div class="foot">STM32 自學課程 · 03 大師 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+<script>/* ===== 第 8 課 更新協定（電腦端）=====
+ * 一包 = A5 5A | CMD | SEQ(2,小端) | LEN(2,小端) | DATA(0~256) | CRC16(2,小端)
+ * CRC16 = CRC-16/CCITT-FALSE（0x1021，初值 0xFFFF），範圍 CMD～DATA
+ * 跟板子上 bl_proto.c、送檔.py 是同一份規格（模擬測試會逐位元組比對） */
+const BL = {
+  SOF1: 0xA5, SOF2: 0x5A, PKT: 256,
+  HELLO: 1, START: 2, DATA: 3, END: 4, RUN: 5, ACK: 6, NAK: 0x15,
+  ST: ['OK', '封包 CRC 錯', '序號不對', '長度不對', 'Flash 抹寫失敗', '整體 CRC32 不對', '還沒 START', '不認識的指令', '這個 bin 不是給 0x08004000 的']
+};
+function crc16(d, crc) {
+  crc = (crc === undefined) ? 0xFFFF : crc;
+  for (let i = 0; i < d.length; i++) {
+    crc ^= d[i] << 8;
+    for (let b = 0; b < 8; b++) crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+  }
+  return crc;
+}
+let _c32 = null;
+function crc32(d) {
+  if (!_c32) { _c32 = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); _c32[i] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < d.length; i++) c = _c32[(c ^ d[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function u32le(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+function buildFrame(cmd, seq, data) {
+  data = data || new Uint8Array(0);
+  const f = new Uint8Array(9 + data.length);
+  f[0] = BL.SOF1; f[1] = BL.SOF2; f[2] = cmd; f[3] = seq & 255; f[4] = (seq >> 8) & 255;
+  f[5] = data.length & 255; f[6] = (data.length >> 8) & 255; f.set(data, 7);
+  const c = crc16(f.subarray(2, 7 + data.length));
+  f[7 + data.length] = c & 255; f[8 + data.length] = c >> 8;
+  return f;
+}
+/* 收封包：一次吃一個位元組；封包以外的字（板子印的文字）交給 onText */
+class FrameParser {
+  constructor(onText) { this.onText = onText || (() => {}); this.reset(); }
+  reset() { this.st = 0; this.buf = []; this.need = 0; }
+  feed(b) {
+    switch (this.st) {
+      case 0: if (b === BL.SOF1) this.st = 1; else this.onText(b); return null;
+      case 1: if (b === BL.SOF2) { this.st = 2; this.buf = []; } else if (b !== BL.SOF1) { this.st = 0; this.onText(BL.SOF1); this.onText(b); } return null;
+      case 2: this.buf.push(b); if (this.buf.length === 5) { this.need = this.buf[3] | (this.buf[4] << 8); if (this.need > 256) { this.st = 0; return null; } this.st = 3; } return null;
+      case 3: this.buf.push(b); if (this.buf.length === 5 + this.need + 2) {
+        this.st = 0; const n = this.buf.length; const rx = this.buf[n - 2] | (this.buf[n - 1] << 8);
+        if (crc16(this.buf.slice(0, n - 2)) !== rx) return null;
+        return { cmd: this.buf[0], seq: this.buf[1] | (this.buf[2] << 8), data: this.buf.slice(5, 5 + this.need) };
+      } return null;
+    }
+    return null;
+  }
+}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+/* 主流程。io = { write(Uint8Array), read(ms) → Uint8Array|null }，ui = { log, progress, text } */
+async function runUpdate(io, bin, ui, opt) {
+  opt = Object.assign({ helloMs: 15000, sendBootCmd: true, dataTimeout: 1000, retries: 8, badStartCrc: false }, opt || {});
+  const stats = { retries: 0, nakCrc: 0, nakSeq: 0, timeouts: 0 };
+  const parser = new FrameParser(b => ui.text && ui.text(b));
+  const frames = [];
+  async function pump(ms) {               // 讀一段時間，把收到的完整封包放進 frames
+    const chunk = await io.read(ms);
+    if (chunk) for (const b of chunk) { const f = parser.feed(b); if (f) frames.push(f); }
+  }
+  async function waitReply(cmd, seq, timeout) {   // 等「同指令、同序號」的回覆
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeout) {
+      while (frames.length) {
+        const f = frames.shift();
+        if (f.seq === seq && f.data[0] === cmd && (f.cmd === BL.ACK || f.cmd === BL.NAK)) return f;
+      }
+      await pump(Math.max(1, timeout - (Date.now() - t0)));
+    }
+    while (frames.length) { const f = frames.shift(); if (f.seq === seq && f.data[0] === cmd) return f; }
+    return null;
+  }
+  async function request(cmd, seq, data, timeout, retries) {
+    const fr = buildFrame(cmd, seq, data);
+    const name = ['', 'HELLO', 'START', 'DATA', 'END', 'RUN'][cmd];
+    for (let a = 0; a <= retries; a++) {
+      if (a > 0) stats.retries++;
+      if (cmd === BL.DATA && ui.packet) ui.packet(seq, a ? 'retry' : 'send');
+      await io.write(fr);
+      const f = await waitReply(cmd, seq, timeout);
+      if (!f) { stats.timeouts++; ui.log('等不到回覆（' + timeout + ' ms）→ 重送 ' + name + ' #' + seq); continue; }
+      if (f.cmd === BL.NAK && f.data[1] === 1) { stats.nakCrc++; ui.log('板子說封包 CRC 錯 → 重送 ' + name + ' #' + seq); continue; }
+      return f;
+    }
+    throw new Error(name + ' #' + seq + ' 重送 ' + retries + ' 次都失敗');
+  }
+  const nakText = f => BL.ST[f.data[1]] || ('狀態 ' + f.data[1]);
+  // 1) 叫應用程式進 Bootloader（範例程式認得 boot），再一直打招呼
+  if (opt.sendBootCmd) await io.write(new TextEncoder().encode('\r\nboot\r\n'));
+  ui.log('打招呼中… 若 3 秒沒反應，按一下板子的 RST 鍵');
+  const hello = buildFrame(BL.HELLO, 0);
+  const t0 = Date.now(); let info = null;
+  while (Date.now() - t0 < opt.helloMs && !info) {
+    await io.write(hello);
+    const t1 = Date.now();
+    while (Date.now() - t1 < 100 && !info) {
+      await pump(100 - (Date.now() - t1));
+      while (frames.length) { const f = frames.shift(); if (f.cmd === BL.ACK && f.data[0] === BL.HELLO) { info = f; break; } }
+    }
+  }
+  if (!info) throw new Error('沒有找到 Bootloader（按住 K1 再按 RST 也可以強制進入）');
+  const d = info.data; const base = (d[4] | d[5] << 8 | d[6] << 16 | d[7] << 24) >>> 0; const max = (d[8] | d[9] << 8 | d[10] << 16 | d[11] << 24) >>> 0;
+  ui.log('找到 Bootloader v' + d[2] + '.' + d[3] + '，應用程式起點 0x' + base.toString(16).toUpperCase() + '，最大 ' + (max / 1024).toFixed(0) + ' KB');
+  await sleep(150); while (await io.read(20)) { /* 丟掉多餘的 HELLO 回覆 */ } parser.reset(); frames.length = 0;
+  if (bin.length > max) throw new Error('檔案 ' + bin.length + ' 位元組，超過 ' + max);
+  // 2) START：長度＋整體 CRC32
+  const c32 = crc32(bin);
+  ui.log('檔案 ' + bin.length + ' 位元組，CRC32 = 0x' + c32.toString(16).toUpperCase().padStart(8, '0'));
+  let f = await request(BL.START, 0, new Uint8Array([...u32le(bin.length), ...u32le(opt.badStartCrc ? (c32 ^ 1) : c32)]), 2000, 5);
+  if (f.cmd !== BL.ACK) throw new Error('START 被拒：' + nakText(f));
+  // 3) DATA：一包 256
+  const n = Math.ceil(bin.length / BL.PKT);
+  if (ui.start) ui.start(n);
+  let seq = 0;
+  while (seq < n) {
+    f = await request(BL.DATA, seq, bin.subarray(seq * BL.PKT, Math.min(bin.length, (seq + 1) * BL.PKT)), opt.dataTimeout, opt.retries);
+    if (f.cmd === BL.ACK) { if (ui.packet) ui.packet(seq, 'ok'); seq++; ui.progress(seq, n); continue; }
+    if (f.data[1] === 2) { stats.nakSeq++; const want = f.data[2] | (f.data[3] << 8); ui.log('板子要第 ' + want + ' 包 → 跳過去'); seq = want; continue; }
+    throw new Error('第 ' + seq + ' 包失敗：' + nakText(f));
+  }
+  // 4) END：板子驗整體 CRC32，對了才寫有效標記
+  f = await request(BL.END, 0, null, 5000, 3);
+  if (f.cmd !== BL.ACK) throw new Error('END 被拒：' + nakText(f));
+  ui.log('板子驗過 CRC32，已寫入「有效」標記');
+  // 5) RUN：重開去跑新程式
+  try { await request(BL.RUN, 0, null, 1000, 2); } catch (e) { ui.log('RUN 沒回覆（板子可能已經重開）'); }
+  ui.log('完成：重送 ' + stats.retries + ' 次（逾時 ' + stats.timeouts + '、CRC 錯 ' + stats.nakCrc + '）');
+  return stats;
+}
+
+
+/* ===== Web Serial 包裝：把串流變成 read(ms)／write() ===== */
+class WebSerialIO {
+  constructor(port) { this.port = port; this.q = []; this.w = null; }
+  async open() {
+    await this.port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
+    await this.port.setSignals({ dataTerminalReady: false, requestToSend: false });   // 不要動 BOOT0、NRST
+    this.reader = this.port.readable.getReader(); this.writer = this.port.writable.getWriter(); this.loop();
+  }
+  async loop() {
+    try { for (;;) { const { value, done } = await this.reader.read(); if (done) break; if (value) { this.q.push(value); if (this.w) { const f = this.w; this.w = null; f(); } } } } catch (e) { }
+  }
+  async read(ms) {
+    if (this.q.length) return this.q.shift();
+    await new Promise(r => { const t = setTimeout(() => { this.w = null; r(); }, ms); this.w = () => { clearTimeout(t); r(); }; });
+    return this.q.length ? this.q.shift() : null;
+  }
+  async write(u8) { await this.writer.write(u8); }
+  async close() { try { await this.reader.cancel(); } catch (e) { } try { this.reader.releaseLock(); this.writer.releaseLock(); } catch (e) { } try { await this.port.close(); } catch (e) { } }
+}
+let tPort = null, tBin = null, tBusy = false, tLine = '';
+function tLog(s) { const e = $('t_log'); e.textContent += s + '\n'; e.scrollTop = 1e9; }
+function tText(b) { if (b === 13) return; const e = $('t_txt'); if (b === 10) { e.textContent += tLine + '\n'; tLine = ''; e.scrollTop = 1e9; } else if (b >= 32 && b < 127) tLine += String.fromCharCode(b); }
+if (!('serial' in navigator)) { $('t_nosup').style.display = 'block'; }
+async function tSelPort() {
+  if (!('serial' in navigator)) return;
+  try { tPort = await navigator.serial.requestPort(); const i = tPort.getInfo();
+    $('t_port').textContent = '已選（USB ' + (i.usbVendorId || 0).toString(16).padStart(4, '0') + ':' + (i.usbProductId || 0).toString(16).padStart(4, '0') + (i.usbVendorId === 0x1a86 ? '，CH340 ✓' : '') + '）'; } catch (e) { tLog('沒有選序列埠'); }
+}
+function tSelFile(inp) {
+  const f = inp.files[0]; if (!f) return; const rd = new FileReader();
+  rd.onload = () => { tBin = new Uint8Array(rd.result); const sp = (tBin[0] | tBin[1] << 8 | tBin[2] << 16 | tBin[3] << 24) >>> 0, rv = (tBin[4] | tBin[5] << 8 | tBin[6] << 16 | tBin[7] << 24) >>> 0;
+    const okv = rv >= 0x08004000 && rv < 0x08080000;
+    $('t_bin').innerHTML = f.name + '　' + tBin.length + ' 位元組（' + Math.ceil(tBin.length / 256) + ' 包）<br>堆疊 0x' + sp.toString(16).toUpperCase() + '、重設向量 0x' + rv.toString(16).toUpperCase() + (okv ? ' <span class="ok">✓ 給 0x08004000 的</span>' : ' <span class="bad">✗ 不是給 0x08004000 的，板子會拒收</span>');
+    tGrid(Math.ceil(tBin.length / 256)); };
+  rd.readAsArrayBuffer(f);
+}
+function tGrid(n) { const g = $('t_grid'); g.innerHTML = ''; for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.style.cssText = 'width:12px;height:12px;border-radius:2px;background:#5c6670'; d.title = '#' + i; g.appendChild(d); } }
+function tCell(i, c) { const d = $('t_grid').children[i]; if (d) d.style.background = c; }
+async function tWithPort(fn) {
+  if (tBusy) return; if (!tPort) { tLog('請先選序列埠'); return; }
+  tBusy = true; const io = new WebSerialIO(tPort);
+  try { await io.open(); await fn(io); } catch (e) { tLog('✗ ' + e.message); } finally { await io.close(); tBusy = false; }
+}
+async function tStart() {
+  if (!tBin) { tLog('請先選 .bin 檔'); return; }
+  $('t_log').textContent = ''; const t0 = Date.now(); const retried = {};
+  await tWithPort(async io => {
+    const ui = { log: tLog, text: tText,
+      start: n => tGrid(n),
+      packet: (s, st) => { if (st === 'retry') retried[s] = 1; tCell(s, st === 'ok' ? (retried[s] ? '#ff5a4e' : '#4cc27a') : '#ffd84a'); },
+      progress: (d, n) => { const p = Math.round(d * 100 / n); $('t_bar').style.width = p + '%'; $('t_pct').textContent = p + ' %'; $('t_stat').textContent = d + ' / ' + n + ' 包　' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒'; } };
+    await runUpdate(io, tBin, ui, { sendBootCmd: $('t_boot').checked });
+    tLog('✓ 更新完成，下面是新程式印的字：');
+    const t1 = Date.now(); const p = new FrameParser(tText);
+    while (Date.now() - t1 < 4000) { const c = await io.read(200); if (c) for (const b of c) p.feed(b); }
+  });
+}
+async function tPulseRts() {
+  await tWithPort(async io => { await io.port.setSignals({ dataTerminalReady: false, requestToSend: true }); await sleep(100); await io.port.setSignals({ dataTerminalReady: false, requestToSend: false }); tLog('已送 RTS 脈衝（NRST 拉低 100 ms）'); const t1 = Date.now(); while (Date.now() - t1 < 2000) { const c = await io.read(200); if (c) for (const b of c) tText(b); } });
+}
+async function tMonitor() {
+  await tWithPort(async io => { tLog('監看 5 秒…'); const t1 = Date.now(); while (Date.now() - t1 < 5000) { const c = await io.read(200); if (c) for (const b of c) tText(b); } });
+}
+</script><script>
+const APP_LEN=13268, APP_SP=0x2000ffff, APP_RST=0x80060d5;
+/* ---- 1 分區圖 ---- */
+function drawMap(){const [g,W,H]=cx('cm');const kb=+$('ms').value;$('mk').textContent=kb;const pages=Math.ceil(kb/2);const cols=32,s=19,x0=14,y0=16;
+ for(let p=0;p<256;p++){const c=p%cols,r=Math.floor(p/cols);let col='#2b333b';if(p<8)col='#7fd0ff';else if(p==255)col='#ffd84a';else if(p<8+pages)col='#4cc27a';g.fillStyle=col;g.fillRect(x0+c*s,y0+r*s,s-3,s-3)}
+ txt(g,'0x0800 0000',x0,y0+8*s+16,'#7fd0ff',12);txt(g,'0x0807 F800 →',x0+31*s-90,y0+8*s+16,'#ffd84a',12,'left');txt(g,'一格 = 一頁 2 KB，一排 32 頁 = 64 KB',x0,y0+8*s+36,'#9aa5ae',13);
+ const pk=Math.ceil(kb*1024/256);const sec=pk*0.0305;$('mt').textContent=pages+' 頁、'+pk+' 包';$('mt2').textContent='估計更新時間 ≈ '+(sec<60?sec.toFixed(1)+' 秒':(sec/60).toFixed(1)+' 分')+'（每包：傳 265 位元組 23 ms ＋ 寫 128 個半字約 7 ms，每 8 包多抹一頁 20～40 ms）'}
+drawMap();
+/* ---- 2 向量表 ---- */
+const VEC=[[0x2000FFFF,0x08001171,'Bootloader：0x08000000'],[APP_SP,APP_RST,'應用程式 v1：0x08004000']];let vsel=1,vph=0;
+function vecPick(i){vsel=i;vph=0;$('vb0').classList.toggle('on',i==0);$('vb1').classList.toggle('on',i==1)}
+function hx(v){return '0x'+(v>>>0).toString(16).toUpperCase().padStart(8,'0')}
+function drawVec(){const [g,W,H]=cx('cv');const [sp,rv,name]=VEC[vsel];vph=Math.min(vph+0.012,1);txt(g,name,10,22,'#9aa5ae',14);
+ const by=[sp&255,sp>>>8&255,sp>>>16&255,sp>>>24,rv&255,rv>>>8&255,rv>>>16&255,rv>>>24];
+ by.forEach((b,i)=>{const x=10+i*62;g.fillStyle=i<4?'#4a3d0a':'#16324a';g.fillRect(x,36,56,44);txt(g,b.toString(16).toUpperCase().padStart(2,'0'),x+28,66,i<4?'#ffd84a':'#7fd0ff',20,'center');txt(g,'+'+i,x+28,96,'#9aa5ae',11,'center')});
+ txt(g,'倒過來讀（小端）',10,124,'#9aa5ae',13);
+ const a1=Math.min(1,vph*3),a2=Math.max(0,Math.min(1,vph*3-1));
+ g.globalAlpha=a1;txt(g,'MSP ← '+hx(sp),10,156,'#ffd84a',20);txt(g,'堆疊頂端（在 RAM 裡）',260,156,'#9aa5ae',13);g.globalAlpha=a2;
+ txt(g,'PC  ← '+hx(rv&~1),10,190,'#7fd0ff',20);txt(g,'最低位元 1 = Thumb，去掉才是位址',260,190,'#9aa5ae',13);
+ g.globalAlpha=Math.max(0,vph*3-2);txt(g,(vsel?'應用程式的 Reset_Handler':'Bootloader 的 Reset_Handler')+' 開始跑',10,226,'#4cc27a',16);g.globalAlpha=1;requestAnimationFrame(drawVec)}
+vecPick(1);drawVec();
+/* ---- 3 開機流程 ---- */
+const FB=[[20,20,'開機（RST）',''],[20,95,'BKP 暗號？','req'],[20,170,'按住 K1？','k1'],[20,245,'應用程式有效？','ok'],[250,245,'等 1 秒','win'],[480,245,'跳到 0x08004000','jump'],[480,120,'更新模式','upd']];
+const FL=['走到「等 1 秒」，沒收到 HELLO → 跳去應用程式（LED2 亮 1 秒）','1 秒內收到 HELLO → 留在更新模式（LED1 慢閃），電腦開始送檔','直接留在更新模式：不用等、不用檢查應用程式（強制後門）','標記被 START 抹掉、還沒寫回 → 檢查失敗 → 留在更新模式（LED0 快閃）。再送一次就好'];
+const FP=[[0,1,2,3,4,5],[0,1,2,3,4,6],[0,1,6],[0,1,2,3,6]];let fsel=0,fph=0;
+function flow(i){fsel=i;fph=0;$('fmsg').textContent=FL[i]}
+function drawFlow(){const [g,W,H]=cx('cf');fph+=0.02;const path=FP[fsel];const k=Math.min(path.length,Math.floor(fph)+1);
+ FB.forEach((b,i)=>{const on=path.slice(0,k).includes(i);g.strokeStyle=on?'#ffd84a':'#36404a';g.lineWidth=on?3:2;g.strokeRect(b[0],b[1],190,46);txt(g,b[2],b[0]+95,b[1]+29,on?'#e9ecef':'#9aa5ae',15,'center')});
+ const E=[[0,1],[1,2,'否'],[2,3,'否'],[3,4,'是'],[4,5,'沒收到'],[1,6,'是'],[2,6,'是'],[3,6,'否'],[4,6,'HELLO']];
+ E.forEach(e=>{const a=FB[e[0]],b=FB[e[1]];let x1=a[0]+95,y1=a[1]+46,x2=b[0]+95,y2=b[1];if(b[1]==a[1]){x1=a[0]+190;y1=a[1]+23;x2=b[0];y2=b[1]+23}else if(b[0]>a[0]){x1=a[0]+190;y1=a[1]+23;x2=b[0];y2=b[1]+(b[1]<a[1]?46:0)}
+  const on=path.slice(0,k).includes(e[0])&&path.slice(0,k).includes(e[1])&&path.indexOf(e[1])==path.indexOf(e[0])+1;ln(g,[[x1,y1],[x2,y2]],on?'#ffd84a':'#36404a',on?3:1.5);if(e[2])txt(g,e[2],(x1+x2)/2+4,(y1+y2)/2-4,on?'#ffd84a':'#5c6670',12)});
+ requestAnimationFrame(drawFlow)}
+flow(0);drawFlow();
+/* ---- 4 跳轉清單 ---- */
+const JS=[['周邊回重設狀態（HAL_DeInit）','應用程式初始化 USART 時，舊的中斷旗標還在 → 一開中斷就進去'],['時脈回 HSI（HAL_RCC_DeInit）','應用程式設 PLL 時 HAL 回錯誤（PLL 正被當系統時脈）→ Error_Handler 全亮'],['關中斷 __disable_irq','清理到一半有中斷進來，跳進 Bootloader 的處理函式'],['停 SysTick','改完 VTOR、應用程式還沒初始化，SysTick 就進中斷 → HAL 變數亂掉或 HardFault'],['清 NVIC 致能與掛起','Bootloader 開過的中斷在應用程式裡突然觸發，找不到處理函式'],['VTOR = 0x08004000','應用程式一進中斷就跑去 Bootloader 的向量表 → 當機（最常見！）'],['MSP = 向量表第 0 字','堆疊還在 Bootloader 用的位置，變數莫名被蓋'],['重新開中斷 __enable_irq','PRIMASK 一直是 1 → SysTick 不會進來 → HAL_Delay 永遠不回來'],['跳到重設向量（第 1 字）','—']];
+let jon=JS.map(()=>true);
+function drawJ(){$('jl').innerHTML=JS.map((s,i)=>'<li><label><input type="checkbox" '+(jon[i]?'checked':'')+' onchange="jon['+i+']=this.checked;drawJ()">'+'①②③④⑤⑥⑦⑧⑨'[i]+' '+s[0]+'</label></li>').join('');
+ const miss=JS.filter((s,i)=>!jon[i]);$('jr').innerHTML=miss.length?'<b class="bad">✗ 可能的結果：</b><br>'+miss.map(s=>'・'+s[1]).join('<br>'):'<b class="ok">✓ 應用程式就像剛開機一樣</b><br>（本課 bl_jump.c 全部都有做）'}
+drawJ();
+/* ---- 5 封包 ---- */
+let pn=-1;
+function drawPkt(){const cmd=+$('pc').value,seq=+$('pq').value&65535;let L=+$('pl').value;if(cmd==2)L=8;if(cmd==1||cmd>=4)L=0;$('pln').textContent=L;
+ const d=new Uint8Array(L);if(cmd==2){d.set([...u32le(APP_LEN),...u32le(0xA1B2C3D4)])}else for(let i=0;i<L;i++)d[i]=(i*37+11)&255;
+ const f=buildFrame(cmd,seq,d);if(pn>=0&&pn<f.length)f[pn]^=0x08;
+ const crcRx=crc16(f.subarray(2,f.length-2)),crcIn=f[f.length-2]|f[f.length-1]<<8;const col=i=>i<2?'#ff5a4e':i==2?'#ffd84a':i<5?'#7fd0ff':i<7?'#4cc27a':i<f.length-2?'#9aa5ae':'#e39be0';
+ $('pb').innerHTML=Array.from(f).map((b,i)=>'<span style="padding:2px 4px;border-radius:3px;background:#0d1012;color:'+col(i)+(i==pn?';outline:2px solid #ff5a4e':'')+'">'+b.toString(16).toUpperCase().padStart(2,'0')+'</span>').join('');
+ $('pinfo').innerHTML='整包 <b>'+f.length+'</b> 位元組，115200 傳 <b>'+(f.length*10/115.2).toFixed(1)+' ms</b><br>'+(cmd==3?'寫到位址 <b class="mono">'+hx(0x08004000+seq*256)+'</b><br>':'')+'封包帶的 CRC <b class="mono">'+crcIn.toString(16).toUpperCase().padStart(4,'0')+'</b>　板子算的 <b class="mono">'+crcRx.toString(16).toUpperCase().padStart(4,'0')+'</b><br>'+(crcRx==crcIn?'<span class="ok">✓ 一樣 → 處理、回 ACK</span>':'<span class="bad">✗ 不一樣 → 回 NAK 01，電腦重送</span>')}
+function noise(){const L=+$('pl').value;pn=pn>=0?-1:3+Math.floor(Math.random()*Math.max(4,L));drawPkt()}
+drawPkt();
+/* 封包飛行動畫：電腦在左、板子在右 */
+const SCN=[[['DATA #7','ok'],['ACK #7','back'],['DATA #8','ok'],['ACK #8','back']],[['DATA #7','bad'],['NAK 01 #7','nak'],['DATA #7','ok'],['ACK #7','back']],[['DATA #7','lost'],['… 1 秒逾時','wait'],['DATA #7','ok'],['ACK #7','back']],[['DATA #7','ok'],['ACK #7','lostb'],['… 1 秒逾時','wait'],['DATA #7（重送）','ok'],['ACK #7（寫過了，不重寫）','back']]];
+let fs=0,ft=0;function fly(i){fs=i;ft=0}
+function drawFly(){const [g,W,H]=cx('cp');ft+=0.012;const sc=SCN[fs];const step=Math.floor(ft)%(sc.length+1);const u=ft%1;
+ g.fillStyle='#2f3b46';g.fillRect(10,40,150,120);txt(g,'電腦',85,90,'#e9ecef',18,'center');txt(g,'網頁工具',85,116,'#9aa5ae',13,'center');
+ g.fillStyle='#2b333b';g.fillRect(880,40,150,120);txt(g,'白羊座',955,90,'#e9ecef',18,'center');txt(g,'Bootloader',955,116,'#9aa5ae',13,'center');
+ for(let k=0;k<sc.length;k++){const [lab,kind]=sc[k];const y=24+k*40;const done=k<step;const cur=k==step;if(!done&&!cur)continue;
+  const back=(kind=='back'||kind=='nak'||kind=='lostb');let p=cur?u:1;if(kind=='wait'){txt(g,lab,520,y+18,'#9aa5ae',15,'center');continue}
+  let xa=170,xb=870;if(back){xa=870;xb=170}const stop=(kind=='lost'||kind=='lostb')?0.5:1;const pp=Math.min(p,stop);const x=xa+(xb-xa)*pp;
+  ln(g,[[xa,y+12],[x,y+12]],kind=='bad'||kind=='nak'?'#ff5a4e':back?'#4cc27a':'#ffd84a',2);
+  g.font='12px sans-serif';const bw=Math.max(96,g.measureText(lab).width+16);g.fillStyle=kind=='bad'?'#ff5a4e':kind=='nak'?'#ff5a4e':back?'#4cc27a':'#ffd84a';g.fillRect(x-bw/2,y,bw,24);txt(g,lab,x,y+17,'#111',12,'center');
+  if((kind=='lost'||kind=='lostb')&&p>=stop)txt(g,'✕ 掉了',x+bw/2+8,y+17,'#ff5a4e',14);if(kind=='bad'&&p>=1)txt(g,'CRC 不對',790,y+17,'#ff5a4e',13,'right')}
+ requestAnimationFrame(drawFly)}
+drawFly();
+/* ---- 6 斷電滑桿 ---- */
+const SEG=[['HELLO',30,'#9aa5ae'],['START 抹標記',50,'#ff5a4e'],['DATA 寫資料（每 8 包抹一頁）',640,'#4cc27a'],['END 算 CRC32',90,'#7fd0ff'],['寫 長度/CRC/反相',110,'#ffa94d'],['MAGIC',40,'#ffd84a'],['RUN',40,'#e39be0']];
+function drawSafe(){const [g,W,H]=cx('cs');const v=+$('ss').value;let x=10,tot=SEG.reduce((a,s)=>a+s[1],0),sc=1020/tot;let which=0,acc=0;
+ SEG.forEach((s,i)=>{const w=s[1]*sc;g.fillStyle=s[2];g.globalAlpha=0.85;g.fillRect(x,40,w-2,50);g.globalAlpha=1;txt(g,s[0],x+w/2,120+(i%2)*22,s[2],13,'center');if(v/1000*tot>=acc)which=i;acc+=s[1];x+=w});
+ const cx_=10+v/1000*1020;ln(g,[[cx_,20],[cx_,100]],'#ffffff',3);txt(g,'⚡ 斷電',cx_,16,'#ffffff',14,'center');
+ let m;if(which==0)m='<span class="ok">舊程式還是有效</span>：重開照跑舊的（還沒動到 Flash）';else if(which<=4)m='<span class="y">標記已被抹掉、新標記還沒寫完</span> → 重開檢查失敗 → <b>留在 Bootloader</b>（LED0 快閃）→ 再送一次';else if(which==5)m='MAGIC 這 2 個半字還沒寫完 → 標記不完整 → <b>留在 Bootloader</b>（模擬：寫 7/8 個半字斷電 → 仍無效）';else m='<span class="ok">新程式已有效</span>：重開 1 秒後跳去新程式';
+ $('smsg').innerHTML=m}
+drawSafe();
+/* ---- 9 接線圖 ---- */
+(function(){const [g,W,H]=cx('cw');g.fillStyle='#16324a';g.fillRect(20,40,490,170);txt(g,'白羊座 DRG ST-2',170,70,'#e9ecef',16,'center');
+ g.fillStyle='#2f3b46';g.fillRect(40,150,70,40);txt(g,'USB1',75,175,'#e9ecef',14,'center');ln(g,[[0,170],[40,170]],'#e9ecef',4);txt(g,'電腦',2,160,'#9aa5ae',12);
+ for(let i=0;i<4;i++){for(let j=0;j<2;j++){g.fillStyle='#b8bec4';g.fillRect(380+i*28,90+j*28,14,14)}}txt(g,'J8',360,84,'#ffd84a',14);
+ txt(g,'1',387,84,'#9aa5ae',11,'center');txt(g,'3',415,84,'#9aa5ae',11,'center');txt(g,'5',443,84,'#9aa5ae',11,'center');txt(g,'7',471,84,'#9aa5ae',11,'center');
+ ln(g,[[415,97],[415,70],[443,70],[443,97]],'#4cc27a',4);txt(g,'3V3↔BOOT0（只有第一次）',340,160,'#4cc27a',14);txt(g,'再按 RST → 用 UART 燒',340,185,'#9aa5ae',13);
+ g.fillStyle='#ff5a4e';g.beginPath();g.arc(250,175,10,0,7);g.fill();txt(g,'RST',268,180,'#ff5a4e',13)})();
+</script></body></html>

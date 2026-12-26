@@ -1,0 +1,219 @@
+{
+ "id": "bb-L8",
+ "title": "第 8 關　產生 A/B 相",
+ "stage": "階段三　編碼器核心（第 8～10 關）",
+ "minutes": 60,
+ "goal": "用 TIM2 兩個通道產生相差 90° 的 A/B 相，改設定就能調轉速。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "A0（PA0）＝TIM2_CH1、A1（PA1）＝TIM2_CH2，計時器的「比對時翻轉」功能可以直接讓這兩腳出方波，CPU 完全不用管。TIM2 是 32 位元，計數上限可以到 42 億，很慢的轉速也不用改預除頻。",
+   "src": "本課程第 8 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "比對時翻轉怎麼做出 90°",
+   "body": "計數器從 0 數到計數上限再回 0（一輪）。通道 1 比較值 0、通道 2 比較值放一半：數到 0 時 A 翻、數到一半時 B 翻，每輪各翻一次，兩輪才是一個完整方波，所以 B 比 A 晚四分之一週期＝90°。\n腳是計時器硬體在翻，CPU 去做別的事也不會讓波形抖；改轉速時開了預載，新的上限、比較值要等這一輪數完（更新事件）才一起生效。",
+   "src": "stm32l4xx_hal_tim.h TIM_OCMODE_TOGGLE；stm32l432xx.h TIM_CCMR1_OC1PE、TIM_CR1_ARPE"
+  },
+  {
+   "h": "這關學到",
+   "body": "計時器出波；預除頻與計數上限；A 相頻率＝PPR × 轉速 ÷ 60（例：1000 PPR、300 rpm＝5kHz，計數上限 99）。",
+   "plc": "計時器硬體出波＝PLC 定位模組自己出脈波，不吃掃描時間。"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "TIM2->CCMR1",
+   "bits": "OC1M（bit6:4）＝011 比對時翻轉；OC1PE（bit3）＝1 比較值預載",
+   "why": "TIM_OCMODE_TOGGLE；預載讓新比較值等更新事件才生效",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）；stm32l4xx_hal_tim.h TIM_OCMODE_TOGGLE"
+  },
+  {
+   "reg": "TIM2->CR1",
+   "bits": "ARPE（bit7）＝1 計數上限預載",
+   "why": "改轉速時新上限等這一輪數完才換，波形不會抖",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）"
+  },
+  {
+   "reg": "TIM2->ARR",
+   "bits": "L432 只有 TIM2 是 32 位元",
+   "why": "IS_TIM_32B_COUNTER_INSTANCE 只列 TIM2，所以很慢的轉速也放得下",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）"
+  }
+ ],
+ "why": [],
+ "mods": [
+  {
+   "want": "先看得到慢慢閃",
+   "how": "TIM2 Prescaler／Counter Period 照課程 79／499999 → 1 Hz；Channel 2 Pulse 放一半 250000"
+  },
+  {
+   "want": "換 PPR 或轉速",
+   "how": "計數上限＝30,000,000 ÷（PPR × rpm）− 1，比較值 2＝（上限＋1）÷ 2，上限不小於 24（20 kHz）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "PPR 1000、300 rpm，A 相頻率是多少？計數上限要填多少？",
+   "hint": "頻率＝PPR × rpm ÷ 60；上限＝30,000,000 ÷（PPR × rpm）− 1",
+   "answer": "1000 × 300 ÷ 60 ＝ 5000 Hz；上限＝30,000,000 ÷ 300,000 − 1 ＝ 99。",
+   "answer_code": ""
+  },
+  {
+   "q": "A 相上限 20 kHz 時，計數上限最小是多少？",
+   "hint": "把 20000 Hz 代回頻率公式",
+   "answer": "1,000,000 ÷（上限＋1）÷ 2 ＝ 20000 → 上限＋1 ＝ 25 → 上限 24，跟課程寫的一樣。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "1Hz 時看到 A、B 交錯亮",
+  "邏輯分析儀量到 90° 相差、頻率跟算的一樣",
+  "邏輯分析儀：A、B 頻率一樣，B 落後 A 四分之一週期",
+  "改 PPR 或 rpm 後頻率＝PPR × rpm ÷ 60",
+  "改轉速時 LED 不抖"
+ ],
+ "faq": [
+  {
+   "q": "兩相沒差 90°",
+   "a": "通道 2 的比較值沒設一半。",
+   "tags": [
+    "第8關"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "頻率差 2 倍",
+   "a": "翻轉模式要兩個計數週期才是一個完整方波。",
+   "tags": [
+    "第8關"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "改轉速時 LED 抖一下",
+   "a": "沒開預載。",
+   "tags": [
+    "LED",
+    "預載"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "LED 都不亮了",
+   "a": "PA0／PA1 改成 TIM2_CH1／CH2 後要呼叫 HAL_TIM_OC_Start 兩個通道；只開計時器不開通道，腳不會動。",
+   "tags": [
+    "TIM2",
+    "LED"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "邏輯分析儀量到的頻率是算的一半",
+   "a": "翻轉模式每數完一輪只翻一次，一個完整方波要兩輪：頻率＝計時器每秒計數 ÷（上限＋1）÷ 2。",
+   "tags": [
+    "頻率",
+    "邏輯分析儀"
+   ],
+   "where": "deep"
+  }
+ ],
+ "wiring": {
+  "summary": "不用新線：第 3 關接在 A0、A1 的 LED 改由 TIM2 硬體翻轉。有邏輯分析儀就夾 A0、A1、GND。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "A0／PA0 ★",
+    "to": "1kΩ → LED A（A 相） 長腳（綠線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED A（A 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "A1／PA1 ★",
+    "to": "1kΩ → LED B（B 相） 長腳（黃線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED B（B 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "D0／PA10 ★",
+    "to": "1kΩ → LED Z（Z 相） 長腳（紫線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "LED Z（Z 相） 短腳",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   },
+   {
+    "mcu": "右排 GND",
+    "to": "GND 軌（黑線）",
+    "kind": "breadboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA0（A0）",
+      "b": "TIM2_CH1 → A 相 LED",
+      "note": "比對時翻轉"
+     },
+     {
+      "a": "PA1（A1）",
+      "b": "TIM2_CH2 → B 相 LED",
+      "note": "比較值放一半 → 差 90°"
+     }
+    ],
+    "caption": "線不動，只把腳位功能從 GPIO 改成 TIM2"
+   }
+  ],
+  "breadboard": [
+   "1. 接線表第 1 條：A0／PA0 ★ → 1kΩ → LED A（A 相） 長腳，綠線",
+   "2. 接線表第 2 條：LED A（A 相） 短腳 → GND 軌，黑線",
+   "3. 接線表第 3 條：A1／PA1 ★ → 1kΩ → LED B（B 相） 長腳，黃線",
+   "4. 接線表第 4 條：LED B（B 相） 短腳 → GND 軌，黑線",
+   "5. 接線表第 5 條：D0／PA10 ★ → 1kΩ → LED Z（Z 相） 長腳，紫線",
+   "6. 接線表第 6 條：LED Z（Z 相） 短腳 → GND 軌，黑線",
+   "7. 接線表第 7 條：右排 GND → GND 軌，黑線"
+  ],
+  "parts": [
+   {
+    "name": "邏輯分析儀",
+    "spec": "",
+    "qty": 1,
+    "note": "準備好的工具／材料（多數人手邊已有）"
+   }
+  ],
+  "operate": [
+   "CubeMX 設定：腳位圖上點 PA0／PA1（腳位功能）→ TIM2_CH1／TIM2_CH2（從 GPIO 改過來）",
+   "CubeMX 設定：Timers → TIM2 → Clock Source（時脈來源）→ Internal Clock（內部時脈）",
+   "CubeMX 設定：TIM2 → Channel1／Channel2（通道 1、2）→ Output Compare CH1／CH2（輸出比較）",
+   "CubeMX 設定：TIM2 Parameter → Prescaler／Counter Period（預除頻／計數上限）→ 79／499999（先做慢速 1Hz）",
+   "CubeMX 設定：TIM2 Parameter → auto-reload preload（自動重載預載）→ Enable（改轉速時不跳）",
+   "CubeMX 設定：Output Compare Channel 1 → Mode／Pulse／Output compare preload（通道 1 模式／比較值／預載）→ Toggle on match（比對時翻轉）／0／Enable",
+   "CubeMX 設定：Output Compare Channel 2 → Mode／Pulse／Output compare preload（通道 2 模式／比較值／預載）→ Toggle on match／250000（一半）／Enable",
+   "產生程式後，在 main 裡啟動兩個通道（HAL_TIM_OC_Start，通道 1、2 各一次）。",
+   "燒錄，看 LED A、B 是不是輪流亮，而且 B 比 A 慢四分之一圈。",
+   "自己推公式：計時器每秒數 80MHz ÷（79＋1）＝100 萬下，A 相頻率＝1,000,000 ÷（計數上限＋1）÷ 2。",
+   "再寫一個函式：輸入 PPR 和轉速，算出計數上限＝30,000,000 ÷（PPR × rpm）− 1，比較值 2＝（計數上限＋1）÷ 2。改轉速只改這兩個值。",
+   "先把 A 相頻率上限定在 20kHz（計數上限不小於 24），第 9 關每半個週期要進一次中斷。"
+  ]
+ },
+ "figs": [
+  "bb/L3.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 8 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對",
+  "stm32l432xx.h、stm32l4xx_hal_gpio.h／stm32l4xx_hal_tim.h（意法半導體官方原始碼）：暫存器位元核對"
+ ]
+}

@@ -1,0 +1,269 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 5 課　SLMP：STM32 直接讀寫三菱 PLC</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.pk{display:flex;flex-wrap:wrap;gap:3px;font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.pk span{padding:4px 5px;border-radius:4px;font-size:14px;cursor:pointer;color:#111;min-width:26px;text-align:center}
+.pk span small{display:block;font-size:10px;color:#222;line-height:11px}
+.f1{background:#7fd0ff}.f2{background:#ffd84a}.f3{background:#4cc27a}.f4{background:#ffa94d}.f5{background:#e39be0}.f6{background:#ff8a80}.f7{background:#b0bec5}
+select,input[type=text],input[type=number],textarea{background:#0d1012;color:#e9ecef;border:1px solid #4b5a68;border-radius:6px;padding:5px 8px;font-size:15px}
+textarea{width:100%;font-family:monospace}
+.kv td:first-child{white-space:nowrap;color:var(--y)}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+
+function hx(a){return a.map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ')}
+function pk(id,fields){ /* fields: [[bytes,class,label,desc]] */ const el=$(id);el.innerHTML='';fields.forEach(f=>{f[0].forEach((b,i)=>{const s=document.createElement('span');s.className=f[1];s.innerHTML=b.toString(16).toUpperCase().padStart(2,'0')+(i==0?'<small>'+f[2]+'</small>':'<small>&nbsp;</small>');s.title=f[3]||f[2];s.onclick=()=>{const t=$(id+'_t');if(t)t.textContent=f[2]+'：'+(f[3]||'')};el.appendChild(s)})})}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI＋乙太網 · 第 5 課</div><h1>第 5 課　SLMP：STM32 直接讀寫三菱 PLC</h1><div class="goal"><span>做出：H563 每 200 ms 讀 FX5U 的 D0～D9、按 B1 寫 D100，LED 跟著 D0 亮</span><span>學會：SLMP 3E 二進位封包逐位元組、0401/1401、軟元件代碼、結束代碼、GX Works3 設定</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#tool">組一包</a><a href="#fmt">欄位</a><a href="#gx">GX Works3</a><a href="#diy">自己寫</a><a href="#dbg">除錯</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#burn">燒錄</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>SLMP：H563 當「用戶端」主動去問 FX5U，PLC 在 END 處理時回答</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="ct" width="720" height="260"></canvas>
+<label>PLC 掃描時間 <b id="scv"></b> ms <input type="range" id="scan" min="1" max="40" value="10" oninput="drawT()"></label></div>
+<div class="col"><div class="card">SLMP 是三菱的乙太網通訊協定（3E 框架 = MC 協定 QnA 3E 一樣的格式，SLMP篇 §1.1 p.9）。<br><br>
+<b>半雙工</b>：送一包、收到回應才能送下一包（§2.3 p.13）。<br><b>PLC 在 END 處理時才回</b>（§2.4 p.14）→ 回應時間 ≈ 掃描時間＋網路。<br><br>
+H563：每 200 ms 讀 D0～D9（0401），按 B1 寫 D100（1401）。LD1～LD3 顯示 D0 的 bit0～2。</div>
+<div class="tip">跟 PLC 對照：就像 GOT 去讀 PLC。PLC 不用寫任何通訊程式，只要在參數開 SLMP 連線。</div></div></div></section>
+
+<section id="tool"><h2><span class="n">2</span>組一包 SLMP（3E 二進位）—— 每個位元組都點得開</h2>
+<div class="row"><div class="col"><label>指令 <select id="cm" onchange="sb()"><option value="r">0401 批量讀取</option><option value="w">1401 批量寫入</option></select></label>
+<label>單位 <select id="un" onchange="sb()"><option value="w">字（子指令 0000）</option><option value="b">位（子指令 0001）</option></select></label>
+<label>軟元件 <select id="dv" onchange="sb()"><option value="A8">D 資料暫存器 A8</option><option value="90">M 內部繼電器 90</option><option value="9C">X 輸入 9C（8 進位編號）</option><option value="9D">Y 輸出 9D</option><option value="B4">W 鏈接暫存器 B4</option><option value="A0">B 鏈接繼電器 A0</option><option value="92">L 鎖存繼電器 92</option><option value="C2">TN 計時器現在值 C2</option></select></label>
+<label>起始編號 <input type="number" id="st" value="0" min="0" style="width:100px" oninput="sb()"></label>
+<label>點數 <input type="number" id="pt" value="10" min="1" max="960" style="width:90px" oninput="sb()"></label>
+<label>寫入值（逗號分開；位單位填 0/1）<input type="text" id="wv" value="42" oninput="sb()"></label>
+<p><button class="btn" onclick="ex(1)">手冊例：讀 M100～107</button> <button class="btn" onclick="ex(2)">手冊例：讀 T100～102</button> <button class="btn" onclick="ex(3)">手冊例：寫 D100～102</button></p></div>
+<div class="col" style="flex:2"><h3>請求（H563 → FX5U）共 <b id="ln"></b> 位元組</h3><div class="pk" id="sq"></div><p class="m" id="sq_t">點一個位元組看說明</p>
+<p class="mono" id="sx"></p><div class="tip">SLMP 的 2 位元組數值都是<b>低位元組在前</b>（小端，跟 Modbus 相反）：D100 的 100 = 0x000064 → 送 <b>64 00 00</b>。</div></div></div>
+<h3>解析回應（貼上 Wireshark 抓到的 16 進位）</h3>
+<textarea id="rp" rows="2" oninput="rb()">D0 00 00 FF FF 03 00 08 00 00 00 34 12 02 00 EF 1D</textarea><div class="pk" id="rr"></div><p class="m" id="rr_t"></p><p id="rm" class="big"></p></section>
+
+<section id="fmt"><h2><span class="n">3</span>欄位一覽（照手冊）</h2><table><tr><th>欄位</th><th>位元組</th><th>本課的值</th><th>意思</th><th>手冊</th></tr>
+<tr><td>副標頭</td><td>2</td><td class="mono">50 00 / 回 D0 00</td><td>請求 / 回應（ASCII 模式是 "5000"/"D000"）</td><td>p.17</td></tr>
+<tr><td>請求目標網路編號、站號</td><td>1+1</td><td class="mono">00 FF</td><td>連線的那台本身</td><td>p.22</td></tr>
+<tr><td>請求目標模組 I/O 編號</td><td>2</td><td class="mono">FF 03</td><td>03FF = 本站 CPU</td><td>p.23</td></tr>
+<tr><td>請求目標多點站號</td><td>1</td><td class="mono">00</td><td>FX5 不能多點，固定 00</td><td>p.24</td></tr>
+<tr><td>請求資料長</td><td>2</td><td class="mono">0C 00</td><td>從「保留」算到最後的位元組數</td><td>p.25</td></tr>
+<tr><td>保留</td><td>2</td><td class="mono">00 00</td><td>FX5 設定範圍 0000H（MC 協定叫監視計時器）</td><td>p.26</td></tr>
+<tr><td>指令、子指令</td><td>2+2</td><td class="mono">01 04 · 00 00</td><td>0401 批量讀取、字單位</td><td>p.44</td></tr>
+<tr><td>起始軟元件編號</td><td>3</td><td class="mono">00 00 00</td><td>D0（3 位元組，低位先）</td><td>p.45</td></tr>
+<tr><td>軟元件代碼</td><td>1</td><td class="mono">A8</td><td>D</td><td>p.42</td></tr>
+<tr><td>軟元件點數</td><td>2</td><td class="mono">0A 00</td><td>10 點（字單位最多 960，二進位）</td><td>p.45</td></tr>
+<tr><td>結束代碼（回應）</td><td>2</td><td class="mono">00 00</td><td>0 = 正常；不是 0 後面跟出錯資訊 9 位元組</td><td>p.20、p.26</td></tr></table></section>
+
+<section id="gx"><h2><span class="n">4</span>GX Works3 端怎麼設（PLC 不用寫通訊程式）</h2>
+<ol class="steps"><li>導覽 <span class="ui">參數</span> → <span class="ui">FX5UCPU</span> → <span class="ui">模組參數</span> → <span class="ui">乙太網埠</span> → <span class="ui">基本設置</span>：IP <b>192.168.3.250</b>、子網路遮罩 255.255.255.0</li>
+<li>同一頁 <span class="ui">通信數據代碼</span> 選 <b><span class="ui">二進制</span></b>（SLMP篇 p.17 指出設定位置；選 ASCII 回應會變 "D000…" 文字，本程式會判成格式錯）</li>
+<li><span class="ui">對象設備連接配置設置</span> → <span class="ui">詳細設置</span>：設備一覽拖 <span class="ui">SLMP連接設備</span> 到左邊，<span class="ui">協議</span> <b>TCP</b>、<span class="ui">端口號</span>（本站）<b>5000</b> → <span class="ui">反映設置並關閉</span></li>
+<li><span class="ui">應用</span> → <span class="ui">寫入至可編程控制器</span>（參數＋程式）→ <b>重新上電或 RESET</b> 參數才生效（SLMP篇 §1.1 p.9）</li>
+<li>PLC 程式只要準備資料，例如 ST：<span class="mono">D0.0 := X0;  D0.1 := X1;  D0.2 := M0;</span>　按 H563 的 B1，D100 就是按的次數</li></ol>
+<div class="warn">埠號 5000 是本課假設（自己可改，H563 的 PLC_PORT 要一起改）。步驟 3 的畫面名稱依 GX Works3 繁中版、以實際畫面為準；SLMP 連線參數的完整說明在 FX5 用戶手冊（以太網通信篇），我手上沒有這本，沒核對頁碼。</div>
+<div class="warn">從外部寫運轉中的 PLC：PLC 程式要有互鎖，通訊斷了要有安全處理（SLMP篇「設計注意事項」）。</div></section>
+
+<section id="diy"><h2><span class="n">5</span>自己寫用戶端的訣竅</h2>
+<ol class="steps"><li><b>先在電腦上把封包對到手冊範例</b>：本課單元測試把 M100～107、T100～102、D100～102 三個手冊例子逐位元組比對，全對才上板子</li>
+<li><b>收到一整包才拆</b>：回應長度在第 8、9 位元組，9＋長度 = 整包（<span class="mono">Slmp_FrameLen</span>）</li>
+<li><b>結束代碼不是 0 不要斷線</b>：只是這個指令被拒；格式錯或逾時才斷線重連</li>
+<li><b>一問一答</b>：上一包沒回之前不要送下一包（手冊規定半雙工）</li>
+<li><b>輪詢不要太快</b>：每包都要等 PLC END；200 ms 對 FX5U 很輕鬆，要更快就一次讀多點</li></ol>
+<h3>slmp_client.c：組標頭</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">uint16_t</span> build_head(<span class="k">uint8_t</span> *buf, <span class="k">uint16_t</span> cmd, <span class="k">uint16_t</span> sub, <span class="k">uint8_t</span> dev, <span class="k">uint32_t</span> start, <span class="k">uint16_t</span> points, <span class="k">uint16_t</span> extra)
+{
+  <span class="k">uint16_t</span> req_len = (<span class="k">uint16_t</span>)(2U + 2U + 2U + 3U + 1U + 2U + extra);   <span class="c">/* 保留～最後 */</span>
+
+  buf[0] = SUBHDR_REQ_0;
+  buf[1] = SUBHDR_REQ_1;
+  buf[2] = NET_NO;
+  buf[3] = PC_NO;
+  put16le(&amp;buf[4], IO_NO);
+  buf[6] = MULTIDROP_NO;
+  put16le(&amp;buf[7], req_len);
+  put16le(&amp;buf[9], RESERVED);
+  put16le(&amp;buf[11], cmd);
+  put16le(&amp;buf[13], sub);
+  buf[15] = (<span class="k">uint8_t</span>)(start &amp; 0xFFU);              <span class="c">/* 起始編號 3 位元組，低位先 */</span>
+  buf[16] = (<span class="k">uint8_t</span>)((start &gt;&gt; 8) &amp; 0xFFU);
+  buf[17] = (<span class="k">uint8_t</span>)((start &gt;&gt; 16) &amp; 0xFFU);
+  buf[18] = dev;
+  put16le(&amp;buf[19], points);
+  <span class="k">return</span> 21U;
+}</pre>
+<h3>slmp_client_nx.c：送、收、拆，錯了就斷線</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">int</span> do_request(<span class="k">uint16_t</span> len, SlmpResp *r, <span class="k">uint16_t</span> *end_code)
+{
+  <span class="k">uint16_t</span> rlen;
+
+  *end_code = 0U;
+  <span class="k">if</span> (len == 0U)
+  {
+    <span class="k">return</span> SLMP_ERR_PARAM;
+  }
+  <span class="k">if</span> (!ensure_connected())
+  {
+    <span class="k">return</span> SLMP_ERR_CONNECT;
+  }
+  rlen = transact(len);
+  <span class="k">if</span> (rlen == 0U)
+  {
+    <span class="f">SlmpNx_Close</span>();
+    <span class="k">return</span> SLMP_ERR_TIMEOUT;
+  }
+  <span class="k">if</span> ((rlen == 0xFFFFU) || !<span class="f">Slmp_ParseResp</span>(s_rx, rlen, r))
+  {
+    <span class="f">SlmpNx_Close</span>();
+    <span class="k">return</span> SLMP_ERR_FORMAT;
+  }
+  *end_code = r-&gt;end_code;
+  <span class="k">if</span> (r-&gt;end_code != 0U)
+  {
+    <span class="k">return</span> SLMP_ERR_END_CODE;                      <span class="c">/* 連線還在，只是這個指令被拒 */</span>
+  }
+  <span class="k">return</span> SLMP_OK;
+}</pre></section>
+
+<section id="dbg"><h2><span class="n">6</span>除錯：看燈、看序列埠、看封包</h2>
+<table class="kv"><tr><td>LD3 紅燈快閃</td><td>通訊失敗。序列埠每秒印 <span class="mono">SLMP ret=… end=…</span>：ret -1 連不上、-2 逾時、-3 格式錯、-4 PLC 回異常</td></tr>
+<tr><td>ret -1 連不上</td><td>FX5U 參數沒寫入／沒重新上電、埠號不同、選成 UDP、IP 不同網段</td></tr>
+<tr><td>ret -3 格式錯</td><td>通信數據代碼選成 ASCII（回應開頭 44 30 30 30 = "D000"）</td></tr>
+<tr><td>Wireshark</td><td><span class="mono">tcp.port == 5000 &amp;&amp; tcp.len &gt; 0</span>，複製 Data 貼到上面「解析回應」</td></tr>
+<tr><td>PLC 端</td><td>GX Works3 <span class="ui">診斷</span> → <span class="ui">乙太網診斷</span> 看連線狀態與錯誤</td></tr></table>
+<h3>常見結束代碼（推定，以以太網通信篇為準）</h3><table><tr><th>代碼</th><th>常見原因</th></tr>
+<tr><td class="mono">C051～C054</td><td>點數超過上限（字 960 / 位 3584）</td></tr><tr><td class="mono">C056</td><td>起始＋點數超出軟元件範圍</td></tr>
+<tr><td class="mono">C059</td><td>指令或子指令錯</td></tr><tr><td class="mono">C05B</td><td>這個軟元件不能這樣存取</td></tr>
+<tr><td class="mono">C05C</td><td>請求內容錯（例：字軟元件用位單位）</td></tr><tr><td class="mono">C061</td><td>請求資料長和實際不符</td></tr></table>
+<p class="m">SLMP篇只用 C051 當範例（p.20），並說出錯代碼請參照響應站手冊（p.26）；上表是 MC 協定常見值，沒在 FX5 手冊核對。</p></section>
+<section id="wire"><h2><span class="n">⌁</span>接線（網路線一條就通）</h2>
+<div class="row"><div class="col" style="flex:2"><svg viewBox="0 0 760 250" width="760">
+<rect x="20" y="60" width="200" height="130" rx="10" fill="#25303a" stroke="#7fd0ff"/><text x="120" y="90" fill="#e9ecef" text-anchor="middle" font-size="16">NUCLEO-H563ZI</text>
+<text x="120" y="115" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.100</text><rect x="180" y="140" width="40" height="34" fill="#888"/><text x="120" y="160" fill="#9aa5ae" text-anchor="middle" font-size="12">RJ45 CN14 · JP6 ON</text>
+<text x="120" y="182" fill="#9aa5ae" text-anchor="middle" font-size="12">USB：ST-LINK（燒錄＋序列埠）</text>
+<rect x="300" y="100" width="160" height="60" rx="8" fill="#2f3b46" stroke="#9aa5ae"/><text x="380" y="135" fill="#e9ecef" text-anchor="middle" font-size="15">交換器（HUB）</text>
+<rect x="540" y="20" width="200" height="80" rx="10" fill="#2a2a1c" stroke="#ffd84a"/><text x="640" y="52" fill="#e9ecef" text-anchor="middle" font-size="16">FX5U</text><text x="640" y="76" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.250</text>
+<rect x="540" y="150" width="200" height="80" rx="10" fill="#1c2a22" stroke="#4cc27a"/><text x="640" y="182" fill="#e9ecef" text-anchor="middle" font-size="16">電腦 / NAS</text><text x="640" y="206" fill="#4cc27a" text-anchor="middle" font-size="14">192.168.3.20 / .10</text>
+<line x1="220" y1="157" x2="300" y2="130" stroke="#7fd0ff" stroke-width="3"/><line x1="460" y1="120" x2="540" y2="60" stroke="#ffd84a" stroke-width="3"/><line x1="460" y1="140" x2="540" y2="190" stroke="#4cc27a" stroke-width="3"/></svg></div>
+<div class="col"><div class="card">① 全部設 <b>192.168.3.x</b>、子網路遮罩 <b>255.255.255.0</b>（同網段才不用路由器）<br>② 只有兩台時可以直接一條線（LAN8742A 會自動換線序 Auto-MDIX）<br>③ 電腦 IP：Windows <span class="ui">設定</span> → <span class="ui">網路和網際網路</span> → <span class="ui">乙太網路</span> → <span class="ui">IP 指派</span> <span class="ui">編輯</span> → <span class="ui">手動</span> → IPv4 開 → 192.168.3.20 / 255.255.255.0<br>④ 先 <span class="mono">ping 192.168.3.100</span>，有回才往下做</div>
+<div class="tip">Wireshark 要看到 H563↔PLC 的封包：一般交換器只把封包送給目的地，電腦看不到。用「有鏡像埠的網管交換器」，或先拿電腦代替 PLC 測。</div></div></div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><div class="tip">CubeMX 本身是英文介面，下面框起來的是畫面上的字。乙太網基礎（時脈、ETH、PHY、ThreadX/NetX Duo 怎麼長出來）在<b>第 3 課</b>講過，這裡只列和第 3 課不一樣的地方。中介軟體選項名稱若和你的 CubeMX 版本不同，以畫面為準（對照官方 Nx_UDP_Echo_Server.ioc）。</div><ol class="steps"><li><span class="ui">Board Selector</span> 選 <b>NUCLEO-H563ZI</b>，問要不要預設周邊選 <span class="ui">No</span>（自己開，比較清楚）；或直接從官方範例 <b>Nx_UDP_Echo_Server.ioc</b> 開始改（最穩，第 3 課就是這樣）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">HSE</span> 選 <span class="ui">DIGITAL BYPASS Clock Source</span>（ST-LINK 給 8 MHz，UM3115 §10.1 p.20）；<span class="ui">Clock Configuration</span> HCLK 打 <b>250</b> MHz</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> 開；<span class="ui">SYS</span> → <span class="ui">Timebase Source</span> 選 <b>TIM6</b>（SysTick 留給 ThreadX）</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；腳位自動是 PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（UM3115 §11.7 p.24），<span class="ui">NVIC</span> 勾 <span class="ui">Ethernet global interrupt</span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> <span class="ui">Asynchronous</span> 115200（PD8/PD9 = ST-LINK 虛擬 COM，UM3115 §11.5 p.22）</li><li>腳位：PB0 <span class="ui">GPIO_Output</span> 標籤 <b>LD1</b>、PF4 <b>LD2</b>、PG4 <b>LD3</b>；PC13 <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">Pull-down</span></li><li><span class="ui">Middleware and Software Packs</span> → <span class="ui">X-CUBE-AZRTOS-H5</span>：勾 <span class="ui">ThreadX</span> <span class="ui">Core</span>、<span class="ui">NetX Duo</span> <span class="ui">NX Core</span>、<span class="ui">Network Interface</span> = <span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> = <span class="ui">LAN8742</span>（官方 .ioc：VP_NETXDUO_VS_*）</li><li><span class="ui">NetX Duo</span> 參數：<span class="ui">NX_APP_MEM_POOL_SIZE</span> <b>98304</b>（96 KB）、<span class="ui">NX_APP_PACKET_POOL_SIZE</span> <b>16</b>；IP 不勾 DHCP，<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 192.168.3.100、<span class="ui">NX_APP_DEFAULT_NET_MASK</span> 255.255.255.0</li><li>本課不用加中介軟體（SLMP 寫在 TCP 用戶端 socket 上）</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> <span class="ui">STM32CubeIDE</span> → <span class="ui">GENERATE CODE</span>；把 zip 裡的檔案蓋進專案（見 放進專案說明.txt）</li></ol></section>
+<section id="burn"><h2><span class="n">⇩</span>燒錄＋看序列埠</h2><ol class="steps">
+<li>USB 接板子上的 ST-LINK 孔（STLINK-V3EC，UM3115 p.12），不用另外買燒錄器</li>
+<li>STM32CubeProgrammer 右上選 <span class="ui">ST-LINK</span> → <span class="ui">Connect</span> → <span class="ui">Erasing & Programming</span> 選 zip 最上層的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>序列埠工具開 <b>STMicroelectronics STLink Virtual COM Port</b>，115200、8、N、1：開機會印 <span class="mono">IP 192.168.3.100 ready</span></li>
+<li>紅燈 LD3 常亮不閃 = 進了 Error_Handler（初始化失敗）→ 看序列埠最後一行</li></ol></section>
+<section id="code"><h2><span class="n">7</span>本課程式（邏輯層）</h2><h3>app.c：SLMP 執行緒</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> VOID slmp_entry(ULONG arg)
+{
+  <span class="k">uint16_t</span> d[READ_POINTS];
+  <span class="k">uint16_t</span> end_code;
+  <span class="k">uint16_t</span> count_now;
+  <span class="k">uint16_t</span> count_sent = 0U;
+  <span class="k">uint32_t</span> loops = 0U;
+  <span class="k">int</span> ret;
+  <span class="k">uint8_t</span> i;
+  (<span class="k">void</span>)arg;
+
+  <span class="f">SlmpNx_Init</span>(s_ip, PLC_IP, PLC_PORT);
+  <span class="k">while</span> (1)
+  {
+    <span class="c">/* ① 批量讀取 0401：D0～D9 */</span>
+    ret = <span class="f">SlmpNx_ReadWords</span>(SLMP_DEV_D, READ_START, READ_POINTS, d, &amp;end_code);
+    <span class="f">Mc_Lock</span>();
+    g_mc.plc_end_code = end_code;
+    <span class="k">if</span> (ret == SLMP_OK)
+    {
+      <span class="k">for</span> (i = 0U; i &lt; READ_POINTS; i++)
+      {
+        g_mc.plc_d[i] = d[i];
+      }
+      g_mc.plc_ok++;
+      g_mc.plc_err = 0U;                              <span class="c">/* 連續失敗次數歸 0 */</span>
+    }
+    <span class="k">else</span>
+    {
+      g_mc.plc_err++;
+    }
+    count_now = g_mc.btn_count;
+    <span class="f">Mc_Unlock</span>();
+
+    <span class="c">/* ② 批量寫入 1401：B1 次數有變才寫 D100 */</span>
+    <span class="k">if</span> ((ret == SLMP_OK) &amp;&amp; (count_now != count_sent))
+    {
+      <span class="k">if</span> (<span class="f">SlmpNx_WriteWords</span>(SLMP_DEV_D, WRITE_START, &amp;count_now, 1U, &amp;end_code) == SLMP_OK)
+      {
+        count_sent = count_now;
+      }
+    }
+
+    <span class="c">/* ③ 每 1 秒在序列埠印一次（ST-LINK 虛擬 COM，115200） */</span>
+    loops++;
+    <span class="k">if</span> ((loops % (1000U / POLL_MS)) == 0U)
+    {
+      printf(<span class="s">"SLMP ret=%d end=%04X D0=%u D1=%u D100&lt;=%u\r\n"</span>, ret, end_code, d[0], d[1], count_sent);
+    }
+    <span class="f">tx_thread_sleep</span>(POLL_MS * NX_IP_PERIODIC_RATE / 1000U);
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">FX5U 參數：IP 192.168.3.250、二進制、SLMP連接設備 TCP 5000，寫入後重新上電</label></li><li><label><input type="checkbox">序列埠每秒印 SLMP ret=0 end=0000</label></li><li><label><input type="checkbox">PLC 改 D0 = 5 → LD1、LD3 亮</label></li><li><label><input type="checkbox">按 B1 三下 → PLC 監看 D100 = 3</label></li><li><label><input type="checkbox">拔 PLC 網路線 → LD3 快閃；插回 → 自動恢復</label></li><li><label><input type="checkbox">Wireshark 抓一包回應貼到上面解析，看到 D0～D9</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>FX5U IP 192.168.3.250（出廠值）、SLMP 埠 <b>5000 TCP</b>、通信數據代碼<b>二進制</b>——要在 GX Works3 自己設。</li><li>「保留」欄填 0000（照 FX5 手冊 p.26）。</li><li>每 200 ms 讀 D0～D9；B1 次數有變才寫 D100（不重複寫）。</li><li>LED 只看 D0 bit0～2；連續失敗時三燈關、LD3 快閃。</li><li>H563 固定 IP 192.168.3.100。</li><li>結束代碼的意思除 0000 外為推定（見上表說明）。</li><li><b>還沒在你的板子和 FX5U 上實測</b>：封包已和手冊 3 個範例逐位元組比對，並用假 PLC（電腦）跑過真 TCP 讀寫（見 驗證_4-7.txt）。</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>SLMP 概要、3E = MC 協定 QnA 3E、參數生效要重新上電</td><td>MELSEC iQ-F FX5 用戶手冊(SLMP篇)(簡中)</td><td>§1.1 p.9</td></tr><tr><td>半雙工、END 處理時回應</td><td>同上</td><td>§2.3 p.13、§2.4 p.14</td></tr><tr><td>副標頭 50 00 / D0 00、通信數據代碼設定位置</td><td>同上</td><td>§3.1 p.17</td></tr><tr><td>二進位報文範例、異常回應 C051</td><td>同上</td><td>§3.1 p.19–20</td></tr><tr><td>網路/站號、I/O 03FF、多點 00、資料長、保留、結束代碼</td><td>同上</td><td>p.22–26</td></tr><tr><td>軟元件代碼 D=A8 M=90 X=9C Y=9D W=B4</td><td>同上</td><td>§4.2 軟元件範圍 p.42</td></tr><tr><td>0401 批量讀取格式、點數上限、M100/T100 範例</td><td>同上</td><td>§4.2 p.44–47</td></tr><tr><td>1401 批量寫入、D100～D102 範例</td><td>同上</td><td>§4.2 p.48–50</td></tr><tr><td>NetX Duo TCP 用戶端 API</td><td>nx_api.h</td><td>nx_tcp_client_socket_bind/connect</td></tr><tr><td>單元測試 11 項、假 PLC 真 TCP 4 項</td><td>模擬測試_4-7</td><td>全過</td></tr></table></section>
+<script>
+function drawT(){const [g,W,H]=cx('ct');const sc=+$('scan').value;$('scv').textContent=sc;const x0=60,X=t=>x0+t*6;txt(g,'PLC',6,60,'#ffd84a');txt(g,'H563',6,200,'#7fd0ff');
+ for(let t=0,k=0;t<100;t+=sc,k++){g.fillStyle=k%2?'#2f3b46':'#25303a';g.fillRect(X(t),40,sc*6,30);g.fillStyle='#ffa94d';g.fillRect(X(t+sc)-3,40,3,30)}txt(g,'橘線 = END 處理',X(0),30,'#ffa94d',12);
+ const send=8;const end=Math.ceil((send+1)/sc)*sc;ln(g,[[X(send),180],[X(send+1),75]],'#7fd0ff',2);txt(g,'請求',X(send)-10,198,'#7fd0ff',12);
+ ln(g,[[X(end),75],[X(end+1),180]],'#4cc27a',2);txt(g,'回應',X(end+1),198,'#4cc27a',12);txt(g,'等 END：'+(end-send)+' ms',X(send),230,'#e9ecef',14);
+ const send2=end+3;const end2=Math.ceil((send2+1)/sc)*sc;if(X(end2)<W-20){ln(g,[[X(send2),180],[X(send2+1),75]],'#7fd0ff',2);ln(g,[[X(end2),75],[X(end2+1),180]],'#4cc27a',2);txt(g,'下一包要等上一包回來才送',X(send2),250,'#9aa5ae',12)}}drawT();
+const DN={'A8':'D','90':'M','9C':'X','9D':'Y','B4':'W','A0':'B','92':'L','C2':'TN'};
+function le16(v){return [v&255,(v>>8)&255]}
+function sb(){const cm=$('cm').value,un=$('un').value,dv=parseInt($('dv').value,16),stv=+$('st').value,pt=+$('pt').value;
+ let data=[];if(cm=='w'){const v=$('wv').value.split(',').map(x=>+x||0);if(un=='w'){for(let i=0;i<pt;i++)data.push(...le16(v[i]||0))}else{for(let i=0;i<pt;i+=2)data.push(((v[i]?1:0)<<4)|(v[i+1]?1:0))}}
+ const body=[...le16(cm=='r'?0x0401:0x1401),...le16(un=='w'?0:1),stv&255,(stv>>8)&255,(stv>>16)&255,dv,...le16(pt),...data];const len=2+body.length;
+ const F=[[[0x50,0],'f1','副標頭','50 00 = 請求（二進位）'],[[0],'f7','網路編號','00 = 連線站'],[[0xFF],'f7','站號','FF = 連線站'],[[0xFF,3],'f7','I/O 編號','03FF = 本站 CPU（小端 FF 03）'],[[0],'f7','多點站號','00'],[le16(len),'f2','請求資料長','保留～最後 = '+len+' 位元組'],[[0,0],'f7','保留','FX5 固定 0000'],[body.slice(0,2),'f4','指令',cm=='r'?'0401 批量讀取':'1401 批量寫入'],[body.slice(2,4),'f4','子指令',un=='w'?'0000 字單位':'0001 位單位'],[body.slice(4,7),'f5','起始編號',DN[$('dv').value]+stv+'（3 位元組小端）'],[[dv],'f3','軟元件代碼',DN[$('dv').value]+' = '+$('dv').value+'H'],[body.slice(8,10),'f6','點數',pt+' 點'],[data,'f2','寫入資料',un=='w'?'每字 2 位元組、低位先':'每點 4 位元，第 1 點在高半位元組']].filter(f=>f[0].length);
+ pk('sq',F);const all=[0x50,0,0,0xFF,0xFF,3,0,...le16(len),0,0,...body];$('ln').textContent=all.length;$('sx').textContent=hx(all);
+ let warn='';if(un=='w'&&(pt<1||pt>960))warn='字單位點數 1～960';if(un=='b'&&(pt<1||pt>3584))warn='位單位點數 1～3584';if(warn)$('sx').innerHTML+='<br><span class="bad">'+warn+'（p.45）</span>'}
+function ex(n){if(n==1){$('cm').value='r';$('un').value='b';$('dv').value='90';$('st').value=100;$('pt').value=8}if(n==2){$('cm').value='r';$('un').value='w';$('dv').value='C2';$('st').value=100;$('pt').value=3}if(n==3){$('cm').value='w';$('un').value='w';$('dv').value='A8';$('st').value=100;$('pt').value=3;$('wv').value='6549,4610,4400'}sb()}
+function rb(){const b=$('rp').value.trim().split(/[\s,]+/).filter(x=>x).map(x=>parseInt(x,16));if(b.length<11||b.some(isNaN)){$('rm').innerHTML='<span class="bad">至少 11 個位元組</span>';return}
+ const len=b[7]|(b[8]<<8),ec=b[9]|(b[10]<<8),d=b.slice(11);const ok=b[0]==0xD0&&b[1]==0;
+ pk('rr',[[b.slice(0,2),ok?'f1':'f6','副標頭',ok?'D0 00 = 回應':'不是 D0 00（ASCII 模式？）'],[b.slice(2,7),'f7','網路/站/IO/多點','照抄請求'],[b.slice(7,9),'f2','回應資料長',len+' 位元組（結束代碼＋資料）'],[b.slice(9,11),ec?'f6':'f3','結束代碼',ec?'異常 '+ec.toString(16).toUpperCase():'0000 正常'],[d,ec?'f6':'f5',ec?'出錯資訊':'資料',ec?'網路、站、IO、多點、指令、子指令':'小端']]);
+ let m='';if(!ok)m='<span class="bad">副標頭錯</span>';else if(len!=b.length-9)m='<span class="bad">長度欄 '+len+'，實際 '+(b.length-9)+'</span>';else if(ec)m='<span class="bad">異常結束 '+ec.toString(16).toUpperCase()+'H</span>';else{let w=[];for(let i=0;i+1<d.length;i+=2)w.push(d[i]|(d[i+1]<<8));m='<span class="ok">正常</span>　字：'+w.join(', ')+'　｜ 若是位單位：'+d.map(x=>((x>>4)&1)+''+(x&1)).join('')}$('rm').innerHTML=m}
+sb();rb();
+</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 格式與數值對照意法半導體官方範例／原始碼與三菱 FX5 手冊（頁碼見「出處」）</div></main>
+</body></html>

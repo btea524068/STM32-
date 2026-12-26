@@ -1,0 +1,168 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 5 課　PWM 呼吸燈＋蜂鳴器發聲</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 5 課</div><h1>第 5 課　PWM 呼吸燈＋蜂鳴器發聲</h1><div class="goal"><span>做出：呼吸燈、按鍵彈音階</span><span>學會：PWM 原理、CCR 與極性、查腳位功能、硬體 PWM 不能用時改中斷</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">PWM</a><a href="#pin">查腳位</a><a href="#beep">蜂鳴器</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>PWM：開關得夠快，眼睛只看到「平均」</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="700" height="220"></canvas></div>
+<div class="col"><label>CCR3（亮度）：<b id="dv"></b> / 1000</label><input type="range" id="duty" min="0" max="1000" value="300" oninput="draw1()">
+<div id="led" style="width:90px;height:90px;border-radius:50%;margin:16px auto;background:#ffd84a"></div>
+<p class="m" style="text-align:center">1 kHz：一秒開關 1000 次，眼睛看不到閃</p></div></div>
+<div class="card">計數器從 0 數到 999（ARR）一直重複。<b class="y">CNT &lt; CCR3</b> 時輸出「有效」，其餘「無效」（PWM 模式 1）。LED 是低電位亮，所以極性設<b>低有效</b> → CCR3 越大越亮。改 CCR3 不用動 CPU，計時器自己產生波形。</div></section>
+
+<section id="pin"><h2><span class="n">2</span>先查腳位能做什麼（最重要的訣竅）</h2>
+<table><tr><th>白羊座用途</th><th>腳位</th><th>這支腳能接的功能（CubeMX 腳位資料）</th><th>結論</th></tr>
+<tr><td>LED0</td><td>PB0</td><td>ADC12_IN8、<b class="ok">TIM3_CH3</b>、TIM1_CH2N、TIM8_CH2N</td><td class="ok">可以硬體 PWM</td></tr>
+<tr><td>蜂鳴器</td><td>PC3</td><td>ADC123_IN13（只有類比）</td><td class="bad">沒有計時器通道 → 用中斷翻腳</td></tr>
+<tr><td>旋鈕 A／B</td><td>PA2／PC7</td><td>TIM2_CH3、TIM5_CH3／TIM3_CH2、TIM8_CH2</td><td class="y">第 7 課再說</td></tr></table>
+<div class="tip">CubeMX 腳位圖上直接<b>左鍵點腳位</b>，跳出來的清單就是它能做的事。先查再設計，不要接好線才發現做不到。</div></section>
+
+<section id="beep"><h2><span class="n">3</span>無源蜂鳴器：給方波才會響，頻率 = 音高</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c2" width="700" height="240"></canvas></div>
+<div class="col"><label>頻率：<b id="fv"></b> Hz</label><input type="range" id="fq" min="200" max="4000" value="1000" oninput="draw2()">
+<p class="mono">半週期 = 500000 ÷ f = <b class="y" id="hp"></b> µs<br>TIM7 ARR = <b class="ok" id="ar"></b></p>
+<button class="btn" onmousedown="play(1)" onmouseup="play(0)" onmouseleave="play(0)" ontouchstart="play(1)" ontouchend="play(0)">按住試聽（電腦喇叭）</button></div></div>
+<div class="card">電路：PC3 → 5.1 kΩ → <b>PNP SS8550</b> 基極（R23 10 kΩ 上拉）。PC3 = <b>0</b> → 電晶體通 → 蜂鳴器通電；PC3 = 1 → 斷。<b class="y">不響時一定停在 1</b>，不然蜂鳴器一直通直流會發熱。</div>
+<h3>beep.c：依頻率改 TIM7 的 ARR</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">Beep_Tone</span>(<span class="k">uint32_t</span> freq_hz, <span class="k">uint32_t</span> ms)
+{
+  <span class="k">if</span> ((freq_hz &lt; FREQ_MIN) || (freq_hz &gt; FREQ_MAX) || (ms == 0U))
+  {
+    <span class="f">Beep_Stop</span>();
+    <span class="k">return</span>;
+  }
+  <span class="k">uint32_t</span> half_us = 500000U / freq_hz;          <span class="c">/* 半個週期幾 µs */</span>
+
+  <span class="f">HAL_TIM_Base_Stop_IT</span>(&amp;htim7);
+  __HAL_TIM_SET_AUTORELOAD(&amp;htim7, half_us - 1U);
+  __HAL_TIM_SET_COUNTER(&amp;htim7, 0U);
+  remain_ms = ms;
+  busy = <span class="k">true</span>;
+  <span class="f">HAL_TIM_Base_Start_IT</span>(&amp;htim7);
+}</pre></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li>腳位圖點 <b>PB0</b> 改成 <span class="ui">TIM3_CH3</span>，標籤 <b>LED0_PWM</b></li><li><span class="ui">Timers</span> → <span class="ui">TIM3</span> → <span class="ui">Channel3</span> 選 <span class="ui">PWM Generation CH3</span>；<span class="ui">Prescaler</span> 71、<span class="ui">Counter Period</span> 999、<span class="ui">Pulse</span> 0、<span class="ui">CH Polarity</span> <b>Low</b></li><li><span class="ui">TIM7</span> 勾 <span class="ui">Activated</span>；<span class="ui">Prescaler</span> 71、<span class="ui">Counter Period</span> 499；<span class="ui">NVIC Settings</span> 勾 <span class="ui">TIM7 global interrupt</span>，優先權 <b>0</b>（最優先，聲音才不抖）</li><li><b>PC3</b> → <span class="ui">GPIO_Output</span>，標籤 <b>BEEP</b>，<span class="ui">GPIO output level</span> <b>High</b></li><li>放進 pwm_led.c、beep.c，callbacks.c 換新版（多了 TIM7）</li></ol></section>
+<section id="code"><h2><span class="n">4</span>本課程式</h2><h3>pwm_led.c</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">PwmLed_Start</span>(<span class="k">void</span>)
+{
+  __HAL_TIM_SET_COMPARE(&amp;htim3, TIM_CHANNEL_3, 0U);
+  <span class="f">HAL_TIM_PWM_Start</span>(&amp;htim3, TIM_CHANNEL_3);
+}
+
+<span class="k">void</span> <span class="f">PwmLed_Set</span>(<span class="k">uint16_t</span> level)
+{
+  <span class="k">if</span> (level &gt; PWM_MAX)
+  {
+    level = PWM_MAX;
+  }
+  __HAL_TIM_SET_COMPARE(&amp;htim3, TIM_CHANNEL_3, level);   <span class="c">/* 改 CCR3，下一個週期生效 */</span>
+}</pre><h3>app.c：呼吸燈＋音階，不用 HAL_Delay</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="c">/* 呼吸燈：每 10 ms 亮度 ±10，0～1000 來回 → 一次來回 2 秒 */</span>
+  <span class="k">if</span> (breathing &amp;&amp; <span class="f">Tick_Every</span>(&amp;t_breath, 10U))
+  {
+    level += dir;
+    <span class="k">if</span> (level &gt;= 1000)
+    {
+      level = 1000;
+      dir = -10;
+    }
+    <span class="k">if</span> (level &lt;= 0)
+    {
+      level = 0;
+      dir = 10;
+    }
+    <span class="f">PwmLed_Set</span>((<span class="k">uint16_t</span>)level);
+  }
+
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K1))
+  {
+    note_idx = 0;                       <span class="c">/* 從 Do 開始 */</span>
+    t_note = <span class="f">Tick_Ms</span>();
+    <span class="f">Beep_Tone</span>(SCALE[0], NOTE_MS);
+  }
+
+  <span class="c">/* 彈音階：一個音 250 ms + 停 50 ms，不用 HAL_Delay */</span>
+  <span class="k">if</span> ((note_idx &gt;= 0) &amp;&amp; ((<span class="f">Tick_Ms</span>() - t_note) &gt;= (NOTE_MS + GAP_MS)))
+  {
+    note_idx++;
+    <span class="k">if</span> (note_idx &gt;= 8)
+    {
+      note_idx = -1;                    <span class="c">/* 彈完 */</span>
+    }
+    <span class="k">else</span>
+    {
+      t_note = <span class="f">Tick_Ms</span>();
+      <span class="f">Beep_Tone</span>(SCALE[note_idx], NOTE_MS);
+    }
+  }
+
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K2))
+  {
+    note_idx = -1;
+    <span class="f">Beep_Tone</span>(2000U, 100U);
+  }
+
+  <span class="k">if</span> (<span class="f">Con_GetLine</span>(line, <span class="k">sizeof</span>(line)))
+  {
+    do_command(line);
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">LED0 慢慢亮、慢慢暗（呼吸燈）</label></li><li><label><input type="checkbox">K1 彈出 Do Re Mi Fa Sol La Si Do</label></li><li><label><input type="checkbox">K2 嗶一聲</label></li><li><label><input type="checkbox">序列埠打 tone 2500 500、pwm 50 試試</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>PWM 模式</td><td>RM0008 Rev21</td><td>§15.3.9 p.387</td></tr><tr><td>CCMR、CCER（極性 CC3P）、CCR3</td><td>RM0008</td><td>§15.4.7 p.413、§15.4.9 p.417、§15.4.15 p.420</td></tr><tr><td>PB0 = TIM3_CH3、PC3 只有 ADC</td><td>意法半導體 CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>PB0、PC3</td></tr><tr><td>蜂鳴器 PNP 電路</td><td>白羊座原理圖 V1.2</td><td>蜂鳴器區（Q2、R23、R25）</td></tr><tr><td>模擬測試：8 個音頻率誤差 ≤2 Hz</td><td>結果_L5.txt</td><td>6 項全過</td></tr></table></section>
+<script>
+function draw1(){const [g,W,H]=cx('c1');const d=+$('duty').value;$('dv').textContent=d;$('led').style.opacity=0.08+0.92*d/1000;
+ txt(g,'CNT',4,30,'#9aa5ae');const per=230,x0=40;g.strokeStyle='#7fd0ff';g.lineWidth=2;g.beginPath();for(let k=0;k<3;k++){g.moveTo(x0+k*per,100);g.lineTo(x0+(k+1)*per,20);g.lineTo(x0+(k+1)*per,100)}g.stroke();
+ const yc=100-80*d/1000;ln(g,[[x0,yc],[x0+3*per,yc]],'#ffd84a',2);txt(g,'CCR3',x0+3*per-40,yc-6,'#ffd84a');
+ txt(g,'PB0',4,150,'#9aa5ae');g.strokeStyle='#4cc27a';g.lineWidth=3;g.beginPath();for(let k=0;k<3;k++){const a=x0+k*per,b=a+per*d/1000;g.moveTo(a,200);g.lineTo(a,200);g.lineTo(a,200);g.lineTo(a,200);g.moveTo(a,130);if(d>0){g.moveTo(a,200);g.lineTo(b,200);g.lineTo(b,130)}else g.moveTo(a,130);g.lineTo(a+per,130);if(k<2)g.lineTo(a+per,200)}g.stroke();
+ txt(g,'0 V = LED 亮',x0+3*per-120,215,'#9aa5ae',12)}draw1();
+let ac=null,os=null;function play(on){if(on){ac=ac||new AudioContext();os=ac.createOscillator();os.type='square';os.frequency.value=+$('fq').value;const gn=ac.createGain();gn.gain.value=0.05;os.connect(gn).connect(ac.destination);os.start()}else if(os){os.stop();os=null}}
+function draw2(){const [g,W,H]=cx('c2');const f=+$('fq').value;$('fv').textContent=f;const hp=Math.floor(500000/f);$('hp').textContent=hp;$('ar').textContent=hp-1;if(os)os.frequency.value=f;
+ txt(g,'TIM7 中斷',4,30,'#9aa5ae');const span=5000;const X=t=>80+t/span*600;for(let t=0;t<span;t+=hp){ln(g,[[X(t),20],[X(t),45]],'#ffd84a',2)}
+ txt(g,'PC3',4,110,'#9aa5ae');g.strokeStyle='#4cc27a';g.lineWidth=3;g.beginPath();let v=1;g.moveTo(X(0),80);for(let t=0;t<span;t+=hp){g.lineTo(X(t),v?80:140);v^=1;g.lineTo(X(t),v?80:140)}g.stroke();txt(g,'5 ms',X(span),170,'#9aa5ae',12,'right');
+ txt(g,'每個黃線 = 進一次中斷，把 PC3 翻一次',80,200,'#9aa5ae',13)}draw2();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

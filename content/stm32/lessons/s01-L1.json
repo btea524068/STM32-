@@ -1,0 +1,326 @@
+{
+  "id": "s01-L1",
+  "minutes": 50,
+  "goal": "看懂一支 GPIO 腳從「開時脈→設模式→輸出」在暫存器裡每一個位元發生什麼事，能自己用暫存器或 HAL 控制任何一支輸出腳。",
+  "deep": [
+    {
+      "h": "CRL/CRH：每支腳 4 個位元，決定它是什麼",
+      "body": "每個埠 16 支腳由兩個暫存器設定：**CRL 管 0～7 腳、CRH 管 8～15 腳**，每支腳 4 個位元：低 2 位 `MODE`（00 輸入、01 輸出 10 MHz、10 輸出 2 MHz、11 輸出 50 MHz）、高 2 位 `CNF`（輸出：00 推挽、01 開漏、10 複用推挽、11 複用開漏；輸入：00 類比、01 浮空、10 上/下拉）。\nPB5 在 CRL bit20～23，推挽 2 MHz = 0010 → `0x00200000`（GPIO_CRL_MODE5_1）。重置值 `0x44444444` = 全部浮空輸入。\n一個 CRL 管 8 支腳，所以只能「讀→清 4 位→或上新值→寫回」，直接 `CRL = 0x00200000` 會把 PB0、PB1 改回輸入。",
+      "plc": "像 FX5U 的 I/O 分配：同一個 Y 點不能同時當 X；但 STM32 每支腳開機後自己決定當輸入或輸出。",
+      "src": "RM0008 Rev21 §9.2.1 p.171；Table 20、21 p.161；stm32f103xe.h GPIO_CRL_MODE5_1"
+    },
+    {
+      "h": "ODR 與 BSRR／BRR：為什麼「讀-改-寫」會出事",
+      "body": "`GPIOB->ODR |= (1<<5);` 編譯後是三步：**讀 ODR → OR → 寫回**。讀完還沒寫回時進中斷、中斷改了 PB1，寫回的是舊的 PB1，中斷做的事就被蓋掉。\n`BSRR` 是只寫暫存器：低 16 位寫 1 = 設 1、高 16 位寫 1 = 清 0，寫 0 的位元不動，一個指令完成，不會跟中斷打架；同時設 BS 和 BR 時 BS 優先。`BRR` 是只能清 0 的簡化版。\nHAL_GPIO_WritePin 就是 `BSRR = Pin` 或 `BSRR = Pin << 16`；TogglePin 讀 ODR 算好後也是一次寫進 BSRR。",
+      "plc": "等於 PLC 的 SET／RST 指令：只動指定的位元，不會把整個字 K4Y0 蓋掉。",
+      "src": "RM0008 Rev21 §9.2.4、§9.2.5 p.173；stm32f1xx_hal_gpio.c HAL_GPIO_WritePin、HAL_GPIO_TogglePin"
+    },
+    {
+      "h": "GPIOB->BSRR 其實是一個記憶體位址",
+      "body": "周邊都「長在記憶體裡」：`GPIOB_BASE = 0x40010C00`，GPIO_TypeDef 依序 CRL、CRH、IDR、ODR、BSRR、BRR、LCKR，各 4 位元組 → BSRR 在 `0x40010C10`。`GPIOB->BSRR = GPIO_BSRR_BR5;` 就是「把 0x00200000 寫到 0x40010C10」。\n周邊要先開時脈：GPIO 在 APB2，開關是 `RCC->APB2ENR`（RCC 在 0x40021000，APB2ENR 偏移 0x18），IOPAEN = bit2、IOPBEN = bit3。沒開時脈，寫什麼都沒用。開完讀一次 APB2ENR，確保寫入完成再設定（HAL 的 __HAL_RCC_GPIOB_CLK_ENABLE 也這樣做）。",
+      "plc": "像 PLC 的軟元件位址：Y0 其實是某個記憶體位置，程式只是在寫那個位置。",
+      "src": "stm32f103xe.h GPIOB_BASE、GPIO_TypeDef、RCC_TypeDef；RM0008 Rev21 §7.3.7 p.112"
+    },
+    {
+      "h": "72 MHz 怎麼來、HAL_Delay(300) 其實是 301 ms",
+      "body": "8 MHz 晶振（HSE）→ PLL ×9 = **72 MHz**；APB2 72 MHz（GPIO、USART1）、APB1 ÷2 = 36 MHz（上限）。72 MHz 超過 Flash 直接讀的速度，所以 SystemClock_Config 用 `FLASH_LATENCY_2`（48～72 MHz 等 2 個週期）。\nHAL_Init 把 SysTick 設成每 1 ms 中斷（重載 72 000 000 ÷ 1000），每次 uwTick +1。HAL_Delay 記下開始時間、**等待時間 +1**（保證至少等滿）再空轉比較：HAL_Delay(300) ≈ 301 ms，跑馬燈一圈約 903 ms，而且這段時間 CPU 什麼都不做——第 3 課解決。",
+      "plc": "HAL_Delay 等於在掃描中寫一個 300 ms 的空迴圈：整台 PLC 掃描時間變 300 ms，其他程式全停。",
+      "src": "RM0008 Rev21 §7.2 p.92；§3.3.3 p.54（Flash 等待週期）；stm32f1xx_hal.c HAL_Delay、HAL_InitTick"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "RCC->APB2ENR",
+      "bits": "IOPAEN bit2、IOPBEN bit3（=1 開該埠時脈）",
+      "why": "沒開時脈，GPIO 暫存器寫了沒反應",
+      "src": "stm32f103xe.h RCC_APB2ENR_IOPBEN (0x00000008)"
+    },
+    {
+      "reg": "GPIOB->CRL",
+      "bits": "PB5：MODE5 bit20–21、CNF5 bit22–23；推挽 2 MHz = MODE5_1 (0x00200000)",
+      "why": "決定腳位是輸入、輸出、推挽或開漏",
+      "src": "stm32f103xe.h GPIO_CRL_MODE5_1、GPIO_CRL_CNF5"
+    },
+    {
+      "reg": "GPIOB->ODR",
+      "bits": "bit n = 第 n 腳目前輸出的電位",
+      "why": "看得到輸出狀態；直接改它要讀-改-寫",
+      "src": "RM0008 §9.2.4"
+    },
+    {
+      "reg": "GPIOB->BSRR",
+      "bits": "BS5 bit5 =1 → PB5 設 1；BR5 bit21 =1 → PB5 清 0",
+      "why": "一次寫入、不用先讀，中斷不會打架",
+      "src": "stm32f103xe.h GPIO_BSRR_BS5 (0x20)、GPIO_BSRR_BR5 (0x00200000)"
+    },
+    {
+      "reg": "GPIOB->BRR",
+      "bits": "BR0 bit0 … BR15 bit15 =1 → 清 0",
+      "why": "只有清 0 的簡化版 BSRR",
+      "src": "stm32f103xe.h GPIO_BRR_BR0"
+    }
+  ],
+  "why": [
+    {
+      "title": "main.c MX_GPIO_Init：先給電位、再切成輸出",
+      "file": "Core/Src/main.c",
+      "code": "  /* 開機先給好輸出電位：LED 滅（1） */\n  HAL_GPIO_WritePin(GPIOB, LED0_Pin|LED1_Pin|LED2_Pin, GPIO_PIN_SET);  /* ① */\n\n  /* LED：推挽輸出、低速 */\n  GPIO_InitStruct.Pin = LED0_Pin|LED1_Pin|LED2_Pin;\n  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;  /* ② */\n  GPIO_InitStruct.Pull = GPIO_NOPULL;\n  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;  /* ③ */\n  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);",
+      "notes": [
+        "① 先把 ODR 寫成 1（LED 滅）。腳位還是輸入時寫 ODR 不會輸出，但值會留著；等一下切成輸出，第一個瞬間就是 1，LED 不會開機閃一下。順序倒過來就可能閃。",
+        "② GPIO_MODE_OUTPUT_PP＝推挽：上下兩個 MOS 都能用，能輸出 0 也能輸出 1。HAL_GPIO_Init 依腳號 <8 選 CRL、≥8 選 CRH，再用 MODIFY_REG 只改那 4 個位元。",
+        "③ GPIO_SPEED_FREQ_LOW 在 HAL 標頭檔就是 GPIO_CRL_MODE0_1（MODE=10，2 MHz）。速度只是邊緣多陡，LED 用最慢的就好：邊緣越陡雜訊越大。"
+      ]
+    },
+    {
+      "title": "my_gpio.c：HAL 底下真正做的事",
+      "file": "Core/Src/my_gpio.c",
+      "code": "void MyGpio_Led2Init(void)\n{\n  RCC->APB2ENR |= RCC_APB2ENR_IOPBEN;          /* 1. GPIOB 時脈開 */\n  (void)RCC->APB2ENR;                          /*    讀一次，等時脈真的開好 */  /* ① */\n\n  GPIOB->BSRR = GPIO_BSRR_BS5;                 /* 先給 1（LED 滅），切成輸出時才不會閃一下 */  /* ② */\n\n  uint32_t crl = GPIOB->CRL;                   /* 2. PB5 在 CRL 的第 20～23 位元 */\n  crl &= ~(GPIO_CRL_CNF5 | GPIO_CRL_MODE5);    /*    先清掉這 4 個位元 */  /* ③ */\n  crl |= GPIO_CRL_MODE5_1;                     /*    MODE5 = 10：輸出 2 MHz；CNF5 = 00：推挽 */\n  GPIOB->CRL = crl;  /* ④ */\n}",
+      "notes": [
+        "① 開時脈後讀一次：確保寫入完成再碰 GPIOB（HAL 的時脈巨集也有這一步）。",
+        "② 先寫 BSRR 讓 ODR5=1，再切輸出——跟 MX_GPIO_Init ① 同一個道理。",
+        "③ `~(CNF5 | MODE5)` = 把 bit20～23 清成 0，其他 28 個位元保持原樣；這就是「讀-改-寫」，CRL 一定要這樣改。",
+        "④ 一次寫回。用區域變數 crl 做計算，最後只寫一次暫存器，中間不會出現半設定的狀態。"
+      ]
+    },
+    {
+      "title": "main.c Error_Handler：出事要「看得到」",
+      "file": "Core/Src/main.c",
+      "code": "void Error_Handler(void)\n{\n  __disable_irq();  /* ① */\n  GPIOB->BSRR = GPIO_BSRR_BR0 | GPIO_BSRR_BR1 | GPIO_BSRR_BR5;  /* ② */\n  while (1)  /* ③ */\n  {\n  }\n}",
+      "notes": [
+        "① 先關全部中斷：出錯後不要再讓中斷程式繼續跑。",
+        "② 一次寫入同時清 PB0、PB1、PB5 三個位元 → 三顆燈同時亮。BSRR 可以一次動好幾支腳。",
+        "③ 停在這裡。你看到三顆燈全亮不動，就代表初始化失敗（最常見是晶振 HSE 沒起振）。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "跑馬燈快一點／慢一點",
+      "how": "app.c 的 `#define STEP_MS 300U` 改數字（單位 ms，實際會多 1 ms）。"
+    },
+    {
+      "want": "LED 換到別支腳",
+      "how": "CubeMX 把 LED0 標籤移到新腳位 → GENERATE CODE；main.h 的 LED0_Pin／LED0_GPIO_Port 會自動變，led.c 不用改。"
+    },
+    {
+      "want": "換成高電位亮的板子（例如 NUCLEO-H563ZI 的 LD1）",
+      "how": "led.c 的 level_of()：on 時回 GPIO_PIN_SET、off 回 GPIO_PIN_RESET（兩個對調）。app.c 不用動。"
+    },
+    {
+      "want": "外接第 4 顆 LED 到 J8 的 PA15",
+      "how": "CubeMX 點 PA15 → GPIO_Output、標籤 LED3（SYS 的 Debug 已選 Serial Wire，PA15 已放出）；led.h 的 enum 加 LED_3，led.c 兩個 switch 各加一行 `case LED_3:`；外接 LED 串 1k 電阻接 3V3（低電位亮）。"
+    },
+    {
+      "want": "LED2 也改用 HAL",
+      "how": "app.c 把 MyGpio_Led2Init() 刪掉、MyGpio_Led2(x) 換成 Led_Set(LED_2, x)；CubeMX 已經設好 PB5。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "把跑馬燈改成來回跑：0 → 1 → 2 → 1 → 0 → 1 → 2 …",
+      "hint": "App_Loop 跑完一次就從頭再來，所以只要在最後多加一段「LED1 亮一下」。",
+      "answer": "App_Loop 最後補一段 LED1，一圈變成 0→1→2→1，下一圈又從 0 開始，看起來就是來回。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c：整個 App_Loop 換成這個 */\nvoid App_Loop(void)\n{\n  /* 來回跑：LED0 → LED1 → LED2 → LED1 → 再從 LED0 開始 */\n  Led_Set(LED_0, true);\n  HAL_Delay(STEP_MS);\n  Led_Set(LED_0, false);\n\n  Led_Set(LED_1, true);\n  HAL_Delay(STEP_MS);\n  Led_Set(LED_1, false);\n\n  MyGpio_Led2(true);\n  HAL_Delay(STEP_MS);\n  MyGpio_Led2(false);\n\n  Led_Set(LED_1, true);\n  HAL_Delay(STEP_MS);\n  Led_Set(LED_1, false);\n}"
+    },
+    {
+      "q": "自己寫一個用 BRR 點亮 LED1 的函式，取代 Led_Set(LED_1, true)",
+      "hint": "BRR 只能清 0；標頭檔裡 PB1 的位元名稱是 GPIO_BRR_BR1。函式要在 my_gpio.h 宣告。",
+      "answer": "BRR 寫 1 的位元清成 0，LED1 低電位亮。滅燈還是交給 Led_Set(LED_1, false)（HAL 走 BSRR 設 1）。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* my_gpio.h：加宣告 */\nvoid MyGpio_Led1On(void);        /* 用 BRR 點亮 LED1 */\n\n/* my_gpio.c：檔尾加 */\n/* 自己寫：用 BRR 暫存器點亮 LED1（PB1）。BRR 只有「清 0」功能，寫 1 的位元變 0 */\nvoid MyGpio_Led1On(void)\n{\n  GPIOB->BRR = GPIO_BRR_BR1;                   /* PB1 = 0 → LED1 亮 */\n}\n\n/* app.c App_Loop 裡 LED1 那段 */\n  MyGpio_Led1On();            /* 換成自己寫的 BRR 版本 */\n  HAL_Delay(STEP_MS);"
+    },
+    {
+      "q": "把 PB5 改成「開漏輸出」，LED2 還會亮嗎？為什麼？",
+      "hint": "開漏只能拉到 0，放開時腳位浮空。LED 的另一頭接在哪？CNF5 = 01 在標頭檔是哪個名字？",
+      "answer": "會亮，行為完全一樣。LED 是 3V3 → 620Ω → LED → PB5：輸出 0 時下面的 MOS 導通，電流流進腳位 → 亮；輸出 1 時開漏「放開」，腳位浮空，沒有電流 → 滅。低電位亮的負載用開漏就夠，這也是 I2C（第 6 課）和 PLC NPN 輸出的原理。改的地方只有 my_gpio.c 一行，CRL 那一格從 0010 變 0110。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* my_gpio.c MyGpio_Led2Init() 裡這一行換掉 */\n  crl |= GPIO_CRL_MODE5_1 | GPIO_CRL_CNF5_0;  /*    MODE5 = 10、CNF5 = 01：開漏輸出 2 MHz */"
+    }
+  ],
+  "checks": [
+    "燒錄後拔掉 J8 跳線、按 RST：LED0 → LED1 → LED2 依序亮，同時只亮一顆",
+    "一圈約 0.9 秒（手機碼表數 10 圈約 9 秒）",
+    "三顆燈都不會「全亮不動」（全亮不動 = 進了 Error_Handler）",
+    "按住 RST 時三顆燈全滅（重置中腳位回到浮空輸入，LED 沒電流）",
+    "改 STEP_MS 重新建置燒錄後，速度跟著變",
+    "能說出：PB5 推挽 2 MHz 在 CRL 是哪 4 個位元、值是多少（bit20～23 = 0010）"
+  ],
+  "faq": [
+    {
+      "q": "STM32CubeProgrammer 按 Connect 一直失敗",
+      "a": "依序檢查：① J8 pin3↔pin5 有接好（BOOT0=1），接好之後要再按一次 RST 才算數 ② 連接埠選對 CH340 那個 COM（裝置管理員→連接埠看）③ 同位（Parity）要選 Even ④ 別的序列埠工具有開著同一個 COM 就先關掉 ⑤ 換一條確定能傳資料的 USB 線（有些線只能充電）。",
+      "tags": [
+        "燒錄",
+        "Connect",
+        "失敗",
+        "BOOT0"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "電腦找不到 COM 埠",
+      "a": "USB 要插 USB1（CH340K 那個）。裝置管理員沒有「USB-SERIAL CH340」就要裝 CH340 驅動；有黃色驚嘆號也是驅動問題。換一條 USB 線試試。",
+      "tags": [
+        "COM",
+        "找不到",
+        "CH340",
+        "驅動"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "燒錄成功但燈不會動",
+      "a": "燒完要：① 拔掉 J8 那條線（BOOT0 回 0）② 按一下 RST。BOOT0 還是 1 時重開，晶片會跑內建燒錄程式，不會跑你的程式。",
+      "tags": [
+        "燒完",
+        "不會動",
+        "沒反應",
+        "BOOT0"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "三顆 LED 一開機就全亮、不會跑",
+      "a": "這是 Error_Handler：初始化失敗。最常見是時脈：CubeMX 的 RCC → HSE 要選 Crystal/Ceramic Resonator，Clock Configuration 的 PLL Source Mux 選 HSE、PLLMul ×9。設好重新 GENERATE CODE。",
+      "tags": [
+        "全亮",
+        "Error_Handler",
+        "時脈",
+        "HSE"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "亮滅剛好相反（該亮的時候滅）",
+      "a": "白羊座 LED 是低電位亮：寫 0（GPIO_PIN_RESET）才亮。自己寫 HAL_GPIO_WritePin 時用反了；用 led.c 的 Led_Set(…, true) 就不會錯。",
+      "tags": [
+        "相反",
+        "低電位",
+        "不亮"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "只有 LED2 不亮，另外兩顆正常",
+      "a": "LED2 走 my_gpio.c 的暫存器版本。確認 app.c 的 App_Init 有呼叫 MyGpio_Led2Init()，而且 my_gpio.c 有加進專案（CubeIDE 按 F5 重新整理後，Core/Src 裡看得到）。",
+      "tags": [
+        "LED2",
+        "不亮",
+        "my_gpio"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "重新 GENERATE CODE 後我加的程式不見了",
+      "a": "main.c 只能寫在 /* USER CODE BEGIN xxx */ 和 /* USER CODE END xxx */ 中間，外面的每次產生都會被蓋掉。自己的程式盡量放 app.c 這類自己的檔案。",
+      "tags": [
+        "不見",
+        "GENERATE",
+        "USER CODE"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "編譯說找不到 app.h / led.h",
+      "a": ".h 要放在 Core/Inc、.c 放在 Core/Src；複製進去後在 CubeIDE 專案上按 F5 重新整理。檔名大小寫要一樣。",
+      "tags": [
+        "找不到",
+        "app.h",
+        "No such file"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "建置完找不到 .hex",
+      "a": "專案右鍵 Properties → C/C++ Build → Settings → MCU/MPU Post build outputs → 勾 Convert to Intel Hex file，再建置一次；.hex 在專案的 Debug 資料夾。",
+      "tags": [
+        "hex",
+        "找不到",
+        "建置"
+      ],
+      "where": "material"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線，三顆 LED 都在板上；只有燒錄時要在 J8 插一條杜邦線（3V3↔BOOT0）。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PB0",
+        "to": "LED0（R32 620Ω 到 3V3）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB1",
+        "to": "LED1（R30 620Ω 到 3V3）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB5",
+        "to": "LED2（R31 620Ω 到 3V3）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA9 / PA10",
+        "to": "CH340K → USB1（燒錄用）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "led",
+        "pin": "PB0",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED0",
+        "caption": "低電位亮：PB0=0 → 電流 3V3→620Ω→LED→PB0，約 2 mA"
+      },
+      {
+        "type": "led",
+        "pin": "PB1",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED1"
+      },
+      {
+        "type": "led",
+        "pin": "PB5",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED2",
+        "caption": "本課用暫存器直接控制這一顆"
+      },
+      {
+        "type": "uart",
+        "tx": "PA9",
+        "rx": "PA10",
+        "dev": "CH340K（USB1）",
+        "note": "DTR→電晶體→BOOT0、RTS→NRST；燒錄用 J8 跳線最穩"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "1. 建專案（只做一次）：開 STM32CubeMX → 檔案 File → New Project → Commercial Part Number 打 STM32F103VET6 → 選它 → Start Project。",
+      "2. CubeMX 設定：System Core → RCC → High Speed Clock (HSE) 選 Crystal/Ceramic Resonator；System Core → SYS → Debug 選 Serial Wire；Clock Configuration 分頁：PLL Source Mux 選 HSE、PLLMul ×9、System Clock Mux 選 PLLCLK、APB1 Prescaler /2 → HCLK 顯示 72 MHz。",
+      "3. 腳位：PB0、PB1、PB5 各點一下選 GPIO_Output，右鍵 Enter User Label 依序打 LED0、LED1、LED2；System Core → GPIO 把三支腳 GPIO output level 改 High（開機先滅）。",
+      "4. Project Manager：取名、選資料夾，Toolchain / IDE 選 STM32CubeIDE → GENERATE CODE。",
+      "5. STM32CubeIDE：File → STM32 Project Create/Import → STM32CubeMX/STM32CubeIDE Project → 選剛剛的資料夾 → Finish。",
+      "6. 把本課 zip 裡 Core/Inc 的 app.h、led.h、my_gpio.h 與 Core/Src 的 app.c、led.c、my_gpio.c 複製進專案同名資料夾 → 專案按 F5。main.c 只在 USER CODE 區加 3 行：#include \"app.h\"、App_Init();、App_Loop();（見舊教材「建專案」）。",
+      "7. 專案右鍵 Properties → C/C++ Build → Settings → MCU/MPU Post build outputs → 勾 Convert to Intel Hex file → 建置（槌子），Debug 資料夾出現 .hex。",
+      "8. 燒錄（沒有 ST-Link，用 USB1）：① 杜邦線把 J8 pin3（3V3）接 pin5（BOOT0）② 按一下 RST（K3）③ STM32CubeProgrammer 右上選 UART，連接埠選 CH340 的 COM、鮑率 115200、同位 Even、資料 8、停止 1 → 連線（Connect）④ 清除與燒錄（Erasing & Programming）選本課 .hex → 開始燒錄（Start Programming）⑤ 拔掉 J8 那條線 → 中斷連線（Disconnect）→ 再按一次 RST，程式開始跑。",
+      "9. 操作：不用按任何鍵，LED0 → LED1 → LED2 輪流亮，每顆約 0.3 秒；按住 RST 全滅，放開重新開始。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §9.1.7、§9.1.8 p.163；Table 20、21 p.161（CNF/MODE）",
+    "RM0008 Rev21 §9.2.1 p.171（CRL）、§9.2.4、§9.2.5 p.173（ODR、BSRR）",
+    "RM0008 Rev21 §7.3.7 p.112（APB2ENR）、§7.2 p.92（時脈）、§3.3.3 p.54（Flash 等待週期）",
+    "stm32f103xe.h（cmsis_device_f1）：GPIOB_BASE、GPIO_TypeDef、GPIO_CRL_MODE5_1、GPIO_BSRR_BR5、GPIO_BRR_BR1、RCC_APB2ENR_IOPBEN",
+    "stm32f1xx_hal_gpio.c：HAL_GPIO_Init、HAL_GPIO_WritePin、HAL_GPIO_TogglePin；stm32f1xx_hal.c：HAL_Delay、HAL_InitTick",
+    "白羊座 DRG ST-2 原理圖 V1.2：LED 區（R30～R32 620Ω）、USB1 區、IO 區 J8"
+  ]
+}

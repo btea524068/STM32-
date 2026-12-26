@@ -1,0 +1,396 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 8 課　總整理：狀態機＋Flash 參數＋看門狗</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.fld{display:inline-block;padding:3px 6px;margin:2px;border-radius:5px;font-family:monospace;font-size:14px}
+.svgw{background:#0d1012;border-radius:10px}
+select,input[type=number],input[type=text]{background:#0d1012;color:var(--ink);border:1px solid #4b5a68;border-radius:6px;padding:4px 6px;font-size:15px}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 進階 · 白羊座 STM32F103VET6 · 第 8 課</div><h1>第 8 課　總整理：狀態機＋Flash 參數＋看門狗</h1><div class="goal"><span>做出：待機→運轉→故障→復歸的小機台，參數斷電保存，卡死自動重開</span><span>學會：非阻塞狀態機、內部 Flash 抹寫格式、IWDG、開機原因</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#fsm">狀態機</a><a href="#block">為何不Delay</a><a href="#flash">Flash</a><a href="#wdg">看門狗</a><a href="#ui">設定畫面</a><a href="#arch">架構</a><a href="#diy">自己寫</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分半看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="fsm"><h2><span class="n">1</span>狀態機 = PLC 的步進（SFC）：同一時間只有一步亮</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="720" height="330"></canvas></div>
+<div class="col"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="inp.start=1">K1 啟動</button><button class="btn" onclick="inp.ovl=1">K2 過載</button><button class="btn" onmousedown="hold=1" onmouseup="hold=0" onmouseleave="hold=0" ontouchstart="hold=1" ontouchend="hold=0">按住 K1（復歸 2 秒）</button></div>
+<p>週期 <b>500 ms</b>、目標 <b>5</b> 次、逾時 <b>8</b> 秒（網頁版）</p>
+<div style="display:flex;gap:18px;margin:10px 0"><div><div id="l0" class="lamp"></div>LED0</div><div><div id="l1" class="lamp"></div>LED1</div><div><div id="l2" class="lamp"></div>LED2</div></div>
+<p class="mono" id="m1" style="background:#0d1012;padding:8px;border-radius:8px;min-height:80px"></p></div></div>
+<div class="card">每一步只寫兩件事：<b>在這一步做什麼</b>（輸出）、<b>什麼條件換步</b>（轉移）。換步時記下時間 → 每一步自己的計時器（像步進裡的 TON）。全程<b>沒有 HAL_Delay</b>，主迴圈一圈不到 1 ms，按鍵、OLED、看門狗都不會被卡住。</div>
+<h3>machine.c：switch-case 一步一段</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">Machine_Step</span>(Machine *m, <span class="k">const</span> MParam *p, <span class="k">const</span> MIn *in, <span class="k">uint32_t</span> now)
+{
+  <span class="k">switch</span> (m-&gt;st)
+  {
+    <span class="k">case</span> ST_IDLE:                                   <span class="c">/* ---- 待機 ---- */</span>
+      m-&gt;pulse = <span class="k">false</span>;
+      <span class="k">if</span> (in-&gt;overload)
+      {
+        m-&gt;fault = FAULT_OVERLOAD;                  <span class="c">/* 停著也可能過載（例如被卡住） */</span>
+        go(m, ST_FAULT, now);
+      }
+      <span class="k">else</span> <span class="k">if</span> (in-&gt;start)
+      {
+        m-&gt;count = 0U;
+        go(m, ST_RUN, now);
+      }
+      <span class="k">break</span>;
+
+    <span class="k">case</span> ST_RUN:                                    <span class="c">/* ---- 運轉 ---- */</span>
+      <span class="k">if</span> (in-&gt;overload)
+      {
+        m-&gt;fault = FAULT_OVERLOAD;
+        go(m, ST_FAULT, now);
+        <span class="k">break</span>;
+      }
+      <span class="k">if</span> ((now - m-&gt;t_step) &gt;= ((<span class="k">uint32_t</span>)p-&gt;timeout_s * MS_PER_S))
+      {
+        m-&gt;fault = FAULT_TIMEOUT;
+        go(m, ST_FAULT, now);
+        <span class="k">break</span>;
+      }
+      <span class="k">if</span> ((now - m-&gt;t_cycle) &gt;= p-&gt;cycle_ms)
+      {
+        m-&gt;t_cycle += p-&gt;cycle_ms;                  <span class="c">/* 加週期而不是設成 now：長時間不累積誤差 */</span>
+        m-&gt;pulse = !m-&gt;pulse;
+        m-&gt;count++;
+        <span class="k">if</span> (m-&gt;count &gt;= p-&gt;target)
+        {
+          m-&gt;done_event = <span class="k">true</span>;
+          go(m, ST_IDLE, now);
+        }
+      }
+      <span class="k">break</span>;
+
+    <span class="k">case</span> ST_FAULT:                                  <span class="c">/* ---- 故障：一定要人來復歸 ---- */</span>
+      m-&gt;pulse = <span class="k">false</span>;
+      <span class="k">if</span> (in-&gt;reset_held)
+      {
+        go(m, ST_RESET, now);
+      }
+      <span class="k">break</span>;
+
+    <span class="k">case</span> ST_RESET:                                  <span class="c">/* ---- 復歸（模擬回原點 1 秒） ---- */</span>
+      <span class="k">if</span> ((now - m-&gt;t_step) &gt;= MACHINE_RESET_MS)
+      {
+        m-&gt;fault = FAULT_NONE;
+        m-&gt;count = 0U;
+        go(m, ST_IDLE, now);
+      }
+      <span class="k">break</span>;
+
+    <span class="k">default</span>:                                        <span class="c">/* 不應該發生：當作故障 */</span>
+      m-&gt;fault = FAULT_OVERLOAD;
+      go(m, ST_FAULT, now);
+      <span class="k">break</span>;
+  }
+}</pre></section>
+
+<section id="block"><h2><span class="n">2</span>為什麼不能用 HAL_Delay 寫流程</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c2" width="720" height="200"></canvas></div>
+<div class="col"><button class="btn" onclick="bt=0">重播</button><div class="card" style="margin-top:8px">上：Delay 版——等 500 ms 時<b>什麼都不做</b>，按過載要等它醒來，看門狗也餵不到。<br>下：狀態機版——每 1 ms 掃一次，過載下一圈就處理。</div></div></div></section>
+
+<section id="flash"><h2><span class="n">3</span>內部 Flash 存參數：只能 1 → 0，要變回 1 得整頁抹除</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c3" width="720" height="300"></canvas></div>
+<div class="col"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="fErase()">① 頁抹除</button><button class="btn" onclick="fSave(99)">② 存檔（正常）</button><button class="btn" onclick="fSave(3)">寫到一半斷電 ⚡</button><button class="btn" onclick="fFlip()">壞一個位元</button><button class="btn" onclick="fProg()">不抹直接寫 0800 到位址 8</button></div>
+<label style="display:block;margin-top:8px">週期 <input type="number" id="pc" value="750" style="width:70px" oninput="fShow()"> 次數 <input type="number" id="pt" value="42" style="width:60px" oninput="fShow()"> 逾時 <input type="number" id="po" value="90" style="width:60px" oninput="fShow()"></label>
+<p class="mono" id="m3" style="background:#0d1012;padding:8px;border-radius:8px;min-height:70px"></p></div></div>
+<div class="row"><div class="col"><table><tr><th>位移</th><th>內容</th><th>為什麼</th></tr>
+<tr><td>0</td><td>魔術字 0x5AA5</td><td>不是 0xFFFF、也不是 0x0000：一看就知道「這頁是我存的」；<b>最後才寫</b></td></tr>
+<tr><td>2</td><td>版本 1</td><td>結構體改了就升版 → 舊資料不會被錯讀</td></tr>
+<tr><td>4</td><td>長度</td><td>防止讀到不同大小的結構</td></tr>
+<tr><td>6</td><td>CRC16</td><td>資料有沒有壞（跟第 6 課同一個 crc16.c）</td></tr>
+<tr><td>8～</td><td>參數資料</td><td>週期、次數、逾時（各 16 位元，小端）</td></tr></table></div>
+<div class="col"><div class="card"><b>F103VE 最後一頁</b>：0x0807F800～0x0807FFFF（2 KB，PM0075 §1.2 表 5 p.9）。<br>
+<b>解鎖</b>：KEYR 依序寫 0x45670123、0xCDEF89AB（§2.3.1 p.12）。<br><b>頁抹除</b>：PER = 1 → AR = 頁位址 → STRT = 1 → 等 BSY = 0（§2.3.4 p.14～15）。<br><b>半字寫入</b>：PG = 1 → 寫 16 位元 → 等 BSY → 讀回比對（§2.3.3 p.13～14）；沒抹過的位址寫入會被拒絕（PGERR）。<br>抹寫壽命至少 <b>1 萬次</b>、抹一頁 20～40 ms（DS5792 表29 p.64）→ <b>值沒變就不寫</b>。</div>
+<div class="warn">CubeIDE 的連結檔 STM32F103VETX_FLASH.ld 把 FLASH 的 LENGTH 改成 <b>510K</b>：程式就永遠不會長進參數頁。</div></div></div>
+<h3>param_flash.c：抹除 → 先寫資料 → 最後寫魔術字</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>PfResult <span class="f">ParamFlash_Save</span>(<span class="k">const</span> <span class="k">void</span> *src, <span class="k">uint16_t</span> size, <span class="k">uint16_t</span> version)
+{
+  <span class="k">const</span> <span class="k">uint8_t</span> *s = (<span class="k">const</span> <span class="k">uint8_t</span> *)src;
+  FLASH_EraseInitTypeDef er = {0};
+  <span class="k">uint32_t</span> page_err = 0U;
+  <span class="k">bool</span> ok = <span class="k">true</span>;
+
+  <span class="k">if</span> ((size &gt; PARAM_DATA_MAX) || ((size % HALFWORD) != 0U))
+  {
+    <span class="k">return</span> PF_BAD_LENGTH;            <span class="c">/* 一次寫半字：長度要是偶數 */</span>
+  }
+
+  <span class="f">HAL_FLASH_Unlock</span>();                                  <span class="c">/* 1. 解鎖（KEY1、KEY2） */</span>
+  er.TypeErase   = FLASH_TYPEERASE_PAGES;              <span class="c">/* 2. 抹除最後一頁 */</span>
+  er.PageAddress = PARAM_FLASH_ADDR;
+  er.NbPages     = 1U;
+  <span class="k">if</span> (<span class="f">HAL_FLASHEx_Erase</span>(&amp;er, &amp;page_err) != <span class="f">HAL_OK</span>)
+  {
+    ok = <span class="k">false</span>;
+  }
+  <span class="c">/* 3. 先寫資料、最後才寫標頭：寫到一半斷電 → 標頭還是 0xFF → 讀的時候當成「沒存過」 */</span>
+  <span class="k">for</span> (<span class="k">uint16_t</span> i = 0U; ok &amp;&amp; (i &lt; size); i = (<span class="k">uint16_t</span>)(i + HALFWORD))
+  {
+    <span class="k">uint16_t</span> hw = (<span class="k">uint16_t</span>)(s[i] | ((<span class="k">uint16_t</span>)s[i + 1U] &lt;&lt; 8));   <span class="c">/* 小端：低位元組在前 */</span>
+    ok = program_hw(PARAM_HEADER_SIZE + i, hw);
+  }
+  <span class="k">if</span> (ok)
+  {
+    ok = program_hw(2U, version)
+      &amp;&amp; program_hw(4U, size)
+      &amp;&amp; program_hw(6U, <span class="f">Crc16_Modbus</span>(s, size))
+      &amp;&amp; program_hw(0U, PARAM_MAGIC);                  <span class="c">/* 魔術字最後寫：它在 = 整包都寫完了 */</span>
+  }
+  <span class="f">HAL_FLASH_Lock</span>();                                    <span class="c">/* 4. 上鎖 */</span>
+  <span class="k">return</span> ok ? PF_OK : PF_WRITE_FAIL;
+}</pre></section>
+
+<section id="wdg"><h2><span class="n">4</span>獨立看門狗 IWDG：主迴圈卡住 1 秒就重開</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c4" width="720" height="230"></canvas></div>
+<div class="col"><label>LSI 實際頻率 <b id="lv"></b> kHz（DS5792 表26：30～60 kHz）</label><input type="range" id="lsi" min="30" max="60" value="40">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="wd.auto=1">主迴圈正常（一直餵）</button><button class="btn" onclick="wd.auto=0">程式卡死 ☠</button></div>
+<p class="mono" id="m4"></p></div></div>
+<div class="row"><div class="col"><div class="card">逾時 = 4 × 2<sup>PR</sup> × (RLR+1) ÷ f<sub>LSI</sub>（RM0008 §19.3 p.494）<br>PR = 3（÷32）、RLR = 1249 → 32 × 1250 ÷ 40 kHz = <b>1.0 秒</b><br>LSI 不準 → 實際 0.67～1.33 秒。所以看門狗只抓「卡死」，不拿來計時。</div></div>
+<div class="col"><div class="card">開機讀 <b>RCC_CSR</b>（RM0008 §7.3.10 p.119）：IWDGRSTF = 看門狗重開、PINRSTF = 按 RST、PORRSTF = 上電。讀完寫 <b>RMVF</b> 清掉。OLED 開機 5 秒顯示「B:WATCHDOG!」。<br>IWDG 一啟動就<b>關不掉</b>（只有重開機），寫 0xAAAA 到 IWDG_KR = 餵（§19.4.1 p.496）。</div></div></div>
+<h3>wdg.c：開機原因</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>BootCause <span class="f">Wdg_BootCause</span>(<span class="k">void</span>)
+{
+  BootCause c = BOOT_OTHER;
+  <span class="c">/* 順序有關係：按 RST 鍵時 PINRSTF 也會亮，看門狗重開也會拉 NRST → 先看看門狗 */</span>
+  <span class="k">if</span> (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != 0U)
+  {
+    c = BOOT_IWDG;
+  }
+  <span class="k">else</span> <span class="k">if</span> (__HAL_RCC_GET_FLAG(RCC_FLAG_SFTRST) != 0U)
+  {
+    c = BOOT_SOFTWARE;
+  }
+  <span class="k">else</span> <span class="k">if</span> (__HAL_RCC_GET_FLAG(RCC_FLAG_PORRST) != 0U)
+  {
+    c = BOOT_POWER_ON;
+  }
+  <span class="k">else</span> <span class="k">if</span> (__HAL_RCC_GET_FLAG(RCC_FLAG_PINRST) != 0U)
+  {
+    c = BOOT_PIN;
+  }
+  __HAL_RCC_CLEAR_RESET_FLAGS();             <span class="c">/* RMVF：清掉，下次才看得出新原因 */</span>
+  <span class="k">return</span> c;
+}</pre></section>
+
+<section id="ui"><h2><span class="n">5</span>OLED＋旋鈕設定畫面</h2>
+<div class="row"><div class="col"><canvas id="c5" width="512" height="256" style="border-radius:8px;background:#08101a"></canvas>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn" onclick="uk(-1)">⟲ 旋鈕</button><button class="btn" onclick="uk(1)">旋鈕 ⟳</button><button class="btn" onclick="up()">按旋鈕</button></div></div>
+<div class="col"><ol class="steps"><li>待機時按旋鈕 → 進設定</li><li>轉 = 選項目（&gt;），按 = 開始改（*），轉 = 改值，再按 = 改完</li><li><b>SAVE+EXIT</b>：跟 Flash 裡不一樣才寫；<b>EXIT</b>：不存；<b>WDT TEST</b>：故意卡死測看門狗</li></ol><p class="mono" id="m5"></p></div></div></section>
+
+<section id="arch"><h2><span class="n">6</span>整支程式的分工（02 進階學到的全部放一起）</h2><canvas id="c6" width="1040" height="250"></canvas>
+<div class="tip">machine.c（流程）、param_flash.c（存檔）、crc16.c（檢查碼）都不知道按鍵和 LED 在哪支腳 → 04 大型專案直接搬去用。app.c 負責把「按鍵 → 狀態機 → LED／蜂鳴器」接起來，像 PLC 的 I/O 分配。</div></section>
+
+<section id="diy"><h2><span class="n">✎</span>自己做：步驟與除錯訣竅</h2><ol class="steps"><li><b>先畫狀態圖再寫程式</b>：每一步列「輸出」和「轉移條件」，跟畫 SFC 一樣；每個 case 只看自己那一步</li><li><b>換步一律呼叫 go()</b>：順便記時間；要量「這一步待多久」用 現在 − 進入時間</li><li><b>Flash 存檔照 PM0075</b>：解鎖 → 抹頁 → 半字寫 → 讀回比對 → 上鎖；用 HAL_FLASH_*，它就是照這個順序</li><li><b>格式要能自我檢查</b>：魔術字＋版本＋長度＋CRC，任何一項不對就用預設值；魔術字最後寫，斷電也安全</li><li><b>看門狗最後才開</b>：程式穩了再加；餵狗只放主迴圈一個地方，<b>不要放在中斷裡</b>（中斷還在跑、主迴圈卡死就抓不到）</li><li><b>除錯 1：一直重開機</b> → 序列埠看開機原因是不是 WATCHDOG：某段程式超過 1 秒（例如 OLED 沒接 I2C 一直逾時）</li><li><b>除錯 2：存了重開又變預設</b> → 序列埠印 param: 後面的原因：BAD VER（結構改過）、BAD CRC（寫壞了）、EMPTY（沒存成功）</li><li><b>除錯 3：存檔後程式怪怪的</b> → .ld 沒改 510K，程式長進了最後一頁被抹掉</li></ol></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">System Core</span> → <span class="ui">IWDG</span> 勾 <span class="ui">Activated</span>；<span class="ui">IWDG counter clock prescaler</span> 32、<span class="ui">IWDG down-counter reload value</span> 1249</li><li><span class="ui">RCC</span>：IWDG 會自動打開 LSI（<span class="ui">Clock Configuration</span> 看得到 LSI RC 40 kHz）</li><li>PC3 BEEP、TIM7（蜂鳴器）、TIM6、USART1、I2C1、按鍵、旋鈕：同 01 入門第 8 課</li><li>Flash 不用在 CubeMX 設：HAL 的 FLASH 模組預設就有（stm32f1xx_hal_conf.h 的 HAL_FLASH_MODULE_ENABLED）</li><li>專案裡的 <b>STM32F103VETX_FLASH.ld</b>：FLASH 的 LENGTH = 512K 改成 <b>510K</b></li><li>放進 machine.c、param_flash.c、crc16.c、wdg.c、app.c（zip 的 Core）</li></ol></section>
+<section id="code"><h2><span class="n">7</span>本課程式</h2><h3>app.c：主畫面＝狀態機的輸入與輸出</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> main_task(<span class="k">void</span>)
+{
+  MIn in;
+  in.start      = <span class="f">Key_TakePress</span>(KEY_K1);
+  in.overload   = <span class="f">Key_TakePress</span>(KEY_K2);
+  in.reset_held = <span class="f">Key_HeldMs</span>(KEY_K1) &gt;= RESET_HOLD_MS;
+  <span class="f">Machine_Step</span>(&amp;mc, &amp;par, &amp;in, <span class="f">Tick_Ms</span>());
+
+  <span class="k">if</span> ((mc.st != st_prev))
+  {
+    printf(<span class="s">"state %s -&gt; %s\n"</span>, <span class="f">Machine_Name</span>(st_prev), <span class="f">Machine_Name</span>(mc.st));
+    <span class="k">if</span> (mc.st == ST_FAULT)
+    {
+      beeps(3U, BEEP_HZ_FAULT);
+    }
+    st_prev = mc.st;
+    msg[0] = '\0';
+  }
+  <span class="k">if</span> (mc.done_event)
+  {
+    mc.done_event = <span class="k">false</span>;
+    snprintf(msg, <span class="k">sizeof</span>(msg), <span class="s">"DONE %u"</span>, (<span class="k">unsigned</span>)par.target);
+    beeps(2U, BEEP_HZ_OK);
+  }
+
+  <span class="c">/* 輸出：每一步亮什麼燈（像 PLC 步進的輸出） */</span>
+  <span class="f">Led_Set</span>(LED_1, mc.st == ST_IDLE);
+  <span class="f">Led_Set</span>(LED_0, (mc.st == ST_RUN) &amp;&amp; mc.pulse);
+  <span class="f">Led_Set</span>(LED_2, (mc.st == ST_FAULT) || ((mc.st == ST_RESET) &amp;&amp; (((<span class="f">Tick_Ms</span>() / 100U) % 2U) == 0U)));
+
+  <span class="c">/* 待機時按旋鈕 → 設定畫面 */</span>
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_KNOB) &amp;&amp; (mc.st == ST_IDLE))
+  {
+    edit = par;
+    cursor = 0;
+    editing = <span class="k">false</span>;
+    in_menu = <span class="k">true</span>;
+    (<span class="k">void</span>)<span class="f">Knob_TakeSteps</span>();
+  }
+}</pre><h3>app.c：開機讀參數、壞了用預設；主迴圈每圈餵狗</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">App_Init</span>(<span class="k">void</span>)
+{
+  <span class="f">Con_Init</span>();
+  boot = <span class="f">Wdg_BootCause</span>();
+  printf(<span class="s">"\n=== Lesson 8 FSM + Flash param + IWDG ===\nboot: %s\n"</span>, <span class="f">Wdg_BootName</span>(boot));
+
+  load_res = <span class="f">ParamFlash_Load</span>(&amp;par, (<span class="k">uint16_t</span>)<span class="k">sizeof</span>(par), PARAM_VERSION);
+  <span class="k">if</span> ((load_res != PF_OK) || (!param_valid(&amp;par)))
+  {
+    par = DEFAULTS;                      <span class="c">/* 讀不到或壞了：用預設值，絕不用壞資料 */</span>
+    <span class="k">if</span> (load_res == PF_OK)
+    {
+      load_res = PF_BAD_LENGTH;
+    }
+  }
+  printf(<span class="s">"param: %s cycle=%u target=%u timeout=%u\n"</span>, <span class="f">ParamFlash_ResultName</span>(load_res),
+         (<span class="k">unsigned</span>)par.cycle_ms, (<span class="k">unsigned</span>)par.target, (<span class="k">unsigned</span>)par.timeout_s);
+
+  oled_ok = <span class="f">Oled_Init</span>();
+  <span class="f">Machine_Init</span>(&amp;mc, <span class="f">Tick_Ms</span>());
+  <span class="k">if</span> (boot == BOOT_IWDG)
+  {
+    beeps(3U, BEEP_HZ_FAULT);
+  }
+}
+
+<span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="f">Wdg_Feed</span>();                            <span class="c">/* 每圈餵狗：主迴圈只要卡住 1 秒就重開 */</span>
+
+  <span class="k">if</span> (in_menu)
+  {
+    menu_task();
+  }
+  <span class="k">else</span>
+  {
+    main_task();
+  }
+  beep_task();
+
+  <span class="k">if</span> (oled_ok &amp;&amp; <span class="f">Tick_Every</span>(&amp;t_draw, DRAW_MS))
+  {
+    <span class="k">if</span> (in_menu)
+    {
+      draw_menu();
+    }
+    <span class="k">else</span>
+    {
+      draw_main();
+    }
+  }
+}
+
+<span class="k">void</span> <span class="f">App_Tick1ms</span>(<span class="k">void</span>)
+{
+  <span class="f">Knob_Scan1ms</span>();
+  <span class="f">Beep_Tick1ms</span>();
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">開機 OLED「IDLE P:DEF」、LED1 亮；序列埠印 boot: 和 param: EMPTY</label></li><li><label><input type="checkbox">K1 → RUN：LED0 每 0.5 秒閃、CNT 加到 20 → 嗶兩聲回 IDLE</label></li><li><label><input type="checkbox">運轉中 K2 → FAULT、LED2 亮、嗶 3 聲；K1 按住 2 秒 → RESET 閃 1 秒 → IDLE</label></li><li><label><input type="checkbox">旋鈕進設定，CYCLE 改 200、SAVE+EXIT → 嗶兩聲；按 RST 重開 → 「P:FLASH」、週期還是 200</label></li><li><label><input type="checkbox">再進設定不改直接 SAVE+EXIT → 顯示 NO CHANGE（沒寫 Flash）</label></li><li><label><input type="checkbox">WDT TEST → 約 1 秒後重開，OLED「B:WATCHDOG!」、嗶 3 聲</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>狀態機是「模擬機台」：運轉 = 每個週期 LED0 翻一次並計數，K2 模擬過載；預設 週期 500 ms、20 次、逾時 60 秒（app.c 的 DEFAULTS）</li><li>參數存在最後一頁 0x0807F800；.ld 的 FLASH 要改 510K（zip 附的連結檔已經改好）</li><li>參數結構改了就把 PARAM_VERSION 加 1，舊資料自動作廢、回預設值</li><li>看門狗 ≈ 1 秒（LSI 誤差 0.67～1.33 秒）；Flash 抹頁 20～40 ms，不會誤觸發</li><li>設定只能在待機時進；設定畫面裡 K1、K2 不作用</li><li><b>沒在你的板子上實測</b>：狀態機 10 項、Flash 格式／壞資料／斷電 10 項在電腦上模擬全過；IWDG 與 RCC_CSR 依手冊推定</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>Flash 組織、最後一頁 0x0807F800、頁 2 KB</td><td>PM0075 Rev2</td><td>§1.2 表 5 p.9</td></tr><tr><td>解鎖鑰匙 KEY1/KEY2</td><td>PM0075</td><td>§2.3.1 p.12、§2.3.2 p.13</td></tr><tr><td>半字寫入</td><td>PM0075</td><td>§2.3.3 p.13～14</td></tr><tr><td>頁抹除</td><td>PM0075</td><td>§2.3.4 p.14～15</td></tr><tr><td>FLASH_KEYR／SR／CR／AR</td><td>PM0075</td><td>§3.2 p.24、§3.4 p.25、§3.5 p.26、§3.6 p.27</td></tr><tr><td>抹寫 1 萬次、抹頁 20～40 ms、半字 40～70 µs</td><td>DS5792 Rev13</td><td>表29 p.64</td></tr><tr><td>IWDG 動作與逾時公式</td><td>RM0008 Rev21</td><td>§19.3 p.494</td></tr><tr><td>IWDG_KR／PR／RLR</td><td>RM0008</td><td>§19.4.1 p.496、§19.4.2 p.496、§19.4.3 p.497</td></tr><tr><td>LSI 30～60 kHz</td><td>DS5792</td><td>表26 p.63</td></tr><tr><td>開機原因 RCC_CSR</td><td>RM0008</td><td>§7.3.10 p.119</td></tr><tr><td>IWDG_PRESCALER_32、RCC_FLAG_IWDGRST</td><td>意法半導體 stm32f1xx_hal_iwdg.h、stm32f1xx_hal_rcc.h</td><td>巨集定義</td></tr><tr><td>模擬測試</td><td>模擬測試_5-8/結果_5-8.txt</td><td>第 8 課 20 項全過</td></tr></table></section>
+<style>.lamp{width:34px;height:34px;border-radius:50%;background:#333;margin-bottom:4px}</style>
+<script>
+/* ---------- 1. 狀態機（跟 machine.c 同一套規則） ---------- */
+const P={cyc:500,tgt:5,tmo:8000};let st='IDLE',cnt=0,tStep=0,tCyc=0,pulse=0,fault='',now=0,inp={start:0,ovl:0},hold=0,held=0,hist=[];
+function go(s){if(s!==st)hist.push(st+' → '+s);st=s;tStep=now;tCyc=now}
+function mstep(){now+=20;held=hold?held+20:0;const rs=held>=2000;
+ if(st==='IDLE'){pulse=0;if(inp.ovl){fault='OVERLOAD';go('FAULT')}else if(inp.start){cnt=0;go('RUN')}}
+ else if(st==='RUN'){if(inp.ovl){fault='OVERLOAD';go('FAULT')}else if(now-tStep>=P.tmo){fault='TIMEOUT';go('FAULT')}else if(now-tCyc>=P.cyc){tCyc+=P.cyc;pulse^=1;cnt++;if(cnt>=P.tgt){hist.push('DONE '+cnt);go('IDLE')}}}
+ else if(st==='FAULT'){pulse=0;if(rs)go('RESET')}
+ else if(st==='RESET'){if(now-tStep>=1000){fault='';cnt=0;go('IDLE')}}
+ inp.start=0;inp.ovl=0}
+const NODES={IDLE:[120,70,'待機','LED1 亮'],RUN:[480,70,'運轉','LED0 閃、計數'],FAULT:[480,240,'故障','LED2 亮、嗶 3 聲'],RESET:[120,240,'復歸','1 秒回原點']};
+function arr(g,a,b,l,c){const [x1,y1]=a,[x2,y2]=b;ln(g,[[x1,y1],[x2,y2]],c,2);const an=Math.atan2(y2-y1,x2-x1);g.fillStyle=c;g.beginPath();g.moveTo(x2,y2);g.lineTo(x2-10*Math.cos(an-0.4),y2-10*Math.sin(an-0.4));g.lineTo(x2-10*Math.cos(an+0.4),y2-10*Math.sin(an+0.4));g.fill();txt(g,l,(x1+x2)/2,(y1+y2)/2-6,'#9aa5ae',12,'center')}
+let mt=0;function draw1(ts){if(ts-mt>=20){mt=ts;mstep()}const [g,W,H]=cx('c1');
+ arr(g,[200,62],[400,62],'K1 啟動','#4cc27a');arr(g,[400,88],[200,88],'做滿目標次數','#4cc27a');arr(g,[480,105],[480,205],'K2 過載／逾時','#ff5a4e');arr(g,[400,240],[200,240],'K1 按住 2 秒','#ffd84a');arr(g,[120,205],[120,105],'1 秒後','#7fd0ff');arr(g,[170,105],[430,210],'過載','#ff5a4e');
+ for(const k in NODES){const [x,y,n,o]=NODES[k],on=k===st;g.fillStyle=on?'#ffd84a':'#252c33';g.fillRect(x-75,y-35,150,70);g.strokeStyle='#4b5a68';g.strokeRect(x-75,y-35,150,70);txt(g,n+' '+k,x,y-5,on?'#111':'#e9ecef',16,'center');txt(g,o,x,y+20,on?'#333':'#9aa5ae',12,'center')}
+ txt(g,'這一步已經 '+((now-tStep)/1000).toFixed(1)+' 秒',300,165,'#9aa5ae',13,'center');if(st==='RUN')txt(g,'次數 '+cnt+' / '+P.tgt,300,185,'#ffd84a',15,'center');if(hold)txt(g,'按住 '+(held/1000).toFixed(1)+' 秒',300,320,'#ffd84a',14,'center');
+ $('l0').style.background=st==='RUN'&&pulse?'#ff5a4e':'#333';$('l1').style.background=st==='IDLE'?'#ff5a4e':'#333';$('l2').style.background=(st==='FAULT'||(st==='RESET'&&Math.floor(now/100)%2==0))?'#ff5a4e':'#333';
+ $('m1').innerHTML=hist.slice(-4).join('<br>')+(fault?'<br><span class="bad">F:'+fault+'</span>':'');draw2();requestAnimationFrame(draw1)}
+/* ---------- 2. Delay vs 狀態機 ---------- */
+let bt=0;function draw2(){const [g,W,H]=cx('c2');bt=(bt+4)%700;const ev=330;
+ txt(g,'HAL_Delay 版',8,40,'#ff5a4e',13);txt(g,'狀態機版',8,130,'#4cc27a',13);
+ for(let i=0;i<4;i++){g.fillStyle='#5a1f1f';g.fillRect(110+i*150,25,130,26);txt(g,'Delay(500)',175+i*150,43,'#e9ecef',12,'center')}
+ for(let x=110;x<700;x+=6){g.fillStyle='#1d4a2c';g.fillRect(x,115,4,26)}
+ ln(g,[[110+ev,10],[110+ev,170]],'#ffd84a',2);txt(g,'按過載',110+ev,185,'#ffd84a',12,'center');
+ if(bt>ev){txt(g,'← 狀態機：下一圈就停',110+ev+10,165,'#4cc27a',12);txt(g,'Delay：等到 '+(Math.ceil(ev/150)*150)+' 才看到',110+ev+10,75,'#ff5a4e',12)}
+ ln(g,[[110+bt,20],[110+bt,150]],'#e9ecef',1)}
+requestAnimationFrame(draw1);
+/* ---------- 3. Flash ---------- */
+function crc16(a){let c=0xFFFF;for(const x of a){c^=x;for(let i=0;i<8;i++){const k=c&1;c>>=1;if(k)c^=0xA001}}return c}
+let fl=new Array(16).fill(0xFF),flog=['（還沒動作）'];
+function hx(v,n){return v.toString(16).toUpperCase().padStart(n||2,'0')}
+function pData(){const v=[+$('pc').value&65535,+$('pt').value&65535,+$('po').value&65535];const b=[];v.forEach(x=>b.push(x&255,x>>8));return b}
+function fErase(){fl.fill(0xFF);flog=['頁抹除：整頁 = FF（20～40 ms）'];fShow()}
+function prog(off,lo,hi){if((fl[off]!==0xFF||fl[off+1]!==0xFF)&&(lo|hi)){return false}fl[off]=lo;fl[off+1]=hi;return true}
+function fSave(limit){fErase();const d=pData(),c=crc16(d);const seq=[[8,d[0],d[1]],[10,d[2],d[3]],[12,d[4],d[5]],[2,1,0],[4,6,0],[6,c&255,c>>8],[0,0xA5,0x5A]];let n=0;
+ for(const [o,l,h] of seq){if(n>=limit){flog.push('⚡ 第 '+(n+1)+' 個半字寫到一半斷電');break}prog(o,l,h);n++}if(n===seq.length)flog.push('先寫資料 → 版本 → 長度 → CRC → 最後魔術字');fShow()}
+function fFlip(){fl[9]^=0x10;flog.push('資料第 2 個位元組壞了一個位元');fShow()}
+function fProg(){const ok=prog(8,0x00,0x08);flog.push(ok?'寫入成功（這格原本是 FFFF）':'PGERR：這個半字沒抹過 → F1 硬體拒絕寫入（只有寫 0000 例外），要先頁抹除');fShow()}
+function load(){const g=o=>fl[o]|(fl[o+1]<<8);const m=g(0),v=g(2),l=g(4),c=g(6);if(m===0xFFFF&&v===0xFFFF)return 'EMPTY（沒存過）→ 用預設值';if(m!==0x5AA5)return 'BAD MAGIC → 用預設值';if(v!==1)return 'BAD VER → 用預設值';if(l!==6)return 'BAD LEN → 用預設值';
+ if(crc16(fl.slice(8,14))!==c)return 'BAD CRC → 用預設值（壞資料一個都不用）';return 'OK → 週期 '+g(8)+'、次數 '+g(10)+'、逾時 '+g(12)}
+function fShow(){const [g,W,H]=cx('c3');txt(g,'0x0807F800 起（最後一頁的前 16 位元組）',10,22,'#9aa5ae',13);const lab=['魔術','','版本','','長度','','CRC','','週期','','次數','','逾時','','',''];
+ for(let i=0;i<16;i++){const x=10+i*44,v=fl[i];g.fillStyle=v===0xFF?'#2f3b46':(i<8?'#5a4a12':'#1d4a2c');g.fillRect(x,36,40,40);txt(g,hx(v),x+20,62,'#e9ecef',14,'center');txt(g,lab[i],x+42,92,'#9aa5ae',11,'center')}
+ txt(g,'位元（地址 8 的低位元組）：',10,130,'#9aa5ae',13);for(let b=7;b>=0;b--){const on=(fl[8]>>b)&1;g.fillStyle=on?'#4cc27a':'#2f3b46';g.fillRect(200+(7-b)*36,112,32,32);txt(g,String(on),216+(7-b)*36,134,on?'#111':'#9aa5ae',15,'center')}
+ txt(g,'寫入只能 1 → 0；抹除才全部變回 1',200,170,'#ffd84a',13);txt(g,'開機讀取：'+load(),10,220,load().startsWith('OK')?'#4cc27a':'#ff5a4e',16);
+ $('m3').innerHTML=flog.slice(-4).join('<br>')}
+fShow();
+/* ---------- 4. 看門狗 ---------- */
+const wd={cnt:1249,auto:1,resets:0,t:0,flash:0};let wt=0;
+function draw4(ts){const dt=Math.min(50,ts-wt);wt=ts;const f=+$('lsi').value;$('lv').textContent=f;const tps=f*1000/32;wd.cnt-=tps*dt/1000;
+ if(wd.auto&&Math.random()<0.2)wd.cnt=1249;if(wd.cnt<=0){wd.resets++;wd.cnt=1249;wd.flash=40;wd.auto=1}
+ const [g,W,H]=cx('c4');txt(g,'IWDG 下數計數器（重載 1249）',10,24,'#9aa5ae',13);g.fillStyle='#2f3b46';g.fillRect(10,36,680,40);const r=Math.max(0,wd.cnt)/1249;g.fillStyle=r>0.3?'#4cc27a':'#ff5a4e';g.fillRect(10,36,680*r,40);
+ txt(g,Math.max(0,wd.cnt).toFixed(0),700,62,'#e9ecef',14,'right');txt(g,'逾時 = 32 × 1250 ÷ '+f+' kHz = '+(32*1250/f/1000).toFixed(2)+' 秒',10,110,'#ffd84a',18);
+ txt(g,wd.auto?'主迴圈每圈 Wdg_Feed() → 計數器一直被填滿':'卡死：沒人餵 → 數到 0 → 重開機',10,145,wd.auto?'#4cc27a':'#ff5a4e',15);
+ if(wd.flash>0){wd.flash--;g.fillStyle='rgba(255,90,78,.25)';g.fillRect(0,0,W,H);txt(g,'RESET！開機讀 RCC_CSR：IWDGRSTF = 1',360,200,'#ff5a4e',20,'center')}
+ $('m4').innerHTML='看門狗重開次數：'+wd.resets;requestAnimationFrame(draw4)}
+requestAnimationFrame(draw4);
+/* ---------- 5. 設定畫面 ---------- */
+const IT=['CYCLE','TARGET','TMO s','SAVE+EXIT','EXIT','WDT TEST'];let uv=[500,20,60],us=[500,20,60],cur=0,ed=0,umsg='';
+function uk(d){if(ed){const lim=[[100,2000,50],[1,999,1],[1,600,1]][cur];uv[cur]=Math.max(lim[0],Math.min(lim[1],uv[cur]+d*lim[2]))}else cur=Math.max(0,Math.min(5,cur+d));drawU()}
+function up(){if(cur<3)ed^=1;else if(cur===3){const ch=uv.some((v,i)=>v!==us[i]);umsg=ch?'SAVED（寫 Flash）':'NO CHANGE（不寫，省壽命）';us=uv.slice()}else if(cur===4){uv=us.slice();umsg='EXIT（不存）'}else umsg='HANG… 約 1 秒後看門狗重開';drawU()}
+function drawU(){const [g,W,H]=cx('c5');g.fillStyle='#08101a';g.fillRect(0,0,W,H);g.fillStyle='#78c8ff';g.font='30px monospace';g.textAlign='left';const first=Math.max(0,Math.min(cur-1,2));
+ for(let r=0;r<4;r++){const i=first+r;const mk=i===cur?(ed?'*':'>'):' ';g.fillText(mk+IT[i].padEnd(7,' ')+(i<3?String(uv[i]).padStart(5,' '):''),6,52+r*62)}$('m5').textContent=umsg}
+drawU();
+/* ---------- 6. 架構 ---------- */
+(function(){const [g,W,H]=cx('c6');g.strokeStyle='#ffd84a';g.lineWidth=2;g.strokeRect(60,15,920,50);txt(g,'app.c：按鍵 → 狀態機 → LED／蜂鳴器／OLED；設定畫面；存檔時機',520,46,'#ffd84a',16,'center');
+ const L=[['machine.c','狀態機','#4cc27a'],['param_flash.c','Flash 參數','#4cc27a'],['crc16.c','檢查碼（第 6 課）','#4cc27a'],['wdg.c','看門狗','#7fd0ff'],['knob/key/beep/oled','01 入門的驅動','#7fd0ff'],['tick.c','1 ms 時基','#7fd0ff']];
+ L.forEach((l,i)=>{const x=60+i*155;g.strokeStyle=l[2];g.strokeRect(x,100,145,70);txt(g,l[0],x+72,128,l[2],14,'center');txt(g,l[1],x+72,152,'#9aa5ae',12,'center');ln(g,[[x+72,65],[x+72,100]],'#36404a',2)});
+ txt(g,'綠：純邏輯，可以在電腦上測、04 直接重用　　藍：硬體層',520,200,'#9aa5ae',13,'center');g.fillStyle='#2f3b46';g.fillRect(60,210,920,34);txt(g,'HAL（IWDG、FLASH、TIM、I2C、UART）＋ CubeMX 產生的 main.c／it.c／msp.c',520,232,'#9aa5ae',13,'center')})();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過意法半導體官方手冊、三菱 FX5 手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

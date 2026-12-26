@@ -1,0 +1,289 @@
+{
+  "id": "s01-L2",
+  "minutes": 50,
+  "goal": "懂輸入腳從電路、上拉、IDR 到去彈跳與上升沿的每一層，能自己幫任何按鍵／接點寫出可靠的輸入判斷。",
+  "deep": [
+    {
+      "h": "輸入模式的暫存器：上拉還是下拉，是 ODR 決定的",
+      "body": "輸入腳 MODE = 00，CNF：00 類比、01 浮空（重置預設）、**10 上拉／下拉**。F103 的特別處：CNF=10 時是上拉還是下拉，由**同一支腳的 ODR 位元**決定——ODR=1 上拉、ODR=0 下拉。\nHAL_GPIO_Init 就這樣做：GPIO_PULLUP → CNF=10 再寫 `BSRR` 讓 ODR=1；GPIO_PULLDOWN → 寫 BRR 讓 ODR=0。\n所以 K2（PC13）的 CRH bit20～23 = 1000，GPIOC->ODR bit13 = 1。之後若不小心對 PC13 寫了 BR13，上拉變下拉，K2 會一直讀成「按下」。",
+      "plc": "像 FX5U 的源型／汲型輸入切換（S/S 端子接法），只是 STM32 每一支腳各自用軟體切。",
+      "src": "RM0008 Rev21 §9.1.7 p.163、Table 20 p.161；stm32f1xx_hal_gpio.c HAL_GPIO_Init（GPIO_PULLUP 分支）"
+    },
+    {
+      "h": "IDR：晶片什麼時候「看」腳位",
+      "body": "腳位電壓經施密特觸發器（有遲滯）後，每個 APB2 時脈被取樣進 `IDR`。讀 `GPIOA->IDR & GPIO_IDR_IDR0` 就是 PA0 現在的電位：**唯讀、即時、沒有濾波**，接點抖 1 ms 晶片就看到幾萬次。所以去彈跳要靠「慢慢看」：每 5 ms 看一次、連續 4 次一樣才算。\nK1 板上有 R41 10 kΩ 上拉 + C22 1 µF：τ = 10 ms，按下時電容經按鍵瞬間放電、放開時經 10 kΩ 慢慢充電，等於硬體先濾一層。K2 沒有這組 RC，彈跳更明顯。",
+      "plc": "IDR 像 PLC 的「直接輸入」（不經輸入濾波、不等掃描刷新）。",
+      "src": "RM0008 Rev21 §9.2.3 p.172；§9.1.7 p.163；白羊座原理圖 V1.2 K1 區（R41、C22）"
+    },
+    {
+      "h": "去彈跳的時間怎麼算",
+      "body": "Key_Scan5ms 每 5 ms 跑一次。讀到跟上次不同 → same_cnt 歸 0；之後連續 4 次一樣 → 才更新 stable。所以一個乾淨的按下，從接點穩定到 stable 變 1 要 **20～25 ms**（看按下的那一刻落在 5 ms 格子的哪裡）。\n彈跳期間只要有一次不同就重算，所以彈跳 9 ms 的按鍵，反應時間 ≈ 彈跳 + 20 ms。STABLE_COUNT 越大越穩、反應越慢；人按按鍵感覺不到 50 ms 以內的延遲。\n長按的 held_ms 是 stable=1 之後每 5 ms 加 5，所以 1000 ms 長按 = 去彈跳後再按住 1 秒。",
+      "plc": "等於 PLC 輸入濾波時間 20 ms：要穩定 20 ms 才當成 ON。",
+      "src": "本課 key.c；模擬測試 結果_L2.txt（9 ms 彈跳只切換一次）"
+    },
+    {
+      "h": "上升沿旗標：「拿一次就清掉」",
+      "body": "press_flag 在 stable 0→1 的那一刻設 true，但**不會自己清**，要等主程式呼叫 Key_TakePress 讀到才清。好處：主迴圈慢一點也不會漏按；壞處：同一個旗標只能有一個人拿。\n如果 app.c 兩個地方都呼叫 Key_TakePress(KEY_K1)，第一個拿走後第二個永遠讀不到。要給兩處用，就先讀一次存在區域變數。\n長按用 long_done 做「單發」：超過 1 秒做一次就鎖住，直到 held_ms 回 0（放開）才解鎖——這就是 PLC 的 PLS 加自保持解除。",
+      "plc": "Key_TakePress = LDP（上升沿），long_done = 自保持旗標；跟 PLC 不同的是旗標要你「拿走」才清。",
+      "src": "本課 key.c、app.c"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "GPIOA->IDR",
+      "bits": "IDR0 bit0：PA0（K1）目前電位，按下 = 0",
+      "why": "唯讀、即時，沒濾波",
+      "src": "stm32f103xe.h GPIO_IDR_IDR0"
+    },
+    {
+      "reg": "GPIOC->CRH",
+      "bits": "PC13：MODE13 bit20–21 = 00（輸入）、CNF13 bit22–23 = 10（上/下拉）",
+      "why": "PC13 是第 13 腳，在 CRH 不在 CRL",
+      "src": "stm32f103xe.h GPIO_CRH_MODE13、GPIO_CRH_CNF13_1"
+    },
+    {
+      "reg": "GPIOC->ODR",
+      "bits": "ODR13 bit13 = 1 → 上拉；0 → 下拉",
+      "why": "輸入上/下拉的選擇位元",
+      "src": "stm32f103xe.h GPIO_ODR_ODR13；HAL_GPIO_Init"
+    },
+    {
+      "reg": "GPIOA->CRL",
+      "bits": "PA0：MODE0 bit0–1 = 00、CNF0 bit2–3 = 10",
+      "why": "K1 輸入＋上拉（板上另有 10k）",
+      "src": "stm32f103xe.h GPIO_CRL_CNF0_1"
+    }
+  ],
+  "why": [
+    {
+      "title": "key.c Key_Scan5ms：連續 4 次一樣才算數",
+      "file": "Core/Src/key.c",
+      "code": "void Key_Scan5ms(void)\n{\n  for (int i = 0; i < (int)KEY_COUNT; i++)\n  {\n    bool now = read_raw((KeyId)i);\n\n    if (now == raw_last[i])\n    {\n      if (same_cnt[i] < STABLE_COUNT)\n      {\n        same_cnt[i]++;\n      }\n    }\n    else\n    {\n      same_cnt[i] = 0;               /* 一跳就重算 */  /* ① */\n    }\n    raw_last[i] = now;\n\n    if ((same_cnt[i] >= STABLE_COUNT) && (now != stable[i]))  /* ② */\n    {\n      stable[i] = now;               /* 穩定了才更新 */\n      if (now)\n      {\n        press_flag[i] = true;        /* 0 → 1 的瞬間：剛按下 */  /* ③ */\n      }\n    }\n\n    if (stable[i])\n    {\n      held_ms[i] += 5U;  /* ④ */\n    }\n    else\n    {\n      held_ms[i] = 0U;\n    }\n  }\n}",
+      "notes": [
+        "① 讀到跟上次不同（還在彈）就重算，彈跳期間 same_cnt 永遠到不了 4。",
+        "② 兩個條件同時成立才更新：已經穩定，而且跟目前的穩定值不一樣（真的換了狀態）。",
+        "③ 只在「變成按下」那一刻設旗標 = 上升沿。放開（1→0）這裡不設，所以放開不會觸發動作。",
+        "④ 去彈跳後才開始累計按住時間，每次 +5 因為這個函式 5 ms 跑一次；改掃描週期時這個 5 也要改。"
+      ]
+    },
+    {
+      "title": "key.c Key_TakePress：拿一次就清",
+      "file": "Core/Src/key.c",
+      "code": "bool Key_TakePress(KeyId id)\n{\n  if (press_flag[id])  /* ① */\n  {\n    press_flag[id] = false;  /* ② */\n    return true;\n  }\n  return false;\n}",
+      "notes": [
+        "① 有旗標才回 true。",
+        "② 同時清掉，所以按一次只會被處理一次——主迴圈跑再快也一樣。"
+      ]
+    },
+    {
+      "title": "app.c 長按只做一次",
+      "file": "Core/Src/app.c",
+      "code": "  /* 長按：按住超過 1 秒只做一次，放開才能再觸發 */\n  if (Key_HeldMs(KEY_K2) >= LONG_MS)\n  {\n    if (!long_done)  /* ① */\n    {\n      long_done = true;\n      led0 = false;\n      led1 = false;\n      Led_Set(LED_0, false);\n      Led_Set(LED_1, false);\n    }\n  }\n  else\n  {\n    long_done = false;  /* ② */\n  }\n",
+      "notes": [
+        "① 超過 1 秒後，每一圈主迴圈都會進來；long_done 讓裡面只執行第一次。",
+        "② 放開（held_ms 回 0）才重置，下一次長按才能再觸發。少了這行，長按只能用一次。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "去彈跳更嚴格／反應更快",
+      "how": "key.c 的 `#define STABLE_COUNT 4U`：改 6 = 30 ms 更穩；改 2 = 10 ms 更快（K2 可能偶爾多切一次）。"
+    },
+    {
+      "want": "長按時間改 2 秒",
+      "how": "app.c 的 `#define LONG_MS 1000U` 改 2000U。"
+    },
+    {
+      "want": "掃描週期改 10 ms",
+      "how": "app.c 的 SCAN_MS 改 10U，同時 key.c Key_Scan5ms 裡 `held_ms[i] += 5U;` 改成 10U（不然長按時間會算錯一半）。"
+    },
+    {
+      "want": "外接一顆按鍵（例如 J8 的 PB4）",
+      "how": "CubeMX 點 PB4 → GPIO_Input、Pull-up、標籤 K3；key.h 的 enum 在 KEY_COUNT 前加 KEY_K3；key.c read_raw() 的 switch 加 `case KEY_K3: s = HAL_GPIO_ReadPin(K3_GPIO_Port, K3_Pin); break;`。按鍵一腳接 PB4、一腳接 GND。"
+    },
+    {
+      "want": "按鍵改成「按下接 3.3 V」的接法",
+      "how": "CubeMX 那支腳改 Pull-down；key.c read_raw() 裡只改那一顆的 case，例如 `case KEY_K1: s = (HAL_GPIO_ReadPin(K1_GPIO_Port, K1_Pin) == GPIO_PIN_SET) ? GPIO_PIN_RESET : GPIO_PIN_SET; break;`（讀值反過來，其他鍵不受影響）。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "K2 長按改成 3 秒，而且長按是「全亮」不是全滅",
+      "hint": "一個常數、四行設定值。注意 led0/led1 變數也要跟著改，不然下次按 K1 會切錯方向。",
+      "answer": "LONG_MS 改 3000U；長按區塊把 led0、led1 設 true 並 Led_Set(…, true)。變數跟燈要一致，下一次短按才會正確切回滅。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c */\n#define LONG_MS  3000U\n\n/* app.c 長按區塊 if (!long_done) 裡面 */\n      led0 = true;\n      led1 = true;\n      Led_Set(LED_0, true);\n      Led_Set(LED_1, true);"
+    },
+    {
+      "q": "幫 key.c 加一個 Key_TakeRelease()：抓「剛放開」的瞬間，K1 放開時讓 LED1 亮",
+      "hint": "stable 從 1 變 0 的那一刻就是放開；照 press_flag 的寫法再做一組 release_flag。",
+      "answer": "在 stable 更新的地方加 else 分支設 release_flag，再仿 Key_TakePress 寫 Key_TakeRelease。app.c 用它。按住 K1 時 LED0 先切換（按下），放開才亮 LED1（放開）。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* key.h 加 */\nbool     Key_TakeRelease(KeyId id);  /* 剛放開？讀一次就清掉（像下降沿） */\n\n/* key.c 變數區加 */\nstatic volatile bool     release_flag[KEY_COUNT];\n\n/* key.c Key_Scan5ms 裡 */\n      if (now)\n      {\n        press_flag[i] = true;        /* 0 → 1 的瞬間：剛按下 */\n      }\n      else\n      {\n        release_flag[i] = true;      /* 1 → 0 的瞬間：剛放開 */\n      }\n\n/* key.c 檔尾加 */\nbool Key_TakeRelease(KeyId id)\n{\n  if (release_flag[id])\n  {\n    release_flag[id] = false;\n    return true;\n  }\n  return false;\n}\n\n/* app.c App_Loop 裡，K2 判斷前面加 */\n  if (Key_TakeRelease(KEY_K1))\n  {\n    Led_Set(LED_1, true);           /* K1 放開的瞬間 LED1 亮（看得出「放開」也抓得到） */\n    led1 = true;\n  }\n\n  if (Key_TakePress(KEY_K2))\n  {"
+    },
+    {
+      "q": "自己寫 MyGpio_K2Down() 讀 GPIOC->IDR，讓 LED2 改跟著 K2 的原始電位",
+      "hint": "PC13 是 IDR 的第 13 位元，標頭檔名稱 GPIO_IDR_IDR13。照 MyGpio_K1Down 抄。",
+      "answer": "跟 K1 一樣「讀到 0 = 按下」。K2 沒有 RC 濾波，用邏輯分析儀接 PC13 比較 K1（PA0），K2 的彈跳會更明顯。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* my_gpio.h 加 */\nbool MyGpio_K2Down(void);        /* 自己讀 K2（PC13），按下回 true */\n\n/* my_gpio.c 檔尾加 */\nbool MyGpio_K2Down(void)\n{\n  /* K2 接 PC13：板上沒有上拉，靠 CubeMX 開的內部上拉；按下接地 → 讀到 0 */\n  if ((GPIOC->IDR & GPIO_IDR_IDR13) == 0U)\n  {\n    return true;\n  }\n  return false;\n}\n\n/* app.c App_Loop 最後一行換成 */\n  MyGpio_Led2(MyGpio_K2Down());     /* 改看 K2 的原始電位 */"
+    }
+  ],
+  "checks": [
+    "K1 按一下 LED0 切換一次，連按 10 次都不會多切",
+    "K2 按一下 LED1 切換；按住約 1 秒 LED0、LED1 同時滅，繼續按住不會再有動作",
+    "放開 K2 再長按一次，又能全滅（long_done 有解鎖）",
+    "按住 K1 時 LED2 亮、放開滅（原始電位，沒有延遲）",
+    "STABLE_COUNT 改 1 重燒：快速連按 K2，偶爾一按切兩下（看到彈跳的效果）"
+  ],
+  "faq": [
+    {
+      "q": "K2 不按也亂切、或一直像按著",
+      "a": "PC13 板上沒有上拉，CubeMX → System Core → GPIO → PC13 的 GPIO Pull-up/Pull-down 一定要選 Pull-up，重新 GENERATE CODE。沒上拉時腳位浮空，讀到什麼都有可能。",
+      "tags": [
+        "K2",
+        "亂跳",
+        "浮空",
+        "上拉"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "按一下切兩次",
+      "a": "彈跳。確認 key.c 的 STABLE_COUNT 是 4，而且 app.c 是每 5 ms 才呼叫一次 Key_Scan5ms（SCAN_MS = 5）。如果你把 Key_Scan5ms 放進 while 迴圈直接一直呼叫，就等於沒去彈跳。",
+      "tags": [
+        "彈跳",
+        "切兩次",
+        "去彈跳"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "按了完全沒反應",
+      "a": "① CubeMX 有沒有把 PA0、PC13 設成 GPIO_Input 並取標籤 K1、K2（main.h 要有 K1_Pin、K2_Pin）② key.c 有沒有加進專案 ③ App_Loop 有沒有每 5 ms 呼叫 Key_Scan5ms ④ 程式裡是不是寫了 HAL_Delay 把主迴圈卡住。",
+      "tags": [
+        "沒反應",
+        "按鍵",
+        "K1"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "長按會一直重複觸發",
+      "a": "long_done 那段漏了：超過時間後要用旗標鎖住，放開（Key_HeldMs 回 0）才解鎖。照本課 app.c 的寫法。",
+      "tags": [
+        "長按",
+        "重複"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "編譯說 K1_Pin undeclared",
+      "a": "CubeMX 沒取標籤或標籤打錯（大小寫要一樣）。在腳位上右鍵 Enter User Label 打 K1、K2，重新 GENERATE CODE。",
+      "tags": [
+        "K1_Pin",
+        "undeclared",
+        "標籤"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "同一個按鍵我在兩個地方判斷，只有一個有反應",
+      "a": "Key_TakePress 讀一次就清掉旗標，第二個地方讀不到。先 `bool k1 = Key_TakePress(KEY_K1);` 存起來，兩處都用 k1。",
+      "tags": [
+        "TakePress",
+        "只有一個",
+        "旗標"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "LED2 跟 K1 的反應是反的（按下滅）",
+      "a": "MyGpio_K1Down 讀到 0 才回 true（按下接地）。如果你改成 `!= 0U` 就反了。LED 也是低電位亮，兩個反向要分清楚：按鍵 0 = 按下、LED 0 = 亮。",
+      "tags": [
+        "LED2",
+        "反",
+        "IDR"
+      ],
+      "where": "why"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：K1、K2、LED 都在板上。燒錄時 J8 pin3↔pin5 插杜邦線。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PA0",
+        "to": "K1（R41 10k 上拉、C22 1µF 到地；按下接地）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PC13",
+        "to": "K2（按下接地，板上無上拉）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB0 / PB1 / PB5",
+        "to": "LED0 / LED1 / LED2（低電位亮）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "button",
+        "pin": "PA0",
+        "pull": "ext",
+        "r": "10kΩ",
+        "name": "K1",
+        "caption": "外部 10k 上拉＋1µF 電容（τ=10 ms，硬體先濾一層）；按下 = 0"
+      },
+      {
+        "type": "button",
+        "pin": "PC13",
+        "pull": "int",
+        "name": "K2",
+        "caption": "板上沒有上拉，靠晶片內部上拉（CubeMX 設 Pull-up）；按下 = 0"
+      },
+      {
+        "type": "led",
+        "pin": "PB0",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED0"
+      },
+      {
+        "type": "led",
+        "pin": "PB1",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED1"
+      },
+      {
+        "type": "led",
+        "pin": "PB5",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED2",
+        "caption": "跟著 K1 原始電位"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 1 課的專案。CubeMX 加 PA0、PC13 → GPIO_Input，標籤 K1、K2，System Core → GPIO 兩支都選 Pull-up → GENERATE CODE；放進 key.c、key.h 和新的 app.c，F5 → 建置。",
+      "燒錄（沒有 ST-Link，用 USB1）：① 杜邦線把 J8 pin3（3V3）接 pin5（BOOT0）② 按一下 RST（K3）③ STM32CubeProgrammer 右上選 UART，連接埠選 CH340 的 COM、鮑率 115200、同位 Even、資料 8、停止 1 → 連線（Connect）④ 清除與燒錄（Erasing & Programming）選本課 .hex → 開始燒錄（Start Programming）⑤ 拔掉 J8 那條線 → 中斷連線（Disconnect）→ 再按一次 RST，程式開始跑。",
+      "操作：K1 按一下 → LED0 切換；K2 按一下 → LED1 切換；K2 按住 1 秒 → LED0、LED1 全滅；按住 K1 → LED2 亮（原始電位）。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §9.1.7 p.163、Table 20 p.161（輸入模式、上拉／下拉）",
+    "RM0008 Rev21 §9.2.3 p.172（IDR）",
+    "stm32f103xe.h：GPIO_IDR_IDR0、GPIO_IDR_IDR13、GPIO_CRH_CNF13、GPIO_ODR_ODR13",
+    "stm32f1xx_hal_gpio.c HAL_GPIO_Init（上拉寫 BSRR、下拉寫 BRR）",
+    "白羊座 DRG ST-2 原理圖 V1.2：K1（PA0、R41 10k、C22 1µF）、K2（PC13）",
+    "本課 模擬測試 結果_L2.txt：6 項全過"
+  ]
+}

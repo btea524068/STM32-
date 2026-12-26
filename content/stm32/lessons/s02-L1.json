@@ -1,0 +1,331 @@
+{
+ "id": "s02-L1",
+ "minutes": 60,
+ "goal": "看懂一個按鍵訊號從腳位→EXTI→NVIC→你的函式的每一關，會自己算優先權暫存器的值，知道什麼事可以放中斷、什麼不行。",
+ "deep": [
+  {
+   "h": "優先權數字其實存在哪：NVIC_IP 的上 4 位元＋AIRCR 的分界線",
+   "body": "每個中斷在 NVIC 有一個 8 位元的優先權格 `NVIC->IP[n]`，但 F103 只做了上面 4 位元（`__NVIC_PRIO_BITS = 4`），所以 HAL 寫進去的是 `編碼值 << 4`。編碼值怎麼拆成「搶占／子優先」由 `SCB->AIRCR` 的 PRIGROUP（位元 10:8）決定：本課 `NVIC_PRIORITYGROUP_2` 的定義值是 **5**，意思是 bit7～6 = 搶占、bit5～4 = 子優先。\\n算一次：K1 (搶占1, 子0) → 編碼 (1<<2)|0 = 4 → `IP[6] = 0x40`；TIM6 (2,0) → `IP[54] = 0x80`；USART1 (2,1) → 9 → `IP[37] = 0x90`；K2 (3,0) → `IP[40] = 0xC0`。數值越小越優先，NVIC 只比這一格。\\n**陷阱**：同一個 IP 值，換分組後意思就變了。`HAL_Init()` 先用分組 4 把 SysTick 設成 3（IP=0x30），接著 `HAL_MspInit()` 換成分組 2，0x30 會被解讀成「搶占 0、子 3」＝最高！本課沒出事是因為 `SystemClock_Config()` 裡的 `HAL_RCC_ClockConfig()` 會再呼叫一次 `HAL_InitTick(uwTickPrio)`，用分組 2 重新編成 0xC0。自己寫程式時：**先定分組，再設所有優先權**。",
+   "plc": "像 PLC 中斷指標的優先順序，但 STM32 是你自己填數字，而且有「能不能插隊（搶占）」和「同時排隊誰先（子優先）」兩層。",
+   "src": "PM0056 Rev7 §4.3.7 p.125、§4.4.5 p.134；core_cm3.h NVIC_EncodePriority／__NVIC_SetPriority；stm32f1xx_hal.c HAL_Init"
+  },
+  {
+   "h": "EXTI_PR 只是一格「有發生過」的記憶，不會幫你數次數",
+   "body": "腳位邊緣進來時，EXTI 把 `EXTI->PR` 對應位元設 1，只要 `IMR` 沒遮住就往 NVIC 送請求。這一格只能記「有／沒有」：中斷還沒處理完之前不管又來幾個邊緣，都只會疊成同一個 1。\\nHAL 的 `HAL_GPIO_EXTI_IRQHandler()` 是**先**寫 1 清 PR、**再**呼叫你的 callback。所以 K2 那 500 ms 長工作進行中，手指的彈跳或你再按一次，會把 PR 又設成 1 → K2 一 return，CPU 馬上再進來**一次**（不是好幾次）。\\n這就是程式把 `k2_last_ms = Tick_Ms()` 放在長工作**結束後**的原因：重進的那一次距離上次結束 < 30 ms，會被當成彈跳丟掉；如果放在開頭，重進那次距離開頭已經 500 ms，會被當成「又按了一次」。\\n線 10～15 共用 `EXTI15_10_IRQHandler`，進來要看 PR 哪一位亮；本課只用到線 13，所以只檢查 K2_Pin。",
+   "plc": "像輸入中斷只記「有觸發」，不會像高速計數器那樣累計脈衝數；要數脈衝請用第 5 課的計時器計數。",
+   "src": "RM0008 Rev21 §10.2 p.208～209、§10.3 p.211～213；stm32f1xx_hal_gpio.c HAL_GPIO_EXTI_IRQHandler"
+  },
+  {
+   "h": "巢狀中斷時 CPU 到底做了什麼",
+   "body": "K2 正在跑時 K1 的請求到了：NVIC 比較「K1 的搶占 1」和「目前執行中的搶占 3」，1 比 3 小 → 搶占成功。硬體自動把 8 個暫存器（R0～R3、R12、LR、PC、xPSR）推進堆疊，跳去 `EXTI0_IRQHandler`；K1 做完 return，硬體再把這 8 個拿回來，K2 從被打斷的那一行繼續，K2 完全不知道被插隊過。\\n如果兩個搶占一樣（打 `same` 之後），就算 K1 的子優先比較高也**不能**打斷 K2，只能排隊；子優先只在「兩個同時在排隊」時決定誰先（下面改改看第 3 題可以親眼看到）。\\n每多一層就多用一份堆疊，所以中斷層數越多、函式裡的區域變數越大，越容易把堆疊撐爆。本課 OLED 上的 `max` 就是看最深疊到幾層。",
+   "plc": "PLC 的中斷程式通常不能被另一個中斷程式打斷（或要另外設允許），STM32 預設就會巢狀。",
+   "src": "PM0056 Rev7 §2.3.6 p.36、§2.3.7 p.37"
+  },
+  {
+   "h": "中斷和主迴圈共用資料：volatile 只解決一半",
+   "body": "`volatile` 只保證編譯器每次都真的去記憶體讀，不會把值留在暫存器裡；它**不**保證「讀到一整組一致的資料」。本課的事件紀錄用環形緩衝：只有中斷寫 `log_head`、只有主迴圈寫 `log_tail`，兩邊各管一個索引，所以不用關中斷也不會打架。\\n`Tick_Us()` 是另一種手法：先讀 ms、再讀 TIM6 計數器，最後確認 ms 沒變（中途被 TIM6 中斷插隊就重讀）。還有一個更深的坑：在比 TIM6 **更優先**的中斷裡（像 K1），TIM6 計數器可能已經數回 0 但它的中斷還在排隊、`ms_count` 還沒加 → 會少 1000 µs。所以它看 `TIM6->SR` 的 UIF 旗標：旗標亮著就自己補 1 ms。",
+   "plc": "像主程式和中斷程式共用 D 暫存器：單一字沒問題，一組多字資料要用 DI/EI 或交握旗標保護。",
+   "src": "RM0008 Rev21 §17 p.469（TIM6 UIF）"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "AFIO->EXTICR[0]",
+   "bits": "EXTI0[3:0] = 0000 → 線 0 接 PA0（K1）",
+   "why": "每條線只能選一個埠：PA0 和 PB0 不能同時當中斷",
+   "src": "stm32f103xe.h AFIO_EXTICR1_EXTI0_PA；RM0008 §9.4.3 p.191"
+  },
+  {
+   "reg": "AFIO->EXTICR[3]",
+   "bits": "EXTI13[7:4] = 0010 → 線 13 接 PC13（K2）",
+   "why": "EXTICR 要先開 AFIO 時脈才寫得進去（HAL_MspInit 的 __HAL_RCC_AFIO_CLK_ENABLE）",
+   "src": "stm32f103xe.h AFIO_EXTICR4_EXTI13_PC（0x20）"
+  },
+  {
+   "reg": "EXTI->IMR / EXTI->FTSR / EXTI->RTSR",
+   "bits": "bit0、bit13 = 1：不遮住、下降沿偵測（RTSR 是上升沿）",
+   "why": "兩個都設 1 就是雙邊緣觸發",
+   "src": "RM0008 §10.3 p.211～212"
+  },
+  {
+   "reg": "EXTI->PR",
+   "bits": "bit0、bit13：寫 1 清除（寫 0 沒作用）",
+   "why": "不清 → 一離開中斷又馬上進來，看起來像當機",
+   "src": "RM0008 §10.3 p.213；stm32f103xe.h EXTI_PR_PR0"
+  },
+  {
+   "reg": "SCB->AIRCR",
+   "bits": "PRIGROUP[10:8] = 5（分組 2）；寫入時 VECTKEY[31:16] 要同時寫 0x5FA",
+   "why": "沒帶鑰匙寫不進去；CMSIS __NVIC_SetPriorityGrouping 幫你帶",
+   "src": "core_cm3.h SCB_AIRCR_PRIGROUP_Pos=8；PM0056 §4.4.5 p.134"
+  },
+  {
+   "reg": "NVIC->IP[6] / IP[40] / IP[54]",
+   "bits": "EXTI0=0x40、EXTI15_10=0xC0、TIM6=0x80（只用上 4 位元）",
+   "why": "用 prio 指令讀回來對照，就知道設定真的進去了",
+   "src": "stm32f103xe.h EXTI0_IRQn=6、EXTI15_10_IRQn=40、TIM6_IRQn=54；__NVIC_PRIO_BITS=4"
+  },
+  {
+   "reg": "TIM6->SR",
+   "bits": "UIF (bit0)：計數器回 0 時設 1，中斷處理時清掉",
+   "why": "Tick_Us 靠它判斷「1 ms 邊界過了但中斷還沒跑」",
+   "src": "stm32f103xe.h TIM_SR_UIF_Pos=0"
+  }
+ ],
+ "why": [
+  {
+   "title": "tick.c：Tick_Us 為什麼要重讀又看旗標",
+   "file": "Core/Src/tick.c",
+   "code": "uint32_t Tick_Us(void)\n{\n  uint32_t ms;\n  uint32_t cnt;\n  bool     wrapped;\n  do\n  {\n    ms      = ms_count;\n    cnt     = __HAL_TIM_GET_COUNTER(&htim6);\n    wrapped = (__HAL_TIM_GET_FLAG(&htim6, TIM_FLAG_UPDATE) != RESET);   /* ② */\n  } while (ms != ms_count);               /* 讀到一半 TIM6 中斷插進來：重讀 */   /* ① */\n  if (wrapped)\n  {\n    cnt = __HAL_TIM_GET_COUNTER(&htim6);  /* 旗標亮著：已經過了 1 ms 邊界，計數器重讀、自己補 1 ms */\n    ms += 1U;   /* ③ */\n  }\n  return (ms * 1000U) + cnt;\n}",
+   "notes": [
+    "① ms 和計數器是兩次讀取，中間如果 TIM6 中斷插進來把 ms 加 1，兩個值就不同一刻 → 重讀到一致為止。",
+    "② 在比 TIM6 優先的中斷（K1 搶占 1）裡，TIM6 已經數回 0 但它的中斷排隊中，ms_count 還是舊的；UIF 旗標會亮著。",
+    "③ 旗標亮 → 自己補 1 ms，並重讀計數器（剛跨過邊界，值很小）。模擬測試第 13 項就是在驗這個。"
+   ]
+  },
+  {
+   "title": "app.c：K2 的彈跳時間為什麼在結束才記",
+   "file": "Core/Src/app.c",
+   "code": "  log_event(EV_K2_IN);\n  k2_ok++;\n  k2_busy = true;   /* ① */\n  Led_Set(LED_2, true);\n  uint32_t t0 = Tick_Ms();                   /* TIM6（優先權 2）比我高，會插進來讓時間照走 */\n  while ((uint32_t)(Tick_Ms() - t0) < K2_JOB_MS)   /* ② */\n  {\n    __NOP();                                 /* 示範用：真的專案中斷裡不要等！ */\n  }\n  Led_Set(LED_2, false);\n  k2_busy = false;\n  k2_last_ms = Tick_Ms();                    /* 長工作結束才開始算彈跳時間 */   /* ③ */\n  log_event(EV_K2_OUT);",
+   "notes": [
+    "① k2_busy 給 K1 看：K1 進來時如果它是 true，就是「插隊成功」。",
+    "② 這個 while 靠 Tick_Ms 往前走，Tick_Ms 靠 TIM6 中斷加 → 所以 K2 的搶占一定要比 TIM6 低（數字大），否則永遠等不完。",
+    "③ 長工作期間的彈跳會把 EXTI_PR 再設 1，K2 一離開就再進一次；在這裡才記時間，那一次就會被 30 ms 判成彈跳。"
+   ]
+  },
+  {
+   "title": "stm32f1xx_it.c：入口只做一件事",
+   "file": "Core/Src/stm32f1xx_it.c",
+   "code": "void EXTI15_10_IRQHandler(void)\n{\n  HAL_GPIO_EXTI_IRQHandler(K2_Pin);\n}",
+   "notes": [
+    "函式名稱必須跟啟動檔 startup_stm32f103xe.s 向量表裡的名字一模一樣，打錯一個字 → 連結器用預設的 Default_Handler（無窮迴圈）。",
+    "HAL_GPIO_EXTI_IRQHandler 先檢查 PR、寫 1 清除、再叫 HAL_GPIO_EXTI_Callback（callbacks.c 用 GPIO_Pin 分是誰）。",
+    "如果之後線 10～15 用了兩支以上的腳，這裡要每一支都呼叫一次 HAL_GPIO_EXTI_IRQHandler。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "彈跳過濾更嚴（K2 很抖）",
+   "how": "app.c 的 DEBOUNCE_MS 從 30U 改 50U；看 OLED 的 raw 和次數差多少。"
+  },
+  {
+   "want": "K2 的長工作改短／改長",
+   "how": "app.c 的 K2_JOB_MS（預設 500U）。改短到 50U 你會很難在它做完前按到 K1。"
+  },
+  {
+   "want": "K1 改接別的腳（例如 PE2）",
+   "how": "CubeMX 點 PE2 選 GPIO_EXTI2 → 會用 EXTI2_IRQn 和 EXTI2_IRQHandler；main.h 的 K1_Pin/K1_GPIO_Port 跟著變，stm32f1xx_it.c 要有 EXTI2_IRQHandler。注意同一條線號（2）只能接一個埠。"
+  },
+  {
+   "want": "改回 HAL 預設的分組 4（全部搶占、沒有子優先）",
+   "how": "stm32f1xx_hal_msp.c 的 HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_2) 改 NVIC_PRIORITYGROUP_4；此時搶占可用 0～15，所有 HAL_NVIC_SetPriority 的數字要重新排，TICK_INT_PRIORITY 也一起看。"
+  },
+  {
+   "want": "按住 K2 不放也想偵測放開",
+   "how": "main.c MX_GPIO_Init 裡 K2 的 Mode 改 GPIO_MODE_IT_RISING_FALLING，callback 裡用 HAL_GPIO_ReadPin(K2_GPIO_Port, K2_Pin) 讀現在是 0（按下）還是 1（放開）。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "讓 K2 改成「放開手」才觸發，觀察按住不放時序列埠有沒有東西。",
+   "hint": "邊緣方向在 MX_GPIO_Init 決定，對應 EXTI 的 RTSR／FTSR。",
+   "answer": "K2 的 Mode 改成 GPIO_MODE_IT_RISING，HAL 會改寫 EXTI_RTSR bit13=1、FTSR bit13=0。按住不放什麼都不印，一放開才出現 K2 IN。CubeMX 的作法是 PC13 的 GPIO mode 選 External Interrupt Mode with Rising edge trigger detection。",
+   "answer_code": "/* Core/Src/main.c  MX_GPIO_Init() 裡 K2 那一段 */\n  GPIO_InitStruct.Pin = K2_Pin;\n  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;     /* 改：放開（0→1）才觸發 */\n  GPIO_InitStruct.Pull = GPIO_PULLUP;\n  HAL_GPIO_Init(K2_GPIO_Port, &GPIO_InitStruct);"
+  },
+  {
+   "q": "用邏輯分析儀量 K1 中斷到底花多久：進 App_K1Edge 時讓 PA15（J8）變高、離開變低。",
+   "hint": "PA15 在 HAL_MspInit 已經因為 __HAL_AFIO_REMAP_SWJ_NOJTAG() 放出來當普通腳；要在 App_Init 設成輸出。用 BSRR／BRR 一行寫完，不要用讀-改-寫。",
+   "answer": "App_Init 加 PA15 推挽輸出初始化；App_K1Edge 第一行 GPIOA->BSRR = GPIO_PIN_15、最後一行 GPIOA->BRR = GPIO_PIN_15。分析儀接 PA15 和 PA0，PA0 下降沿到 PA15 上升沿 = 硬體進中斷＋HAL 分派的延遲；PA15 高電位寬度 = 你的程式執行時間（含 Beep_Tone 設定 TIM7）。注意彈跳那條路徑會提早 return，那裡也要補一行拉低，不然 PA15 會一直停在高。",
+   "answer_code": "/* Core/Src/app.c  App_Init() 開頭 */\nvoid App_Init(void)\n{\n  GPIO_InitTypeDef g = {0};                  /* PA15：J8 空腳，MspInit 已關 JTAG 放出來 */\n  g.Pin = GPIO_PIN_15;\n  g.Mode = GPIO_MODE_OUTPUT_PP;\n  g.Pull = GPIO_NOPULL;\n  g.Speed = GPIO_SPEED_FREQ_HIGH;\n  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_15, GPIO_PIN_RESET);\n  HAL_GPIO_Init(GPIOA, &g);\n  Con_Init();\n\n/* Core/Src/app.c  App_K1Edge() 開頭 */\nvoid App_K1Edge(void)\n{\n  GPIOA->BSRR = GPIO_PIN_15;                 /* 量測腳 PA15 → 1（進來了） */\n  depth++;\n\n/* App_K1Edge() 彈跳提早離開那段 */\n    log_event(EV_K1_BOUNCE);                 /* 彈跳：記下來但不動作 */\n    depth--;\n    GPIOA->BRR = GPIO_PIN_15;                /* 提早離開也要拉低 */\n    return;\n\n/* App_K1Edge() 結尾 */\n  log_event(EV_K1_OUT);\n  depth--;\n  GPIOA->BRR = GPIO_PIN_15;                  /* 量測腳 PA15 → 0（要離開了） */\n}"
+  },
+  {
+   "q": "親眼看「子優先權」的作用：K1、K2 都設搶占 3，K1 子優先 0、K2 子優先 1，讓兩個同時排隊再一起放行，誰先？",
+   "hint": "同搶占不能互相打斷，所以要製造「同時 pending」：先用 HAL_NVIC_DisableIRQ 遮住兩個（按下只會排隊），等幾秒再在 __disable_irq() 保護下一起打開。",
+   "answer": "加一個 sub 指令。打 sub 後 3 秒內先按 K2 再按 K1，放行時序列埠先出現 K1 IN（depth=1）→ K1 OUT，才輪到 K2 IN。雖然 K2 先按，但子優先 0 的 K1 先執行。之後打 prio 可以看到兩個都是 pre=3、sub 分別 0 和 1。注意 sub_demo 本身會讓主迴圈停 3 秒（示範用）。",
+   "answer_code": "/* Core/Src/app.c  在 print_events() 前面加 */\n/* 指令 sub：K1、K2 同搶占 3，只差子優先權 → 兩個「同時排隊」時誰先 */\nstatic void sub_demo(void)\n{\n  HAL_NVIC_SetPriority(EXTI0_IRQn, PRIO_LOW, 0U);       /* 搶占 3、子 0 */\n  HAL_NVIC_SetPriority(EXTI15_10_IRQn, PRIO_LOW, 1U);   /* 搶占 3、子 1 */\n  HAL_NVIC_DisableIRQ(EXTI0_IRQn);                      /* 先遮住：按了只會「排隊」 */\n  HAL_NVIC_DisableIRQ(EXTI15_10_IRQn);\n  printf(\"sub: press K2 first, then K1, within 3 s\\n\");\n  uint32_t t0 = Tick_Ms();\n  while ((uint32_t)(Tick_Ms() - t0) < 3000U)\n  {\n    /* TIM6 沒被遮，時間照走 */\n  }\n  __disable_irq();                                      /* 兩個同一瞬間放行 */\n  HAL_NVIC_EnableIRQ(EXTI0_IRQn);\n  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);\n  __enable_irq();                                       /* → 子優先 0 的 K1 先進 */\n}\n\n/* Core/Src/app.c  App_Loop() 指令判斷加一段 */\n    else if (strcmp(line, \"same\") == 0)\n    {\n      same_prio();\n    }\n    else if (strcmp(line, \"sub\") == 0)\n    {\n      sub_demo();\n    }"
+  }
+ ],
+ "checks": [
+  "開機序列埠印出 PRIGROUP=5，K1 pre=1 sub=0、TIM6 pre=2、K2 pre=3、USART1 pre=2 sub=1",
+  "按 K2：LED2 亮約 0.5 秒，這段時間 LED1（心跳）停住不閃，OLED 的 loop 數字下一秒明顯變小",
+  "按 K2 後 0.5 秒內按 K1：序列埠順序是 K2 IN depth=1 → K1 IN depth=2 → K1 OUT → K2 OUT，OLED cut-in 加 1、max 變 2",
+  "打 same 再做一次：K1 IN 變成在 K2 OUT 之後才出現、depth=1；再打一次 same 恢復",
+  "連按 K2 幾下：OLED 的 K2 raw 比次數多（多的就是被丟掉的彈跳），序列埠看得到 K2 bounce",
+  "K1 的 µs 時間戳和 K2 IN 的差，跟你按的間隔大致一致（例如隔 0.2 秒按，差約 200000 µs）"
+ ],
+ "faq": [
+  {
+   "q": "按 K1／K2 完全沒反應，序列埠也沒有 K1 IN",
+   "a": "1. 確認燒錄後拔掉 J8 pin3↔pin5 的 BOOT0 跳線再按 RST，否則一直停在燒錄模式。2. 序列埠工具 115200、DTR/RTS 要關（開著會把板子拉進重置或燒錄模式）。3. 開機有沒有印 PRIGROUP 那幾行？沒有 → 是序列埠問題不是中斷問題。4. 自己改過 CubeMX：確認 PA0 選的是 GPIO_EXTI0（不是 GPIO_Input），NVIC 頁有勾 EXTI line0 interrupt。",
+   "tags": [
+    "沒反應",
+    "EXTI",
+    "燒錄",
+    "BOOT0"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "按一下 K2，序列埠出現兩次 K2 IN 或一堆 K2 bounce",
+   "a": "正常現象：K2（PC13）板上沒有電容濾波，機械彈跳會產生好幾個下降沿。程式 30 ms 內的都記成 bounce 不動作。如果真的出現兩次 K2 IN，把 DEBOUNCE_MS 加到 50U；或在 PC13 對地並一顆 100 nF 電容。",
+   "tags": [
+    "彈跳",
+    "K2",
+    "bounce"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "按 K2 之後整片板子當住、LED 全部不動",
+   "a": "多半是你把 K2 的搶占優先權改得比 TIM6（2）還高（數字 ≤ 2）：K2 的 while 等 Tick_Ms，Tick_Ms 靠 TIM6 中斷加，TIM6 進不來 → 永遠等不完。改回 main.c 的 HAL_NVIC_SetPriority(EXTI15_10_IRQn, 3, 0)。同理：中斷裡不要呼叫 HAL_Delay。",
+   "tags": [
+    "當機",
+    "卡住",
+    "優先權",
+    "HAL_Delay"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "打 prio 讀回來的數字跟我在 CubeMX 設的不一樣",
+   "a": "看 PRIGROUP：讀回值是用「目前的分組」解讀的。如果你在 CubeMX 的 NVIC 頁沒選 2 bits for pre-emption priority 2 bits for subpriority，HAL_MspInit 會是別的分組，同樣的數字意思就不同。也注意 HAL_NVIC_SetPriority 要在設好分組之後才呼叫。",
+   "tags": [
+    "prio",
+    "分組",
+    "PRIGROUP",
+    "CubeMX"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "打 same 之後 K1 還是插得進 K2",
+   "a": "確認序列埠有印 same -> K1 pre=3；再打一次 same 會切回去（是切換不是設定）。另外 K1 要在 K2 那 0.5 秒（LED2 亮著）之內按才看得出差別。",
+   "tags": [
+    "same",
+    "插隊",
+    "巢狀"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "我想把 K1 換到 PB0 也用中斷，結果 K1 就不動了",
+   "a": "PA0 和 PB0 都是 EXTI 線 0，AFIO_EXTICR1 只能選一個埠，後設定的會蓋掉前面的。換一個線號不同的腳（例如 PE2 → 線 2）。另外 PB0 是板上 LED0。",
+   "tags": [
+    "EXTI線",
+    "AFIO",
+    "換腳"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "PA15 量測腳（改改看第 2 題）一直沒有波形",
+   "a": "PA15 開機預設是 JTAG 的 JTDI，要 __HAL_AFIO_REMAP_SWJ_NOJTAG() 之後才是普通腳（本課 HAL_MspInit 有做）；GPIO 初始化要在 App_Init 裡做而且是 OUTPUT_PP。分析儀的地要接板子 GND。",
+   "tags": [
+    "PA15",
+    "JTAG",
+    "邏輯分析儀"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "序列埠時間戳偶爾跳 1000 µs",
+   "a": "如果你自己改寫了 Tick_Us、拿掉了 UIF 判斷，就會在高優先中斷裡少 1 ms。用原本 tick.c 的寫法（重讀＋看 UIF）。",
+   "tags": [
+    "時間戳",
+    "Tick_Us",
+    "µs"
+   ],
+   "where": "why"
+  }
+ ],
+ "wiring": {
+  "summary": "不用另外接線，全部用白羊座板上的 K1、K2、LED、蜂鳴器、OLED；只有改改看第 2 題要用邏輯分析儀夾 J8 的 PA15。",
+  "jumpers": [
+   "燒錄時：J8 pin3（3V3）↔ pin5（BOOT0）插跳線帽；燒完拔掉再按 RST 才會跑程式"
+  ],
+  "links": [
+   {
+    "mcu": "PA0",
+    "to": "K1（R41 10k 上拉、C22 1µF 濾波）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "K2（板上無上拉，用內部上拉）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PB1 / PB5",
+    "to": "LED0 / LED1 / LED2（低電位亮）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC3",
+    "to": "被動蜂鳴器（SS8550，低=響）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB6 / PB7",
+    "to": "OLED SH1106 SCL / SDA",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA9 / PA10",
+    "to": "CH340K → USB1（115200）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA15",
+    "to": "J8 空腳 → 邏輯分析儀（只有改改看第 2 題）",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "button",
+    "pin": "PA0",
+    "pull": "ext",
+    "r": "10kΩ",
+    "name": "K1",
+    "caption": "外部 10k 上拉＋1µF 電容，按下=0，彈跳少"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "K2",
+    "caption": "板上沒上拉，CubeMX 選 Pull-up 用內部上拉；沒電容，會彈跳"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "low",
+    "r": "板上",
+    "vcc": "3.3V",
+    "name": "LED0（K1 切換）"
+   },
+   {
+    "type": "buzzer_pnp",
+    "pin": "PC3",
+    "q": "SS8550",
+    "rb": "板上",
+    "name": "蜂鳴器（TIM7 翻轉）"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 插跳線帽 → 按 RST → STM32CubeProgrammer 右上選 UART、選 CH340 的 COM 埠、鮑率 115200、同位 Even → Connect → 開 第1課.hex → Download；完成後拔掉跳線帽、按 RST。",
+   "序列埠工具（115200 8N1，DTR/RTS 關）開機會看到 prio 表。",
+   "按 K2（LED2 亮半秒）期間馬上按 K1 → 看巢狀順序；輸入 same 再試；輸入 prio 讀回 NVIC 設定。"
+  ]
+ },
+ "sources": [
+  "PM0056 Rev7（Cortex-M3 程式手冊）§2.3.6 p.36 優先權與搶占、§2.3.7 p.37 例外進入與返回、§4.3.7 p.125 NVIC_IPR、§4.4.5 p.134 AIRCR PRIGROUP",
+  "RM0008 Rev21 §10.1.2 p.198 向量表、§10.2 p.208～209 EXTI、§10.3 p.211～213 EXTI 暫存器、§9.4.3 p.191 AFIO_EXTICR",
+  "意法 CMSIS stm32f103xe.h（__NVIC_PRIO_BITS、IRQn 編號、AFIO/EXTI 位元）、core_cm3.h（NVIC_EncodePriority）",
+  "STM32F1 HAL：stm32f1xx_hal.c HAL_Init、stm32f1xx_hal_gpio.c HAL_GPIO_EXTI_IRQHandler、stm32f1xx_hal_rcc.c HAL_RCC_ClockConfig",
+  "白羊座原理圖 V1.2 按鍵區（K1 R41 10k＋C22 1µF、K2 無上拉）"
+ ]
+}

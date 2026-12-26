@@ -1,0 +1,306 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 7 課　網頁設定頁：瀏覽器直接看、直接改</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.pk{display:flex;flex-wrap:wrap;gap:3px;font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.pk span{padding:4px 5px;border-radius:4px;font-size:14px;cursor:pointer;color:#111;min-width:26px;text-align:center}
+.pk span small{display:block;font-size:10px;color:#222;line-height:11px}
+.f1{background:#7fd0ff}.f2{background:#ffd84a}.f3{background:#4cc27a}.f4{background:#ffa94d}.f5{background:#e39be0}.f6{background:#ff8a80}.f7{background:#b0bec5}
+select,input[type=text],input[type=number],textarea{background:#0d1012;color:#e9ecef;border:1px solid #4b5a68;border-radius:6px;padding:5px 8px;font-size:15px}
+textarea{width:100%;font-family:monospace}
+.kv td:first-child{white-space:nowrap;color:var(--y)}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+
+function hx(a){return a.map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ')}
+function pk(id,fields){ /* fields: [[bytes,class,label,desc]] */ const el=$(id);el.innerHTML='';fields.forEach(f=>{f[0].forEach((b,i)=>{const s=document.createElement('span');s.className=f[1];s.innerHTML=b.toString(16).toUpperCase().padStart(2,'0')+(i==0?'<small>'+f[2]+'</small>':'<small>&nbsp;</small>');s.title=f[3]||f[2];s.onclick=()=>{const t=$(id+'_t');if(t)t.textContent=f[2]+'：'+(f[3]||'')};el.appendChild(s)})})}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI＋乙太網 · 第 7 課</div><h1>第 7 課　網頁設定頁：瀏覽器直接看、直接改</h1><div class="goal"><span>做出：瀏覽器開 http://192.168.3.100/ 看 LED、按鈕、運轉時間，改閃爍間隔與 MQTT 代理 IP</span><span>學會：HTTP 請求/回應、GET/POST、表單編碼、303 轉址、NetX Duo Web 伺服器回呼、網頁放 Flash</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">HTTP</a><a href="#flow">流程</a><a href="#form">表單</a><a href="#demo">試玩</a><a href="#diy">程式</a><a href="#flash">存 Flash</a><a href="#dbg">除錯</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#burn">燒錄</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>HTTP：瀏覽器送一段「文字請求」，板子回一段「文字回應」</h2>
+<div class="row"><div class="col"><h3>請求（瀏覽器 → H563:80）</h3><select id="rqs" onchange="hv()"><option value="0">GET /（打開首頁）</option><option value="1">GET /api/status（JS 每秒問）</option><option value="2">POST /set（按儲存）</option><option value="3">GET /abc（不存在）</option></select>
+<pre id="rqt" style="min-height:150px"></pre></div><div class="col"><h3>回應（H563 → 瀏覽器）</h3><pre id="rst" style="min-height:150px"></pre></div></div>
+<div class="row"><div class="col"><div class="card"><b class="y">第一行</b>：方法 路徑 版本 ／ 版本 狀態碼<br><b class="y">標頭</b>：一行一個「名稱: 值」，<b>空一行</b>（\r\n\r\n）之後是內容<br><b class="y">Content-Length</b>：內容幾個位元組，瀏覽器靠它知道收完了沒</div></div>
+<div class="col"><div class="card"><b>GET</b>：拿東西，參數放網址（?a=1），重新整理會再送<br><b>POST</b>：送東西，參數放內容（表單）<br><b>303 See Other</b>：「改好了，請改去 GET /」→ 按重新整理不會重送表單（PRG 模式）</div></div></div></section>
+
+<section id="flow"><h2><span class="n">2</span>一個設定頁的完整流程</h2><canvas id="cfw" width="1040" height="260"></canvas>
+<div><button class="btn" onclick="fw(-1)">◀</button> <button class="btn" onclick="fw(1)">下一步 ▶</button> <span id="fwn" class="big"></span></div><div class="card" id="fwd"></div></section>
+
+<section id="form"><h2><span class="n">3</span>表單怎麼變成位元組（application/x-www-form-urlencoded）</h2>
+<div class="row"><div class="col"><label>閃爍間隔 <input type="text" id="fb" value="250" oninput="fe()"></label><label>代理 IP <input type="text" id="fi" value="192.168.3.20" oninput="fe()"></label>
+<label><input type="checkbox" id="f2" onchange="fe()"> LD2</label> <label><input type="checkbox" id="f3" checked onchange="fe()"> LD3</label></div>
+<div class="col" style="flex:2"><h3>POST 內容（body）</h3><pre id="fbd"></pre><h3>H563 解析結果（同 Web_ParseSettings 規則）</h3><div id="fres" class="card"></div></div></div>
+<div class="tip">規則：<b>名稱=值</b> 用 & 接起來；空白變 +、特殊字變 %XX（例 &amp; → %26）；<b>沒勾的核取方塊根本不會送</b> → 所以表單裡放一個隱藏欄位 f=1，伺服器看到 f 才知道「這是完整表單、沒出現的 ld2 = 沒勾」。</div></section>
+
+<section id="demo"><h2><span class="n">4</span>試玩：這就是燒進 H563 的那一頁（2458 位元組，放在 Flash）</h2>
+<div class="row"><div class="col"><iframe srcdoc="&lt;!DOCTYPE html&gt;&lt;html lang=&quot;zh-Hant&quot;&gt;&lt;head&gt;&lt;script&gt;var SIM={ld:[1,0,0],btn:0,cnt:0,up:0,temp:25.0,mqtt:2,pubs:0,blink:500,broker:'192.168.3.10'};var _b=0;
+setInterval(function(){SIM.up++;SIM.cnt+=10;SIM.pubs++;},1000);setInterval(function(){_b^=1;SIM.ld[0]=_b},SIM.blink);
+window.fetch=function(){return Promise.resolve({json:function(){return Promise.resolve(JSON.parse(JSON.stringify(SIM)))}})};
+document.addEventListener('submit',function(e){e.preventDefault();var f=new FormData(e.target);var bl=+f.get('blink'),ip=f.get('broker');var okb=bl&gt;=50&amp;&amp;bl&lt;=5000,oki=/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(ip)&amp;&amp;ip.split('.').every(function(x){return +x&lt;256});
+var m=document.getElementById('m');if(okb&amp;&amp;oki){SIM.blink=bl;SIM.broker=ip;SIM.ld[1]=f.get('ld2')?1:0;SIM.ld[2]=f.get('ld3')?1:0;m.style.color='#4cc27a';m.textContent='已套用（模擬：板子回 303 → /?ok）'}else{m.style.color='#ff5a4e';m.textContent='有欄位不合格，沒改（模擬：303 → /?err）'}});&lt;/script&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width,initial-scale=1&quot;&gt;&lt;title&gt;H563 設定&lt;/title&gt;
+&lt;style&gt;body{margin:0;background:#121619;color:#e9ecef;font:16px sans-serif}main{max-width:520px;margin:auto;padding:12px}
+.c{background:#1c2227;border-radius:10px;padding:12px;margin:10px 0}.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.l{width:42px;height:42px;border-radius:50%;margin:auto;background:#333}b{color:#ffd84a}label{display:block;margin:8px 0}
+input[type=text],input[type=number]{width:100%;padding:8px;background:#0d1012;color:#fff;border:1px solid #445;border-radius:6px}
+button{width:100%;padding:10px;background:#ffd84a;border:0;border-radius:8px;font-size:17px}#m{color:#4cc27a}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;main&gt;
+&lt;h2&gt;NUCLEO-H563ZI &lt;small&gt;192.168.3.100&lt;/small&gt;&lt;/h2&gt;
+&lt;div class=&quot;c g&quot;&gt;&lt;div&gt;&lt;div class=&quot;l&quot; id=&quot;l0&quot;&gt;&lt;/div&gt;LD1 綠&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;l&quot; id=&quot;l1&quot;&gt;&lt;/div&gt;LD2 黃&lt;/div&gt;&lt;div&gt;&lt;div class=&quot;l&quot; id=&quot;l2&quot;&gt;&lt;/div&gt;LD3 紅&lt;/div&gt;&lt;/div&gt;
+&lt;div class=&quot;c&quot;&gt;B1：&lt;b id=&quot;btn&quot;&gt;-&lt;/b&gt;　計數：&lt;b id=&quot;cnt&quot;&gt;-&lt;/b&gt;&lt;br&gt;運轉：&lt;b id=&quot;up&quot;&gt;-&lt;/b&gt; 秒　溫度：&lt;b id=&quot;temp&quot;&gt;-&lt;/b&gt; ℃&lt;br&gt;MQTT：&lt;b id=&quot;mq&quot;&gt;-&lt;/b&gt;（已發 &lt;b id=&quot;pubs&quot;&gt;-&lt;/b&gt; 筆）&lt;/div&gt;
+&lt;form class=&quot;c&quot; method=&quot;post&quot; action=&quot;/set&quot;&gt;&lt;input type=&quot;hidden&quot; name=&quot;f&quot; value=&quot;1&quot;&gt;
+&lt;label&gt;LD1 閃爍間隔（50～5000 ms）&lt;input type=&quot;number&quot; name=&quot;blink&quot; id=&quot;blink&quot; min=&quot;50&quot; max=&quot;5000&quot;&gt;&lt;/label&gt;
+&lt;label&gt;MQTT 代理 IP&lt;input type=&quot;text&quot; name=&quot;broker&quot; id=&quot;broker&quot;&gt;&lt;/label&gt;
+&lt;label&gt;&lt;input type=&quot;checkbox&quot; name=&quot;ld2&quot; id=&quot;ld2&quot;&gt; LD2 亮&lt;/label&gt;&lt;label&gt;&lt;input type=&quot;checkbox&quot; name=&quot;ld3&quot; id=&quot;ld3&quot;&gt; LD3 亮&lt;/label&gt;
+&lt;button&gt;儲存（存在 RAM，斷電會回預設）&lt;/button&gt;&lt;p id=&quot;m&quot;&gt;&lt;/p&gt;&lt;/form&gt;&lt;/main&gt;
+&lt;script&gt;var C=['#4cc27a','#ffd84a','#ff5a4e'],S=['沒連','連線中','已連'],f=0;
+if(location.search.indexOf('ok')&gt;0)m.textContent='已套用';if(location.search.indexOf('err')&gt;0){m.style.color='#ff5a4e';m.textContent='有欄位不合格，沒改'}
+function u(){fetch('/api/status').then(function(r){return r.json()}).then(function(d){for(var i=0;i&lt;3;i++)document.getElementById('l'+i).style.background=d.ld[i]?C[i]:'#333';
+btn.textContent=d.btn?'按下':'放開';cnt.textContent=d.cnt;up.textContent=d.up;temp.textContent=d.temp;mq.textContent=S[d.mqtt];pubs.textContent=d.pubs;
+if(!f){f=1;blink.value=d.blink;broker.value=d.broker;ld2.checked=d.ld[1];ld3.checked=d.ld[2]}}).catch(function(){})}u();setInterval(u,1000)&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;
+" style="width:100%;height:560px;border:1px solid #36404a;border-radius:10px;background:#121619"></iframe></div>
+<div class="col"><div class="card">這裡是模擬：數值是假的、按儲存不會真的送出。燒進板子後瀏覽器開 <b class="mono">http://192.168.3.100/</b> 就是這個畫面，資料是真的。<br><br>
+<b>大小預算</b>：HTML 2458 位元組 ÷ 每段 TCP 最多 1460 → 2 段送完；JSON 約 130 位元組，每秒一次。HTML 是 <span class="mono">const char[]</span> 放 Flash（2 MB），不佔 RAM（640 KB）。</div>
+<div class="tip">HTML 壓小的訣竅：CSS/JS 都內嵌、不用圖片（用 CSS 圓點當燈）、資料用 JSON 另外拿（HTML 不用每次重產生）、不要用框架。超過 10 KB 再考慮 gzip 壓縮後放 Flash，標頭加 Content-Encoding: gzip。</div></div></div></section>
+
+<section id="diy"><h2><span class="n">5</span>程式怎麼接：NetX Duo Web 伺服器只要一個回呼</h2>
+<ol class="steps"><li><span class="mono">nx_web_http_server_create(…, request_notify)</span>：NetX 自己收 TCP、拆請求行與標頭</li><li>每個請求呼叫 <span class="mono">request_notify(server, 類型, 路徑, 封包)</span> → 我們比對路徑自己回</li>
+<li>回應：<span class="mono">callback_generate_response_header()</span> 產生標頭 → <span class="mono">nx_packet_data_append()</span> 接內容 → <span class="mono">callback_packet_send()</span></li>
+<li>POST：<span class="mono">nx_web_http_server_content_get()</span> 拿 body → 純 C 的 <span class="mono">Web_ParseSettings()</span>（電腦上測過）</li><li>回傳 <span class="mono">NX_WEB_HTTP_CALLBACK_COMPLETED</span> = 我處理完了，NetX 不要再去找檔案</li></ol>
+<h3>web_server_nx.c：路由</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> UINT request_notify(NX_WEB_HTTP_SERVER *server, UINT type, CHAR *resource, NX_PACKET *packet)
+{
+  UINT got = 0U;
+  <span class="k">int</span> n;
+  <span class="k">uint8_t</span> err;
+
+  s_requests++;
+  <span class="c">/* ① 首頁 */</span>
+  <span class="k">if</span> ((type == NX_WEB_HTTP_SERVER_GET_REQUEST) &amp;&amp; ((strcmp(resource, <span class="s">"/"</span>) == 0) || (strcmp(resource, <span class="s">"/index.html"</span>) == 0)))
+  {
+    send_content(server, NX_WEB_HTTP_STATUS_OK, <span class="s">"text/html; charset=utf-8"</span>, WEB_INDEX_HTML, WEB_INDEX_HTML_LEN, NX_NULL);
+    <span class="k">return</span> NX_WEB_HTTP_CALLBACK_COMPLETED;
+  }
+  <span class="c">/* ② 狀態 JSON */</span>
+  <span class="k">if</span> ((type == NX_WEB_HTTP_SERVER_GET_REQUEST) &amp;&amp; (strcmp(resource, <span class="s">"/api/status"</span>) == 0))
+  {
+    n = s_cfg-&gt;status_json(s_json, <span class="k">sizeof</span>(s_json));
+    <span class="k">if</span> (n &lt; 0)
+    {
+      n = 0;
+    }
+    send_content(server, NX_WEB_HTTP_STATUS_OK, <span class="s">"application/json"</span>, s_json, (UINT)n, <span class="s">"Cache-Control: no-store\r\n"</span>);
+    <span class="k">return</span> NX_WEB_HTTP_CALLBACK_COMPLETED;
+  }
+  <span class="c">/* ③ 表單送出：讀 body → 套用 → 303 轉回首頁（瀏覽器按重新整理不會再送一次） */</span>
+  <span class="k">if</span> ((type == NX_WEB_HTTP_SERVER_POST_REQUEST) &amp;&amp; (strcmp(resource, <span class="s">"/set"</span>) == 0))
+  {
+    <span class="k">if</span> (<span class="f">nx_web_http_server_content_get</span>(server, packet, 0, s_body, BODY_MAX - 1U, &amp;got) != NX_SUCCESS)
+    {
+      got = 0U;
+    }
+    s_body[got] = '\0';
+    err = s_cfg-&gt;apply_form(s_body, got);
+    send_content(server, NX_WEB_HTTP_STATUS_SEE_OTHER, <span class="s">"text/plain"</span>, <span class="s">""</span>, 0U,
+                 (err == WEB_ERR_NONE) ? <span class="s">"Location: /?ok\r\n"</span> : <span class="s">"Location: /?err\r\n"</span>);
+    <span class="k">return</span> NX_WEB_HTTP_CALLBACK_COMPLETED;
+  }
+  <span class="c">/* ④ 其他：404 */</span>
+  send_content(server, NX_WEB_HTTP_STATUS_NOT_FOUND, <span class="s">"text/plain"</span>, <span class="s">"404"</span>, 3U, NX_NULL);
+  <span class="k">return</span> NX_WEB_HTTP_CALLBACK_COMPLETED;
+}</pre>
+<h3>web_server.c：表單一律不信任，合格才改</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint8_t</span> <span class="f">Web_ParseSettings</span>(<span class="k">const</span> <span class="k">char</span> *body, size_t len, <span class="k">const</span> WebSettings *cur, WebSettings *out)
+{
+  <span class="k">char</span> v[24];
+  <span class="k">uint32_t</span> n;
+  <span class="k">uint32_t</span> ip;
+  <span class="k">uint8_t</span> err = WEB_ERR_NONE;
+
+  *out = *cur;
+  <span class="k">if</span> (!<span class="f">Web_FormGet</span>(body, len, <span class="s">"f"</span>, v, <span class="k">sizeof</span>(v)))
+  {
+    <span class="k">return</span> WEB_ERR_FORM;                           <span class="c">/* 不是我們的表單 */</span>
+  }
+  <span class="k">if</span> (<span class="f">Web_FormGet</span>(body, len, <span class="s">"blink"</span>, v, <span class="k">sizeof</span>(v)))
+  {
+    <span class="k">if</span> (<span class="f">Web_ParseUint</span>(v, WEB_BLINK_MIN_MS, WEB_BLINK_MAX_MS, &amp;n))
+    {
+      out-&gt;blink_ms = (<span class="k">uint16_t</span>)n;
+    }
+    <span class="k">else</span>
+    {
+      err |= WEB_ERR_BLINK;
+    }
+  }
+  <span class="k">if</span> (<span class="f">Web_FormGet</span>(body, len, <span class="s">"broker"</span>, v, <span class="k">sizeof</span>(v)))
+  {
+    <span class="k">if</span> (<span class="f">Web_ParseIp</span>(v, &amp;ip))
+    {
+      out-&gt;broker_ip = ip;
+    }
+    <span class="k">else</span>
+    {
+      err |= WEB_ERR_BROKER;
+    }
+  }
+  <span class="c">/* 核取方塊：有勾才會送出 → 有出現 = 1，沒出現 = 0 */</span>
+  out-&gt;led_bits = 0U;
+  <span class="k">if</span> (<span class="f">Web_FormGet</span>(body, len, <span class="s">"ld2"</span>, v, <span class="k">sizeof</span>(v)))
+  {
+    out-&gt;led_bits |= 0x02U;
+  }
+  <span class="k">if</span> (<span class="f">Web_FormGet</span>(body, len, <span class="s">"ld3"</span>, v, <span class="k">sizeof</span>(v)))
+  {
+    out-&gt;led_bits |= 0x04U;
+  }
+  <span class="k">return</span> err;
+}</pre>
+<div class="warn">沒有檔案系統：nx_user.h 的 <span class="mono">NX_WEB_HTTP_NO_FILEX</span> 要定義（官方範例已定義），還要放 filex_stub.h（官方 Nx_Iperf 範例附）和 web_fx_stub.c（本課寫的空函式），不然連結時少 fx_file_open 等 7 個函式。</div></section>
+
+<section id="flash"><h2><span class="n">6</span>下一步：設定存 Flash（重開機不會忘）</h2>
+<div class="row"><div class="col"><ol class="steps"><li>挑最後一個 8 KB 區塊（FLASH_SECTOR_SIZE 0x2000，stm32h563xx.h）放設定，連結檔把程式區少 8 KB</li>
+<li>存的結構加 <b>魔術字＋版本＋CRC</b>：開機讀，CRC 不對就用預設值（第一次、或寫到一半斷電）</li>
+<li>寫：<span class="mono">HAL_FLASH_Unlock</span> → <span class="mono">HAL_FLASHEx_Erase</span>（FLASH_TYPEERASE_SECTORS）→ <span class="mono">HAL_FLASH_Program(FLASH_TYPEPROGRAM_QUADWORD…)</span> 一次 16 位元組 → Lock</li>
+<li>只在按儲存時寫（Flash 抹寫次數有限），別在迴圈裡寫</li></ol></div>
+<div class="col"><div class="tip">做法跟 02 進階的 F1 Flash 參數課一樣，差在 H5 一次寫 128 位元（quad-word）、區塊 8 KB（RM0481 §7 Flash p.269）。本課先存在 RAM，讓你先把網頁流程弄熟。</div></div></div></section>
+
+<section id="dbg"><h2><span class="n">7</span>除錯訣竅</h2><table class="kv">
+<tr><td>瀏覽器 F12</td><td><span class="ui">網路</span> 分頁：看每個請求的狀態碼、標頭、回應內容；<span class="ui">主控台</span> 看 JS 錯誤</td></tr>
+<tr><td>curl</td><td><span class="mono">curl -v http://192.168.3.100/api/status</span>　<span class="mono">curl -v -d "f=1&amp;blink=200" http://192.168.3.100/set</span>（看 303 和 Location）</td></tr>
+<tr><td>Wireshark</td><td><span class="mono">http</span> 或 <span class="mono">tcp.port == 80</span>，右鍵 <span class="ui">追蹤</span> → <span class="ui">TCP 串流</span> 看完整文字</td></tr>
+<tr><td>404</td><td>路徑打錯；路徑超過 NX_WEB_HTTP_MAX_RESOURCE（40 字）會被截斷</td></tr>
+<tr><td>畫面不更新</td><td>瀏覽器快取 → /api/status 回應加了 Cache-Control: no-store</td></tr>
+<tr><td>同時開很多分頁變慢</td><td>NetX Web 預設最多 2 個連線（NX_WEB_HTTP_SERVER_SESSION_MAX）；封包池不夠時加 NX_APP_PACKET_POOL_SIZE</td></tr>
+<tr><td>改了代理 IP</td><td>序列埠看到 MQTT 重新連線；網頁的 MQTT 狀態會從「連線中」變「已連」</td></tr></table></section>
+<section id="wire"><h2><span class="n">⌁</span>接線（網路線一條就通）</h2>
+<div class="row"><div class="col" style="flex:2"><svg viewBox="0 0 760 250" width="760">
+<rect x="20" y="60" width="200" height="130" rx="10" fill="#25303a" stroke="#7fd0ff"/><text x="120" y="90" fill="#e9ecef" text-anchor="middle" font-size="16">NUCLEO-H563ZI</text>
+<text x="120" y="115" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.100</text><rect x="180" y="140" width="40" height="34" fill="#888"/><text x="120" y="160" fill="#9aa5ae" text-anchor="middle" font-size="12">RJ45 CN14 · JP6 ON</text>
+<text x="120" y="182" fill="#9aa5ae" text-anchor="middle" font-size="12">USB：ST-LINK（燒錄＋序列埠）</text>
+<rect x="300" y="100" width="160" height="60" rx="8" fill="#2f3b46" stroke="#9aa5ae"/><text x="380" y="135" fill="#e9ecef" text-anchor="middle" font-size="15">交換器（HUB）</text>
+<rect x="540" y="20" width="200" height="80" rx="10" fill="#2a2a1c" stroke="#ffd84a"/><text x="640" y="52" fill="#e9ecef" text-anchor="middle" font-size="16">FX5U</text><text x="640" y="76" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.250</text>
+<rect x="540" y="150" width="200" height="80" rx="10" fill="#1c2a22" stroke="#4cc27a"/><text x="640" y="182" fill="#e9ecef" text-anchor="middle" font-size="16">電腦 / NAS</text><text x="640" y="206" fill="#4cc27a" text-anchor="middle" font-size="14">192.168.3.20 / .10</text>
+<line x1="220" y1="157" x2="300" y2="130" stroke="#7fd0ff" stroke-width="3"/><line x1="460" y1="120" x2="540" y2="60" stroke="#ffd84a" stroke-width="3"/><line x1="460" y1="140" x2="540" y2="190" stroke="#4cc27a" stroke-width="3"/></svg></div>
+<div class="col"><div class="card">① 全部設 <b>192.168.3.x</b>、子網路遮罩 <b>255.255.255.0</b>（同網段才不用路由器）<br>② 只有兩台時可以直接一條線（LAN8742A 會自動換線序 Auto-MDIX）<br>③ 電腦 IP：Windows <span class="ui">設定</span> → <span class="ui">網路和網際網路</span> → <span class="ui">乙太網路</span> → <span class="ui">IP 指派</span> <span class="ui">編輯</span> → <span class="ui">手動</span> → IPv4 開 → 192.168.3.20 / 255.255.255.0<br>④ 先 <span class="mono">ping 192.168.3.100</span>，有回才往下做</div>
+<div class="tip">Wireshark 要看到 H563↔PLC 的封包：一般交換器只把封包送給目的地，電腦看不到。用「有鏡像埠的網管交換器」，或先拿電腦代替 PLC 測。</div></div></div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><div class="tip">CubeMX 本身是英文介面，下面框起來的是畫面上的字。乙太網基礎（時脈、ETH、PHY、ThreadX/NetX Duo 怎麼長出來）在<b>第 3 課</b>講過，這裡只列和第 3 課不一樣的地方。中介軟體選項名稱若和你的 CubeMX 版本不同，以畫面為準（對照官方 Nx_UDP_Echo_Server.ioc）。</div><ol class="steps"><li><span class="ui">Board Selector</span> 選 <b>NUCLEO-H563ZI</b>，問要不要預設周邊選 <span class="ui">No</span>（自己開，比較清楚）；或直接從官方範例 <b>Nx_UDP_Echo_Server.ioc</b> 開始改（最穩，第 3 課就是這樣）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">HSE</span> 選 <span class="ui">DIGITAL BYPASS Clock Source</span>（ST-LINK 給 8 MHz，UM3115 §10.1 p.20）；<span class="ui">Clock Configuration</span> HCLK 打 <b>250</b> MHz</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> 開；<span class="ui">SYS</span> → <span class="ui">Timebase Source</span> 選 <b>TIM6</b>（SysTick 留給 ThreadX）</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；腳位自動是 PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（UM3115 §11.7 p.24），<span class="ui">NVIC</span> 勾 <span class="ui">Ethernet global interrupt</span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> <span class="ui">Asynchronous</span> 115200（PD8/PD9 = ST-LINK 虛擬 COM，UM3115 §11.5 p.22）</li><li>腳位：PB0 <span class="ui">GPIO_Output</span> 標籤 <b>LD1</b>、PF4 <b>LD2</b>、PG4 <b>LD3</b>；PC13 <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">Pull-down</span></li><li><span class="ui">Middleware and Software Packs</span> → <span class="ui">X-CUBE-AZRTOS-H5</span>：勾 <span class="ui">ThreadX</span> <span class="ui">Core</span>、<span class="ui">NetX Duo</span> <span class="ui">NX Core</span>、<span class="ui">Network Interface</span> = <span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> = <span class="ui">LAN8742</span>（官方 .ioc：VP_NETXDUO_VS_*）</li><li><span class="ui">NetX Duo</span> 參數：<span class="ui">NX_APP_MEM_POOL_SIZE</span> <b>98304</b>（96 KB）、<span class="ui">NX_APP_PACKET_POOL_SIZE</span> <b>16</b>；IP 不勾 DHCP，<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 192.168.3.100、<span class="ui">NX_APP_DEFAULT_NET_MASK</span> 255.255.255.0</li><li><span class="ui">NetX Duo</span> → <span class="ui">Addons</span> 勾 <span class="ui">Web HTTP Server</span>（加入 addons/web/nx_web_http_server.c、nx_tcpserver.c），不勾 HTTPS</li><li>同第 6 課勾 <span class="ui">MQTT Client</span>；nx_user.h 確認有 <b>NX_WEB_HTTP_NO_FILEX</b></li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> <span class="ui">STM32CubeIDE</span> → <span class="ui">GENERATE CODE</span>；把 zip 裡的檔案蓋進專案（見 放進專案說明.txt）</li></ol></section>
+<section id="burn"><h2><span class="n">⇩</span>燒錄＋看序列埠</h2><ol class="steps">
+<li>USB 接板子上的 ST-LINK 孔（STLINK-V3EC，UM3115 p.12），不用另外買燒錄器</li>
+<li>STM32CubeProgrammer 右上選 <span class="ui">ST-LINK</span> → <span class="ui">Connect</span> → <span class="ui">Erasing & Programming</span> 選 zip 最上層的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>序列埠工具開 <b>STMicroelectronics STLink Virtual COM Port</b>，115200、8、N、1：開機會印 <span class="mono">IP 192.168.3.100 ready</span></li>
+<li>紅燈 LD3 常亮不閃 = 進了 Error_Handler（初始化失敗）→ 看序列埠最後一行</li></ol></section>
+<section id="code"><h2><span class="n">8</span>本課程式（邏輯層）</h2><h3>app.c：套用設定，代理 IP 改了就叫 MQTT 重連</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">uint8_t</span> apply_form(<span class="k">const</span> <span class="k">char</span> *body, size_t len)
+{
+  WebSettings cur;
+  WebSettings nw;
+  <span class="k">uint8_t</span> err;
+  <span class="k">bool</span> broker_changed;
+
+  <span class="f">Mc_Lock</span>();
+  cur.blink_ms = g_mc.blink_ms;
+  cur.broker_ip = g_mc.mqtt_broker_ip;
+  cur.led_bits = (<span class="k">uint8_t</span>)(g_mc.led_cmd &amp; LED_MANUAL_MASK);
+  err = <span class="f">Web_ParseSettings</span>(body, len, &amp;cur, &amp;nw);
+  <span class="k">if</span> (err == WEB_ERR_NONE)
+  {
+    g_mc.blink_ms = nw.blink_ms;
+    g_mc.mqtt_broker_ip = nw.broker_ip;
+    g_mc.led_cmd = (<span class="k">uint16_t</span>)((g_mc.led_cmd &amp; ~LED_MANUAL_MASK) | (nw.led_bits &amp; LED_MANUAL_MASK));
+  }
+  <span class="f">Mc_Unlock</span>();
+  broker_changed = (err == WEB_ERR_NONE) &amp;&amp; (nw.broker_ip != cur.broker_ip);
+  <span class="k">if</span> (broker_changed)
+  {
+    <span class="f">MqttNx_Reconnect</span>();                       <span class="c">/* 新的代理 IP：斷線重連 */</span>
+  }
+  <span class="k">return</span> err;
+}</pre><h3>app.c：LD1 心跳用網頁設的間隔</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> VOID logic_entry(ULONG arg)
+{
+  <span class="k">uint16_t</span> led;
+  <span class="k">uint16_t</span> blink;
+  <span class="k">uint32_t</span> ms = 0U;
+  <span class="k">bool</span> beat = <span class="k">false</span>;
+  <span class="k">uint8_t</span> i;
+  (<span class="k">void</span>)arg;
+
+  <span class="k">while</span> (1)
+  {
+    <span class="f">Mc_Lock</span>();
+    <span class="f">Scan_10ms</span>(&amp;s_scan, &amp;g_mc, <span class="f">Board_ButtonRaw</span>());
+    blink = g_mc.blink_ms;
+    ms += SCAN_PERIOD_MS;
+    <span class="k">if</span> (ms &gt;= blink)
+    {
+      ms = 0U;
+      beat = !beat;                           <span class="c">/* 心跳：每 blink_ms 翻一次 */</span>
+    }
+    led = (<span class="k">uint16_t</span>)((g_mc.led_cmd &amp; LED_MANUAL_MASK) | (beat ? 0x0001U : 0x0000U));
+    s_led_now = led;
+    <span class="f">Mc_Unlock</span>();
+    <span class="k">for</span> (i = 0U; i &lt; BOARD_LED_COUNT; i++)
+    {
+      <span class="f">Board_LedWrite</span>(i, ((led &gt;&gt; i) &amp; 1U) != 0U);
+    }
+    <span class="f">tx_thread_sleep</span>(1);
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">瀏覽器開 http://192.168.3.100/ 看到三顆燈、B1、計數、溫度</label></li><li><label><input type="checkbox">LD1 綠燈閃；網頁把間隔改 100 → 閃很快</label></li><li><label><input type="checkbox">勾 LD3 按儲存 → 紅燈亮，網址變 /?ok</label></li><li><label><input type="checkbox">間隔填 10 按儲存 → 顯示「有欄位不合格」，間隔沒變</label></li><li><label><input type="checkbox">改 MQTT 代理 IP → 序列埠看到重新連線（第 6 課的 Mosquitto）</label></li><li><label><input type="checkbox">重開機 → 設定回預設（因為存在 RAM）</label></li><li><label><input type="checkbox">F12 網路分頁看到每秒一個 /api/status、POST /set 回 303</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>網址 http://192.168.3.100/（埠 80），不用帳密、不加密（只限內網）；要加密碼用 NetX 的 authentication_check 回呼。</li><li>設定存在 RAM：LED 閃爍間隔（50～5000 ms，預設 500）、MQTT 代理 IP（預設 192.168.3.10）、LD2/LD3 手動輸出。</li><li>LD1 = 心跳燈；LD2/LD3 網頁和 MQTT 指令都能改（後到的為準）。</li><li>本課同時跑第 6 課的 MQTT（代理 IP 才有意義）；沒有代理時網頁照樣能用，MQTT 狀態會顯示「連線中」。</li><li>網頁 HTML 約 2.4 KB 放 Flash；JS 每秒 fetch 一次 /api/status。</li><li><b>還沒在你的板子上實測</b>：表單解析、IP、URL 解碼、JSON 做過單元測試，並用電腦 HTTP 伺服器＋瀏覽器格式的表單跑過同一份解析程式；NetX Web 伺服器本身沒在電腦上跑過。</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>HTTP 方法 GET、POST</td><td>RFC 9110</td><td>§9.3.1、§9.3.3</td></tr><tr><td>303 See Other</td><td>RFC 9110</td><td>§15.4.4</td></tr><tr><td>表單編碼 application/x-www-form-urlencoded</td><td>WHATWG URL Standard</td><td>application/x-www-form-urlencoded 一節</td></tr><tr><td>狀態字串 200/303/400/404</td><td>stm32-mw-netxduo addons/web/nx_web_http_common.h</td><td>第 199–217 行</td></tr><tr><td>回應標頭產生（Content-Type、Connection、Content-Length、additional_header 要自帶 \r\n）</td><td>nx_web_http_server.c</td><td>_nx_web_http_server_callback_generate_response_header（約第 8600–8800 行）</td></tr><tr><td>沒有 FileX 時的型別</td><td>STM32CubeH5 Nx_Iperf 範例 NetXDuo/App/filex_stub.h</td><td></td></tr><tr><td>最多連線數 2、MIN 封包 600</td><td>nx_web_http_server.h</td><td>第 143、160 行</td></tr><tr><td>H5 Flash 區塊 8 KB、quad-word 寫入</td><td>stm32h563xx.h／stm32h5xx_hal_flash.h；RM0481</td><td>FLASH_SECTOR_SIZE；FLASH_TYPEPROGRAM_QUADWORD；§7 p.269</td></tr><tr><td>單元測試 10 項、HTTP 模擬 3 項</td><td>模擬測試_4-7</td><td>全過</td></tr></table></section>
+<script>
+const DEVLEN=2458;
+const JSN='{"ld":[1,0,1],"btn":0,"cnt":42,"up":3600,"temp":25.1,"mqtt":2,"pubs":99,"blink":500,"broker":"192.168.3.10"}';
+const RQ=[['GET / HTTP/1.1\nHost: 192.168.3.100\nAccept: text/html\n\n','HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\nConnection: keep-alive\nContent-Length: '+DEVLEN+'\n\n<!DOCTYPE html><html lang="zh-Hant">…（'+DEVLEN+' 位元組）'],
+['GET /api/status HTTP/1.1\nHost: 192.168.3.100\n\n','HTTP/1.1 200 OK\nContent-Type: application/json\nConnection: keep-alive\nContent-Length: '+JSN.length+'\nCache-Control: no-store\n\n'+JSN],
+['POST /set HTTP/1.1\nHost: 192.168.3.100\nContent-Type: application/x-www-form-urlencoded\nContent-Length: 40\n\nf=1&blink=250&broker=192.168.3.20&ld3=on','HTTP/1.1 303 See Other\nContent-Type: text/plain\nConnection: Close\nLocation: /?ok\n\n（沒有內容，瀏覽器自己去 GET /?ok）'],
+['GET /abc HTTP/1.1\nHost: 192.168.3.100\n\n','HTTP/1.1 404 Not Found\nContent-Type: text/plain\nConnection: keep-alive\nContent-Length: 3\n\n404']];
+function hv(){const i=+$('rqs').value;$('rqt').textContent=RQ[i][0].replace(/\n/g,'↵\n');$('rst').textContent=RQ[i][1].replace(/\n/g,'↵\n')}hv();
+const FW=[['>','GET /','瀏覽器打開網址：先 TCP 三次握手連 80 埠，再送 GET /'],['<','200 OK + HTML','request_notify 比對到 "/"，回 Flash 裡的 HTML（Content-Type text/html）'],['>','GET /api/status','HTML 裡的 JS 每 1 秒 fetch 一次'],['<','200 OK + JSON','status_json() 鎖資料表、填 JSON（約 130 位元組）'],['>','POST /set','按儲存：表單內容 f=1&blink=250&…'],['<','303 → /?ok','apply_form()：合格才改，代理 IP 變了叫 MQTT 重連'],['>','GET /?ok','瀏覽器照 Location 自己再 GET 一次 → 顯示「已套用」']];
+let fi=0;function fw(d){fi=Math.max(0,Math.min(FW.length-1,fi+d));const [g,W,H]=cx('cfw');const L=130,R=W-130;txt(g,'瀏覽器（電腦/手機）',L,26,'#4cc27a',15,'center');txt(g,'H563 :80',R,26,'#7fd0ff',15,'center');ln(g,[[L,36],[L,H-6]],'#36404a',3);ln(g,[[R,36],[R,H-6]],'#36404a',3);
+ FW.forEach((s,i)=>{if(i>fi)return;const y=50+i*30,a=s[0]=='>'?L:R,b=s[0]=='>'?R:L,c=i==fi?'#ffd84a':'#9aa5ae';ln(g,[[a,y],[b,y+10]],c,i==fi?3:2);txt(g,s[1],(L+R)/2,y-2,c,14,'center')});$('fwn').textContent=(fi+1)+'/'+FW.length;$('fwd').textContent=FW[fi][2]}fw(0);
+function ipok(s){const p=s.split('.');return p.length==4&&p.every(x=>/^\d{1,3}$/.test(x)&&+x<256)}
+function fe(){const pr=new URLSearchParams();pr.append('f','1');pr.append('blink',$('fb').value);pr.append('broker',$('fi').value);if($('f2').checked)pr.append('ld2','on');if($('f3').checked)pr.append('ld3','on');const b=pr.toString();$('fbd').textContent=b+'\n（'+new TextEncoder().encode(b).length+' 位元組）';
+ const bl=$('fb').value,okb=/^\d{1,9}$/.test(bl)&&+bl>=50&&+bl<=5000,oki=ipok($('fi').value);let h='';h+=okb?'<span class="ok">✔ 間隔 '+(+bl)+' ms</span>':'<span class="bad">✘ 間隔不合（50～5000 純數字）→ 保留舊值</span>';h+='<br>'+(oki?'<span class="ok">✔ 代理 '+$('fi').value+'</span>':'<span class="bad">✘ IP 格式錯 → 保留舊值</span>');
+ h+='<br>LED 手動：LD2 '+($('f2').checked?'亮':'滅')+'、LD3 '+($('f3').checked?'亮':'滅');h+='<br>回應：303 Location: '+(okb&&oki?'/?ok':'/?err');$('fres').innerHTML=h}fe();
+</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 格式與數值對照意法半導體官方範例／原始碼與三菱 FX5 手冊（頁碼見「出處」）</div></main>
+</body></html>

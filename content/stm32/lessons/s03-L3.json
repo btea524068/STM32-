@@ -1,0 +1,359 @@
+{
+ "id": "s03-L3",
+ "minutes": 75,
+ "goal": "知道一個封包從網路線進來到 NetX Duo 回覆 ping 的整條路，能自己判斷 IP 網段、DHCP 租約、ARP 撞號，網路不通時知道先查哪一層。",
+ "deep": [
+  {
+   "h": "插上網路線那一秒：自動協商、Auto-MDIX 與「讀兩次」",
+   "body": "線一插上，LAN8742A 和對方用「連結脈衝」互相報能力（10/100、全/半雙工），挑最好的共同模式，這叫 **自動協商**：BCR（暫存器 0）bit12 `AUTONEGO_EN` 開著才會做，做完 BSR（暫存器 1）bit5 `AUTONEGO_CPLT` = 1，結果在 PHYSCSR（暫存器 31）bit4:2，`0x18` = 100M 全雙工。協商好之後驅動要把 MAC 也設成一樣的速度/雙工（ETH->MACCR 的 FES、DM 位元），本課 `NX_LINK_ENABLE` 就是叫驅動去做這件事；兩邊不一致（一邊全一邊半雙工）會「ping 得到但常掉包」。\nBSR 的連線位元 bit2 依 IEEE 802.3 是「斷過就鎖 0」：斷線後第一次讀一定是 0，所以官方 lan8742.c 的 `LAN8742_GetLinkState()` 連讀兩次。LAN8742A 還有 Auto-MDIX（SCSIR 暫存器 bit15），會自己對調收發線對，直通線、交叉線通常都能用。",
+   "plc": "像變頻器通訊參數兩邊要一致（鮑率、同位），只是乙太網由 PHY 自動談好。",
+   "src": "stm32-lan8742 lan8742.h（BCR/BSR/PHYSCSR/SCSIR 位元）、lan8742.c LAN8742_GetLinkState；stm32h563xx.h ETH_MACCR_FES/DM"
+  },
+  {
+   "h": "封包進來之後：中斷只做一半，IP 執行緒做另一半",
+   "body": "ETH 的 DMA 照描述子把封包搬進 RAM，發中斷。官方驅動定義了 `NX_DRIVER_ENABLE_DEFERRED`：中斷裡 **只記一個「有封包」事件** 並叫醒 NetX 的 IP 執行緒，由它呼叫 `_nx_driver_deferred_processing()` 拆封包、分給 ARP 或 IP 處理。ICMP Echo（ping）在 IP 執行緒裡就直接回覆了，**不用你寫任何程式**——本課只是去數 `nx_ip_pings_received`。\n封包放在「封包池」：本課 `NX_APP_PACKET_POOL_SIZE` = (1536＋封包標頭) × 10，也就是 **同時最多 10 個封包**。忘了 `nx_packet_release()` 池子會用光，收送都失敗（NX_NO_PACKET 0x01）。IP 執行緒優先權 10（`NX_APP_INSTANCE_PRIORITY`），你的執行緒比它高又不睡，網路就會整個停住。",
+   "plc": "像 CC-Link 的鏈結刷新：硬體先把資料搬進緩衝（RX/RWr），程式再去處理；緩衝用完就會漏資料。",
+   "src": "stm32-mw-netxduo common/drivers/ethernet/nx_stm32_eth_driver.c（NX_DRIVER_ENABLE_DEFERRED、_nx_driver_deferred_processing）；專案 app_netxduo.h；nx_api.h NX_NO_PACKET"
+  },
+  {
+   "h": "DHCP 拿到之後：租約、續約，以及為什麼 MAC 要固定",
+   "body": "DORA 四步拿到的 IP 是「租」的，ACK 裡附租期（本課按 i 會印 lease 秒數）。依 RFC 2131，到租期 **50%（T1）** 板子會直接對原伺服器單播 REQUEST 續約；到 **87.5%（T2）** 還沒續成就改廣播找任何伺服器（REBINDING）；租期到了還沒有就放棄 IP 回 INIT。這些 NetX DHCP 用戶端在背景自己做（nxd_dhcp_client.h 的 `NX_DHCP_STATE_RENEWING`、`NX_DHCP_STATE_REBINDING`），你的程式不用管。\n伺服器靠 **MAC** 認人，同一個 MAC 通常會拿回同一個 IP。本課 MAC = `02:80:E1` ＋ 晶片 96 位元唯一序號折成的 3 位元組，每次開機都一樣，所以在公司路由器做「DHCP 保留（依 MAC 綁 IP）」就能讓板子 IP 永遠固定，又不用改程式。工廠裡 PLC/人機要連的設備，建議用固定 IP 或 DHCP 保留，不要用會變的 IP。",
+   "plc": "像 GOT 連 PLC 時填固定的站號/IP：對方位址會變就連不上。",
+   "src": "RFC 2131 §4.4.5（T1/T2）；stm32-mw-netxduo addons/dhcp nxd_dhcp_client.h NX_DHCP_STATE_*；專案 main.c MACADDRESS 段"
+  },
+  {
+   "h": "ARP 快取與撞號：兩塊板子都用 192.168.3.100 會怎樣",
+   "body": "ARP 表記「IP → MAC」。NetX 的 `NX_ARP_EXPIRATION_RATE` 預設 0 = 動態項目 **不會自動過期**（nx_api.h），電腦端 Windows 則會過一段時間重問。\n本課 DHCP 拿不到時一律改 192.168.3.100：如果交換器上有 **兩塊** 板子都在直連模式，它們會用同一個 IP，電腦的 ARP 表一下記 A 的 MAC、一下記 B 的 MAC，現象是「ping 時通時不通、Modbus 連到別塊板子」。查法：命令提示字元 `arp -a` 看 192.168.3.100 對到哪個 MAC，跟兩塊板子按 i 印的 MAC 比。解法：第二塊改 `NET_STATIC_IP_D`（改改看第 1 題）。同理，電腦不要跟 FX5U（.250）、NAS（.10）撞號。",
+   "plc": "像 CC-Link/RS485 站號重複：兩台都回應，主站收到的是亂的。",
+   "src": "stm32-mw-netxduo common/inc/nx_api.h NX_ARP_EXPIRATION_RATE、NX_ARP_UPDATE_RATE；RFC 826；專案 net_logic.h"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "LAN8742 BSR（PHY 暫存器 1）",
+   "bits": "bit2 LINK_STATUS（斷過鎖 0，要讀兩次）；bit5 AUTONEGO_CPLT",
+   "why": "判斷網路線有沒有通",
+   "src": "lan8742.h LAN8742_BSR_LINK_STATUS 0x0004、LAN8742_BSR_AUTONEGO_CPLT 0x0020"
+  },
+  {
+   "reg": "LAN8742 PHYSCSR（PHY 暫存器 31）",
+   "bits": "bit4:2 速度/雙工（0x18 = 100M 全雙工）；bit12 AUTONEGO_DONE",
+   "why": "協商結果，MAC 要設成一樣",
+   "src": "lan8742.h LAN8742_PHYSCSR_HCDSPEEDMASK 0x001C、LAN8742_PHYSCSR_100BTX_FD 0x0018"
+  },
+  {
+   "reg": "LAN8742 BCR（PHY 暫存器 0）",
+   "bits": "bit12 AUTONEGO_EN；bit15 SOFT_RESET",
+   "why": "自動協商要開著",
+   "src": "lan8742.h LAN8742_BCR_AUTONEGO_EN 0x1000"
+  },
+  {
+   "reg": "ETH->MACMDIOAR",
+   "bits": "PA(bit25:21)=PHY 位址、RDA(bit20:16)=暫存器號、CR(bit11:8)=MDC 分頻、MB(bit0)=忙碌",
+   "why": "HAL_ETH_ReadPHYRegister 就是寫這個再等 MB 清 0，資料在 MACMDIODR",
+   "src": "stm32h563xx.h ETH_MACMDIOAR_*_Pos"
+  },
+  {
+   "reg": "ETH->MACCR",
+   "bits": "FES(bit14)=1 100M；DM(bit13)=1 全雙工",
+   "why": "要跟 PHY 協商結果一致，否則掉包",
+   "src": "stm32h563xx.h ETH_MACCR_FES_Pos、ETH_MACCR_DM_Pos"
+  }
+ ],
+ "why": [
+  {
+   "title": "拔線/插線時：叫驅動跟著 PHY 改設定",
+   "file": "Core/Src/net_app.c",
+   "code": "    case NET_ACT_LINK_DOWN:\n      nx_dhcp_stop(dhcp);\n      nx_ip_driver_direct_command(ip, NX_LINK_DISABLE, &st);\n      Con_Puts(\"[link] cable DOWN\\r\\n\");\n      break;",
+   "notes": [
+    "① 線拔掉先停 DHCP，不然它會一直重送 DISCOVER 佔用封包。",
+    "② NX_LINK_DISABLE 讓驅動停止 MAC/DMA；插回時 NET_ACT_START_DHCP 會送 NX_LINK_ENABLE，驅動重新讀 PHY 協商結果、設定 MAC 速度與雙工。",
+    "③ 這些都在網路主執行緒做，不在中斷裡：中斷只負責通知。"
+   ]
+  },
+  {
+   "title": "被 ping 不用寫程式：只去數 NetX 的計數器",
+   "file": "Core/Src/net_app.c",
+   "code": "    /* 有人 ping 我們（NetX 自動回覆，這裡只數次數） */\n    ULONG pings = ip->nx_ip_pings_received;\n    if (pings != last_pings)\n    {\n      pings_answered = pings;\n      Con_Printf(\"[icmp] echo request #%lu answered\\r\\n\", (unsigned long)pings);\n      last_pings = pings;\n    }",
+   "notes": [
+    "① nx_icmp_enable() 之後，ICMP Echo Request 在 NetX 的 IP 執行緒裡就自動回 Reply。",
+    "② nx_ip_pings_received 是 NX_IP 結構裡的統計欄位，這裡每 0.1 秒看一次有沒有變。",
+    "③ 這個寫法不會漏算次數（印的是累計值），但 0.1 秒內來兩個 ping 只會印一行。"
+   ]
+  },
+  {
+   "title": "同一個迴圈兼當 0.1 秒計時器",
+   "file": "Core/Src/net_app.c",
+   "code": "    /* 4. 等 console 的要求，最多 0.1 秒（同時當計時器） */\n    ULONG req = 0U;\n    if (tx_event_flags_get(&net_req, NET_REQ_INFO | NET_REQ_PING | NET_REQ_DHCP, TX_OR_CLEAR, &req, LOOP_TICKS) == TX_SUCCESS)\n    {\n      if ((req & NET_REQ_INFO) != 0U)\n      {\n        print_info(ip, dhcp);\n      }",
+   "notes": [
+    "① 沒人按鍵時，tx_event_flags_get 等滿 LOOP_TICKS（10 tick = 0.1 s）回逾時，迴圈照常往下跑，等於掃描週期 0.1 s。",
+    "② 有人按 i/p/d，console 執行緒 set 旗標，這裡立刻醒來，不用等到 0.1 s。",
+    "③ TX_OR_CLEAR：醒來順便清掉，同一個要求只做一次。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "DHCP 等待時間改 3 秒",
+   "how": "net_logic.h 的 NET_DHCP_TIMEOUT_TICKS 改 300U（1 tick = 10 ms）"
+  },
+  {
+   "want": "直連時的固定 IP 改成別的網段（例如 192.168.0.50）",
+   "how": "net_logic.h 的 NET_STATIC_IP_A～D、NET_STATIC_GW_D、NET_STATIC_MASK；net_app.c NET_ACT_USE_STATIC 那段印的字串也一起改"
+  },
+  {
+   "want": "不要 DHCP，開機直接用固定 IP",
+   "how": "net_logic.c 的 NetSm_Step 裡 NET_WAIT_LINK 連線後直接回 NET_ACT_USE_STATIC、狀態設 NET_ONLINE_STATIC（或把 NET_DHCP_TIMEOUT_TICKS 改 0U）"
+  },
+  {
+   "want": "封包池加大（同時處理更多連線）",
+   "how": "app_netxduo.h 的 NX_APP_PACKET_POOL_SIZE 最後的 ×10 加大，並同步加大 CubeMX NetXDuo 記憶體池（本課 30720），不然 nx_packet_pool_create 會失敗"
+  },
+  {
+   "want": "用公司買的正式 MAC",
+   "how": "main.c 的 USER CODE MACADDRESS 段，把 NetLogic_MacFromUid 那行換成自己填 MACAddr[0]～[5]"
+  }
+ ],
+ "tries": [
+  {
+   "q": "同一台交換器上有兩塊板子都在直連模式，第二塊要改成 192.168.3.101，序列埠也要印對。",
+   "hint": "固定 IP 的四段數字在 net_logic.h；印字那行是寫死的字串。",
+   "answer": "改 NET_STATIC_IP_D，並把印字改成用 %u 帶入常數，以後改一處就好。改完電腦 ping 192.168.3.101，arp -a 看到它的 MAC 跟按 i 印的一樣。",
+   "answer_code": "/* Core/Inc/net_logic.h： */\n/* Core/Src/net_app.c  NET_ACT_USE_STATIC 裡第一個 Con_Puts 改成：（順序同上） */\n#define NET_STATIC_IP_D   101U        /* 第二塊板子：不要和第一塊撞號 */\n      Con_Printf(\"[dhcp] no answer in 10 s -> STATIC 192.168.3.%u/24 gw 192.168.3.1\\r\\n\", NET_STATIC_IP_D);"
+  },
+  {
+   "q": "按 i 時多印封包池還剩幾個、曾經用光幾次。",
+   "hint": "IP 執行個體記著它的預設封包池 ip->nx_ip_default_packet_pool；NetX 有查詢封包池資訊的 API。",
+   "answer": "用 nx_packet_pool_info_get()：平常 free 接近 total（10 個）。用 Wireshark 外的工具對板子狂 ping（ping -t -l 1400）時 free 會變少；ran out 一直加代表封包池太小或有人忘了 release。",
+   "answer_code": "/* Core/Src/net_app.c  print_info() 裡印 PHY ID 那行後面加： */\n  Con_Printf(\"  PHY ID    0x%04lX 0x%04lX (LAN8742A: 0x0007 0xC13x)\\r\\n\", (unsigned long)id1, (unsigned long)id2);\n  ULONG pk_total = 0U, pk_free = 0U, pk_empty = 0U;\n  nx_packet_pool_info_get(ip->nx_ip_default_packet_pool, &pk_total, &pk_free, &pk_empty, TX_NULL, TX_NULL);\n  Con_Printf(\"  packets   %lu free / %lu total, ran out %lu times\\r\\n\",\n             (unsigned long)pk_free, (unsigned long)pk_total, (unsigned long)pk_empty);"
+  },
+  {
+   "q": "讓按 p 改成 ping FX5U（192.168.3.250），用來確認板子跟 PLC 網路有通。",
+   "hint": "do_ping_gateway 一開始是去拿閘道位址，換成固定位址就好；IP_ADDRESS() 巨集把四段組成一個 ULONG。",
+   "answer": "把取閘道那行換成 IP_ADDRESS(192U,168U,3U,250U)。FX5U 有回就會印 reply 和它的 MAC（印字還寫 gateway MAC，可順手改）。沒回時先看 FX5U 是否同網段 192.168.3.x、網路線燈號。",
+   "answer_code": "/* Core/Src/net_app.c  do_ping_gateway() 裡這兩行改成： */\n  gw = IP_ADDRESS(192U, 168U, 3U, 250U);              /* 改成 ping FX5U（出廠 IP） */\n  NetLogic_IpToText(gw, t, sizeof(t));"
+  }
+ ],
+ "checks": [
+  "序列埠看到 [link] cable UP, 100M full-duplex（RJ45 燈也亮）",
+  "接路由器：綠燈恆亮並印 DHCP 給的 IP；直連電腦：約 10 秒後印 STATIC 192.168.3.100、綠燈慢閃",
+  "電腦命令提示字元 ping 板子 IP：每次都有回覆，序列埠印 [icmp] echo request #n answered，黃燈閃",
+  "arp -a 看到板子 IP 對應的 MAC 是 02-80-e1-…，和按 i 印的 MAC 一樣",
+  "拔網路線：印 cable DOWN、紅燈慢閃；插回：重新跑 DHCP",
+  "按 i：PHY ID 0x0007 0xC13x、BSR link=UP、SCSR 顯示 100M full"
+ ],
+ "faq": [
+  {
+   "q": "電腦 ping 不通（要求等候逾時）",
+   "a": "依序查：1) 序列埠有沒有 cable UP——沒有就是網路線或 JP6。2) 電腦 IP 和板子同網段嗎？直連時電腦要手動設 192.168.3.x、遮罩 255.255.255.0（ipconfig 看）。3) 電腦有兩張網卡（Wi-Fi 也在 192.168.3.x）時，先關 Wi-Fi。4) 防火牆不影響你 ping 別人，但若用 Wireshark 看到板子有回 Reply，電腦卻顯示逾時，就是電腦防火牆擋了。",
+   "tags": [
+    "ping",
+    "不通",
+    "逾時",
+    "網段"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "序列埠一直沒有 cable UP，RJ45 燈不亮",
+   "a": "1) JP6 跳線帽要插著（ON），UM3115 §11.7 規定用乙太網時 JP6 要 ON。2) 網路線換一條，插 CN14。3) 對方設備有開機嗎？4) 按 i 看 PHY ID：0xFFFF 表示 MDIO 沒人回答（PHY 沒工作）。",
+   "tags": [
+    "JP6",
+    "沒連線",
+    "cable",
+    "燈不亮"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "DHCP 一直拿不到 IP",
+   "a": "直連電腦本來就沒有 DHCP 伺服器，10 秒後改固定 IP 是正常的。接路由器還拿不到：確認路由器 DHCP 有開、有空位；公司網路若有 MAC 白名單，要請網管加 02:80:E1:… 那個 MAC（按 i 看）。按 d 可以重跑一次。",
+   "tags": [
+    "DHCP",
+    "拿不到 IP",
+    "DISCOVER"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "開機後網路執行緒好像卡住 5 秒",
+   "a": "正常：沒插網路線時，官方驅動初始化會等 PHY 最多 5 秒（nx_stm32_eth_driver.h PHY_LINK_TIMEOUT 5000）。",
+   "tags": [
+    "開機",
+    "5 秒",
+    "卡住"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "ping 時通時不通",
+   "a": "常見是 IP 撞號：電腦 arp -a 看 192.168.3.100 對到的 MAC，是不是一下變一個。兩塊板子都在直連模式就會撞，改其中一塊的 NET_STATIC_IP_D。也檢查電腦是否也設了 .100。",
+   "tags": [
+    "時通時不通",
+    "撞號",
+    "ARP"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "按 p 印 no reply (err 0x…)",
+   "a": "閘道位址是 0 或閘道沒回。直連電腦時閘道 192.168.3.1 根本不存在，ping 不到是正常的；接路由器才會有閘道。想測 PLC 就做改改看第 3 題。",
+   "tags": [
+    "ping 閘道",
+    "no reply"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "PHY ID 讀到 0xFFFF",
+   "a": "MDIO 沒人回答：PHY 位址不對（官方 lan8742.c 會自己掃描找位址）、PHY 沒電或沒時脈、JP6 沒插。CubeMX 的 ETH 腳位要是 PA2(MDIO)、PC1(MDC)。",
+   "tags": [
+    "PHY",
+    "0xFFFF",
+    "MDIO"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "看得到 [icmp] 但電腦說逾時",
+   "a": "板子收到也回了，回覆沒回到電腦：電腦有兩張網卡同網段、或電腦防火牆擋 ICMP 回覆。用 Wireshark 在電腦網卡上看有沒有 Echo Reply。",
+   "tags": [
+    "逾時",
+    "防火牆",
+    "Wireshark"
+   ],
+   "where": "checks"
+  }
+ ],
+ "wiring": {
+  "summary": "用一條網路線把 CN14 接到電腦（直連）或交換器/路由器；JP6 要 ON。直連時電腦要手動設 192.168.3.x。",
+  "jumpers": [
+   "JP6：插著（ON），乙太網 PHY 才會工作（UM3115 §11.7 p.24）"
+  ],
+  "links": [
+   {
+    "mcu": "RJ45 CN14",
+    "to": "網路線 → 電腦網卡、交換器，或 FX5U 內建乙太網口",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA1 / PA2 / PA7 / PC1 / PC4 / PC5 / PB15 / PG11 / PG13",
+    "to": "LAN8742A（RMII，板上已接）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A PHY → RJ45 CN14",
+    "note": "RMII，PHY 用 25 MHz 晶振並送 50 MHz REF_CLK 給 PA1；JP6 要 ON",
+    "caption": "UM3115 §11.7 p.24、§13.3 p.30"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA1",
+      "b": "REF_CLK 50 MHz（PHY → MCU）",
+      "note": ""
+     },
+     {
+      "a": "PA2 / PC1",
+      "b": "MDIO / MDC（讀寫 PHY 暫存器）",
+      "note": ""
+     },
+     {
+      "a": "PA7",
+      "b": "CRS_DV",
+      "note": ""
+     },
+     {
+      "a": "PC4 / PC5",
+      "b": "RXD0 / RXD1",
+      "note": ""
+     },
+     {
+      "a": "PG11",
+      "b": "TX_EN",
+      "note": ""
+     },
+     {
+      "a": "PG13 / PB15",
+      "b": "TXD0 / TXD1",
+      "note": ""
+     }
+    ],
+    "caption": "RMII 9 支腳（AF11，板上已接好，不用動）"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1 綠（網路狀態）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2 黃（回覆 ping）"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3 紅（沒連線）"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "按下讀到 1；本課沒用到按鈕功能"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "網路線",
+    "spec": "Cat5e 以上，RJ45 兩頭，直通線即可",
+    "qty": 1,
+    "note": "LAN8742A 有 Auto-MDIX，一般不需交叉線"
+   }
+  ],
+  "operate": [
+   "接法 A（有路由器）：板子 CN14 → 路由器 LAN 口，電腦也接同一台路由器 → 板子用 DHCP 拿 IP，序列埠會印",
+   "接法 B（直連）：板子 CN14 ↔ 電腦網卡，一條線 → 10 秒後板子用 192.168.3.100",
+   "電腦設固定 IP（Windows）：控制台 → 網路和共用中心 → 變更介面卡設定 → 有線的「乙太網路」按右鍵 → 內容 → 點「網際網路通訊協定第 4 版 (TCP/IPv4)」→ 內容 → 選「使用下列的 IP 位址」",
+   "IP 位址 192.168.3.20、子網路遮罩 255.255.255.0、預設閘道留空白 → 確定。（第 6 課 NAS 用 192.168.3.10、FX5U 是 192.168.3.250、板子是 192.168.3.100，電腦不要跟它們撞號）",
+   "打開「命令提示字元」打 ipconfig，確認乙太網路卡顯示 192.168.3.20；用完要上網時改回「自動取得 IP 位址」",
+   "測試：命令提示字元打 ping 192.168.3.100（或序列埠印的 IP），再打 arp -a 看 MAC",
+   "序列埠指令：i 網路資訊、p ping 閘道、d 重跑 DHCP、s 狀態"
+  ]
+ },
+ "sources": [
+  "UM3115 Rev3 §11.7 乙太網、JP6 p.24；§13.3 PHY 時脈 p.30",
+  "stm32-lan8742：lan8742.h、lan8742.c",
+  "stm32-mw-netxduo：common/drivers/ethernet/nx_stm32_eth_driver.c/.h、common/inc/nx_api.h、addons/dhcp/nxd_dhcp_client.h",
+  "STM32CubeH5 官方範例 Nx_UDP_Echo_Server（app_netxduo.h 記憶體、封包池）",
+  "RFC 2131 §3.1（DORA）、§4.4.5（T1/T2）；RFC 826 ARP；RFC 792 ICMP",
+  "stm32h563xx.h ETH_MACCR、ETH_MACMDIOAR 位元定義"
+ ]
+}

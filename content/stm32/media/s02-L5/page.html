@@ -1,0 +1,302 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 5 課　輸入捕捉與編碼器模式</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.fld{display:inline-block;padding:3px 6px;margin:2px;border-radius:5px;font-family:monospace;font-size:14px}
+.svgw{background:#0d1012;border-radius:10px}
+select,input[type=number],input[type=text]{background:#0d1012;color:var(--ink);border:1px solid #4b5a68;border-radius:6px;padding:4px 6px;font-size:15px}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 進階 · 白羊座 STM32F103VET6 · 第 5 課</div><h1>第 5 課　輸入捕捉與編碼器模式</h1><div class="goal"><span>做出：板子自己產生 A/B 訊號、TIM2 硬體 ×4 計數、量週期與頻率</span><span>學會：編碼器模式、輸入捕捉、數位濾波、16→32 位元、溢位陷阱</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#two">兩種量法</a><a href="#reg">暫存器</a><a href="#ext">16→32</a><a href="#race">陷阱</a><a href="#diy">自己寫</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#plc">對照PLC</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分半看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>編碼器：A、B 差 90°，看誰先變就知道方向</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="720" height="300"></canvas></div>
+<div class="col"><label>轉速</label><input type="range" id="sp" min="2" max="60" value="12">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"><button class="btn on" id="bf" onclick="qdir=1;dirBtn()">正轉</button><button class="btn" id="br" onclick="qdir=-1;dirBtn()">反轉</button><button class="btn" onclick="glitch=2">⚡ 加一根雜訊</button></div>
+<label><input type="checkbox" id="flt" checked> 數位濾波（連續 5 次一樣才算）</label>
+<table style="margin-top:8px"><tr><th>倍頻</th><th>數哪些邊</th><th>計數</th></tr>
+<tr><td>×1</td><td>A 上升</td><td class="big y" id="n1">0</td></tr><tr><td>×2</td><td>A 上升＋下降</td><td class="big y" id="n2">0</td></tr><tr><td>×4</td><td>A、B 全部的邊</td><td class="big ok" id="n4">0</td></tr></table></div></div>
+<div class="card">TIM2 <b>編碼器模式 3（SMS = 011）</b> = 上表的 ×4：硬體自己加減 CNT，CPU 一行都不用跑。<b>A 上升時 B = 0 → 往上數</b>，反過來往下數（RM0008 §15.3.12 p.392 表「計數方向 vs 編碼器訊號」）。關掉濾波再加雜訊，看計數器多跳一下。</div></section>
+
+<section id="two"><h2><span class="n">2</span>同一個訊號兩種量法：數脈波 vs 量週期</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c2" width="720" height="260"></canvas></div>
+<div class="col"><label>訊號頻率：<b id="fv"></b></label><input type="range" id="fq" min="0" max="500" value="230" oninput="draw2()">
+<p class="mono">數脈波（100 ms 內 ×4 格數）誤差 ±<b class="y" id="e1"></b><br>量週期（1 µs 解析）誤差 ±<b class="b" id="e2"></b></p>
+<p id="rec" class="big"></p></div></div>
+<div class="tip">低頻用<b>輸入捕捉量週期</b>、高頻用<b>計數</b>——跟 FX5U 高速計數器的「脈衝密度測定」（數一段時間的脈波）與量週期的差別一樣。本課程式兩種都算給你看。</div></section>
+
+<section id="reg"><h2><span class="n">3</span>暫存器：TIM2_CCMR1 每一位在做什麼（點位元切換）</h2>
+<div class="bits" id="ccmr"></div><p class="mono" id="ccmrv"></p>
+<div class="row"><div class="col"><table id="ccmrt"></table></div>
+<div class="col"><div class="card"><b>本課的值 0xA1A1</b>：CC1S = 01（IC1 ← TI1 = PA15）、IC1F = 1010、CC2S = 01（IC2 ← TI2 = PB3）、IC2F = 1010。<br>再加 <b>SMCR.SMS = 011</b>（編碼器模式 3）、<b>CR1.CEN = 1</b> 就開始數。捕捉模式只用通道 1，並把 <b>CCER.CC1E = 1</b>、<b>DIER.CC1IE</b> 打開。</div>
+<div class="warn">CCxS 只有在 CCxE = 0 時能改（RM0008 §15.4.7）。切換模式要先關 CCER，本課 qenc.c 的 tim2_stop_clean() 就是做這件事。</div></div></div></section>
+
+<section id="ext"><h2><span class="n">4</span>16 位元計數器 → 32 位元位置（PLC 常用的「計數器接長」）</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c3" width="720" height="220"></canvas></div>
+<div class="col"><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="mv(20)">+20（1 ms 正常量）</button><button class="btn" onclick="mv(-20)">−20</button><button class="btn" onclick="mv(5000)">+5000</button><button class="btn" onclick="mv(-5000)">−5000</button><button class="btn" onclick="mv(40000)">+40000（太快！）</button><button class="btn" onclick="rz()">歸零</button></div>
+<p class="mono" id="m3" style="background:#0d1012;padding:8px;border-radius:8px;min-height:90px"></p></div></div>
+<h3>meas_calc.c：差值法（純計算，電腦上測過）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">int32_t</span> <span class="f">Cnt32_Update</span>(Cnt32 *c, <span class="k">uint16_t</span> raw_now)
+{
+  <span class="k">if</span> (!c-&gt;started)
+  {
+    <span class="f">Cnt32_Reset</span>(c, raw_now);
+    <span class="k">return</span> 0;
+  }
+  <span class="k">int16_t</span> delta = (<span class="k">int16_t</span>)(<span class="k">uint16_t</span>)(raw_now - c-&gt;last_raw);  <span class="c">/* 關鍵：用有號 16 位元解讀差值 */</span>
+  <span class="k">if</span> ((delta &gt; 0) &amp;&amp; (raw_now &lt; c-&gt;last_raw))
+  {
+    c-&gt;wraps++;                  <span class="c">/* 往上數經過 65535 → 0 */</span>
+  }
+  <span class="k">if</span> ((delta &lt; 0) &amp;&amp; (raw_now &gt; c-&gt;last_raw))
+  {
+    c-&gt;wraps--;                  <span class="c">/* 往下數經過 0 → 65535 */</span>
+  }
+  c-&gt;pos += delta;
+  c-&gt;last_raw = raw_now;
+  <span class="k">return</span> c-&gt;pos;
+}</pre>
+<div class="warn">差值法的前提：兩次讀取之間走不到 32768 格。本課每 1 ms 讀一次，5 kHz ×4 每 ms 才 20 格。按「+40000」看看超過時會怎樣——方向直接判反。</div></section>
+
+<section id="race"><h2><span class="n">5</span>輸入捕捉的陷阱：捕捉和溢位「同時」發生</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c4" width="720" height="230"></canvas></div>
+<div class="col"><label>上升沿離溢位：<b id="ov"></b> µs</label><input type="range" id="off" min="-20" max="20" value="3" oninput="draw4()">
+<label><input type="checkbox" id="fix" checked onchange="draw4()"> 「溢位先算」判斷</label><p class="mono" id="m4"></p></div></div>
+<div class="card">計時器 1 MHz、16 位元：65.536 ms 繞一圈。時間戳 = 溢位次數 × 65536 + CCR1。上升沿落在溢位後幾 µs，進中斷時 <b>CC1IF 和 UIF 一起亮</b>，HAL 先處理捕捉 → 溢位還沒加 → 週期少 65536 µs。判斷：<b>UIF 亮、而且 CCR1 &lt; 32768</b> → 捕捉在溢位之後 → 先加溢位。模擬測試 7 個邊界週期全對；拿掉判斷錯 6 個。</div>
+<h3>qenc.c：捕捉中斷</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">QEnc_TIM2_ISR</span>(<span class="k">void</span>)
+{
+  <span class="k">uint32_t</span> sr = TIM2-&gt;SR;
+
+  <span class="k">if</span> (mode != QENC_MODE_CAPTURE)
+  {
+    TIM2-&gt;SR = 0U;                 <span class="c">/* 編碼器模式不用中斷：清掉就好 */</span>
+    <span class="k">return</span>;
+  }
+
+  <span class="k">if</span> ((sr &amp; TIM_SR_CC1IF) != 0U)
+  {
+    <span class="k">uint16_t</span> ccr = (<span class="k">uint16_t</span>)TIM2-&gt;CCR1;                       <span class="c">/* 讀 CCR1 會自動清 CC1IF */</span>
+    <span class="k">bool</span>     uif = (sr &amp; TIM_SR_UIF) != 0U;
+    <span class="k">if</span> (<span class="f">Ic_OverflowFirst</span>(uif, ccr))
+    {
+      overflows++;                                             <span class="c">/* 溢位先算（見 meas_calc.c 說明） */</span>
+      TIM2-&gt;SR = (<span class="k">uint16_t</span>)~TIM_SR_UIF;                        <span class="c">/* SR 寫 0 清除、寫 1 不變 */</span>
+      sr &amp;= ~TIM_SR_UIF;
+    }
+    <span class="k">uint32_t</span> stamp = <span class="f">Ic_Stamp</span>(overflows, ccr);
+    <span class="k">if</span> (have_last)
+    {
+      period     = stamp - last_stamp;                         <span class="c">/* 無號數相減：繞圈也對 */</span>
+      period_new = <span class="k">true</span>;
+    }
+    last_stamp = stamp;
+    have_last  = <span class="k">true</span>;
+    edge_ms    = <span class="f">HAL_GetTick</span>();
+    TIM2-&gt;SR   = (<span class="k">uint16_t</span>)~TIM_SR_CC1OF;                      <span class="c">/* 來不及讀被覆蓋的旗標也清掉 */</span>
+  }
+
+  <span class="k">if</span> ((sr &amp; TIM_SR_UIF) != 0U)
+  {
+    TIM2-&gt;SR = (<span class="k">uint16_t</span>)~TIM_SR_UIF;
+    overflows++;
+  }
+}</pre></section>
+
+<section id="diy"><h2><span class="n">✎</span>自己照規格寫驅動：步驟與除錯訣竅</h2><ol class="steps"><li><b>先查腳</b>：CubeMX 腳位資料 PA15 = TIM2_CH1/ETR、PB3 = TIM2_CH2、PB4 = TIM3_CH1、PA8 = TIM1_CH1。要的通道不在預設腳 → 找重映射表（RM0008 表45）</li><li><b>照參考手冊的「步驟清單」一行一行寫</b>：§15.3.12 編碼器、§15.3.5 輸入捕捉都直接列出要設哪幾個位元。qenc.c 每一行都標了出處</li><li><b>位元名稱抄 stm32f103xe.h</b>（TIM_CCMR1_CC1S_0、TIM_SMCR_SMS_0…），不要寫 0x0101 這種數字</li><li><b>先不接線測</b>：用板子自己產生的訊號（本課 PB4/PA8），確認程式對了再接真的編碼器</li><li><b>除錯 1：計數不動</b> → 看序列埠 raw 有沒有變；沒變先查 JTAG 有沒有關、重映射有沒有做、線有沒有接對</li><li><b>除錯 2：方向相反</b> → A/B 對調，或把 CC1P 設 1（反相一相）</li><li><b>除錯 3：計數會亂跳</b> → 加大 ICF；長線加 RC 濾波；確認共地</li><li><b>除錯 4：週期偶爾少 65.5 ms</b> → 就是第 5 節的「同時發生」陷阱</li></ol></section>
+
+<section id="wire"><h2><span class="n">6</span>接線：兩條杜邦線（板子自己當編碼器）</h2>
+<div class="row"><div class="col"><svg viewBox="0 0 560 260" class="svgw" width="560">
+<text x="20" y="28" fill="#9aa5ae" font-size="14">J8（JTAG 空腳，要關 JTAG 留 SWD）</text>
+<g font-family="monospace" font-size="14">
+<rect x="20" y="40" width="200" height="120" rx="8" fill="#252c33"/>
+<circle cx="60" cy="70" r="9" fill="#ffd84a"/><text x="78" y="75" fill="#e9ecef">PA15 ← A 輸入 CH1</text>
+<circle cx="60" cy="105" r="9" fill="#7fd0ff"/><text x="78" y="110" fill="#e9ecef">PB3 ← B 輸入 CH2</text>
+<circle cx="60" cy="140" r="9" fill="#ff5a4e"/><text x="78" y="145" fill="#e9ecef">PB4 → A 產生</text>
+<rect x="330" y="40" width="200" height="90" rx="8" fill="#252c33"/><text x="340" y="30" fill="#9aa5ae" font-size="14">J2（三針）</text>
+<circle cx="370" cy="70" r="9" fill="#ff5a4e"/><text x="388" y="75" fill="#e9ecef">PA8 → B 產生</text>
+<circle cx="370" cy="100" r="7" fill="#555"/><text x="388" y="105" fill="#9aa5ae">+5V / GND 不接</text>
+<path d="M60 140 C 0 140, 0 70, 51 70" stroke="#ffd84a" stroke-width="4" fill="none"/>
+<path d="M370 70 C 300 70, 260 200, 120 200 C 60 200, 30 130, 51 105" stroke="#7fd0ff" stroke-width="4" fill="none"/>
+<text x="150" y="235" fill="#ffd84a">線 1：PB4 → PA15</text><text x="330" y="235" fill="#7fd0ff">線 2：PA8 → PB3</text></g></svg></div>
+<div class="col"><div class="card">PA15/PB3/PB4 開機是 JTAG 腳（JTDI/JTDO/NJTRST）。HAL_MspInit 裡 <b>__HAL_AFIO_REMAP_SWJ_NOJTAG()</b> 關 JTAG、留 SWD，才放出來（RM0008 §9.3.5 p.176）。<br><br>TIM2 預設 CH1/CH2 在 PA0/PA1（PA0 是 K1！），<b>部分重映射 1</b> 才搬到 PA15/PB3（RM0008 §9.3.7 表45 p.178～179）。</div>
+<div class="tip">接你的現場編碼器：24 V 集極開路 → 一定要光耦或電阻分壓到 3.3 V。PA15/PB3 雖然是 5 V 容忍腳（DS5792 表5），但 24 V 會燒。</div></div></div></section>
+
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">System Core</span> → <span class="ui">SYS</span> → <span class="ui">Debug</span> 選 <span class="ui">Serial Wire</span>（關 JTAG）</li><li><span class="ui">Timers</span> → <span class="ui">TIM2</span> → <span class="ui">Combined Channels</span> 選 <span class="ui">Encoder Mode</span>；腳位圖確認 TIM2_CH1 = <b>PA15</b>、TIM2_CH2 = <b>PB3</b>（在 PA15 上左鍵選 TIM2_CH1，CubeMX 自動做部分重映射）</li><li><span class="ui">Parameter Settings</span>：<span class="ui">Counter Period</span> 65535、<span class="ui">Encoder Mode</span> = <span class="ui">Encoder Mode TI1 and TI2</span>、<span class="ui">Input Filter</span> 兩個都 10</li><li><span class="ui">NVIC Settings</span> 勾 <span class="ui">TIM2 global interrupt</span>（捕捉模式要用）；<span class="ui">GPIO Settings</span> 把 PA15、PB3 改 <span class="ui">Pull-up</span></li><li><span class="ui">TIM4</span>：<span class="ui">Clock Source</span> <span class="ui">Internal Clock</span>、<span class="ui">Prescaler</span> 71、<span class="ui">Counter Period</span> 49999、勾 <span class="ui">TIM4 global interrupt</span></li><li>PB4 → <span class="ui">GPIO_Output</span> 標籤 <b>GEN_A</b>；PA8 → <span class="ui">GPIO_Output</span> 標籤 <b>GEN_B</b>；PA2/PC7/PA3 → <span class="ui">GPIO_Input</span> 標籤 KNOB_A/KNOB_B/KNOB_SW、<span class="ui">Pull-up</span></li><li>TIM6、USART1、I2C1 跟 01 入門第 8 課一樣；檔案放進專案（zip 的 Core），stm32f1xx_it.c 的 TIM2_IRQHandler 在 USER CODE 0 加一行 QEnc_TIM2_ISR();</li></ol></section>
+<section id="code"><h2><span class="n">7</span>本課程式</h2><h3>qenc.c：兩種模式的暫存器設定（照 RM0008 步驟）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> start_encoder(<span class="k">void</span>)
+{
+  tim2_stop_clean();
+  TIM2-&gt;PSC   = 0U;                                       <span class="c">/* 編碼器模式不用除頻 */</span>
+  TIM2-&gt;ARR   = COUNTER_TOP;
+  TIM2-&gt;CCMR1 = TIM_CCMR1_CC1S_0                          <span class="c">/* CC1S = 01：IC1 ← TI1（PA15 = A） */</span>
+              | (QENC_FILTER &lt;&lt; TIM_CCMR1_IC1F_Pos)
+              | TIM_CCMR1_CC2S_0                          <span class="c">/* CC2S = 01：IC2 ← TI2（PB3 = B） */</span>
+              | (QENC_FILTER &lt;&lt; TIM_CCMR1_IC2F_Pos);
+  TIM2-&gt;CCER  = 0U;                                       <span class="c">/* CC1P = CC2P = 0：不反相 */</span>
+  TIM2-&gt;SMCR  = SMS_ENCODER3;                             <span class="c">/* 編碼器模式 3：×4 */</span>
+  TIM2-&gt;EGR   = TIM_EGR_UG;                               <span class="c">/* 載入 PSC/ARR */</span>
+  TIM2-&gt;CNT   = 0U;
+  TIM2-&gt;SR    = 0U;
+  TIM2-&gt;CR1  |= TIM_CR1_CEN;
+}
+
+<span class="k">static</span> <span class="k">void</span> start_capture(<span class="k">void</span>)
+{
+  tim2_stop_clean();
+  overflows  = 0U;
+  have_last  = <span class="k">false</span>;
+  period     = 0U;
+  period_new = <span class="k">false</span>;
+  TIM2-&gt;PSC   = CAPTURE_PSC;
+  TIM2-&gt;ARR   = COUNTER_TOP;
+  TIM2-&gt;CCMR1 = TIM_CCMR1_CC1S_0 | (QENC_FILTER &lt;&lt; TIM_CCMR1_IC1F_Pos);  <span class="c">/* IC1 ← TI1，不分頻 */</span>
+  TIM2-&gt;CCER  = TIM_CCER_CC1E;                            <span class="c">/* CC1P = 0 上升沿、開始捕捉 */</span>
+  TIM2-&gt;EGR   = TIM_EGR_UG;                               <span class="c">/* PSC 是預載：要更新事件才生效 */</span>
+  TIM2-&gt;CNT   = 0U;
+  TIM2-&gt;SR    = 0U;                                       <span class="c">/* UG 會順便舉 UIF，清掉 */</span>
+  TIM2-&gt;DIER  = TIM_DIER_CC1IE | TIM_DIER_UIE;
+  TIM2-&gt;CR1  |= TIM_CR1_CEN;
+}</pre><h3>qgen.c：一步一個狀態，BSRR 同時改兩腳</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">QGen_TIM4_ISR</span>(<span class="k">void</span>)
+{
+  <span class="k">if</span> (fwd)
+  {
+    phase = (<span class="k">uint8_t</span>)((phase + 1U) &amp; 3U);
+  }
+  <span class="k">else</span>
+  {
+    phase = (<span class="k">uint8_t</span>)((phase + 3U) &amp; 3U);     <span class="c">/* 倒著走 = 反轉 */</span>
+  }
+  GEN_A_GPIO_Port-&gt;BSRR = SEQ_A[phase] ? GEN_A_Pin : ((<span class="k">uint32_t</span>)GEN_A_Pin &lt;&lt; 16);
+  GEN_B_GPIO_Port-&gt;BSRR = SEQ_B[phase] ? GEN_B_Pin : ((<span class="k">uint32_t</span>)GEN_B_Pin &lt;&lt; 16);
+}</pre><h3>app.c：每 1 ms 延伸一次</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">App_Tick1ms</span>(<span class="k">void</span>)
+{
+  <span class="f">Knob_Scan1ms</span>();
+  <span class="k">if</span> (<span class="f">QEnc_Mode</span>() == QENC_MODE_ENCODER)
+  {
+    <span class="k">if</span> (zero_req)
+    {
+      zero_req = <span class="k">false</span>;
+      <span class="f">Cnt32_Reset</span>(&amp;cnt, <span class="f">QEnc_Raw</span>());
+      pos_prev = 0;
+    }
+    (<span class="k">void</span>)<span class="f">Cnt32_Update</span>(&amp;cnt, <span class="f">QEnc_Raw</span>());   <span class="c">/* 16 → 32 位元：每 1 ms 一次 */</span>
+  }
+}</pre></section>
+
+<section id="plc"><h2><span class="n">8</span>對照 FX5U 高速計數器</h2><table>
+<tr><th></th><th>FX5U 內建高速計數器</th><th>STM32 TIM2</th></tr>
+<tr><td>設定</td><td>GX Works3 參數：高速計數器、1 相 1 輸入／2 相 2 輸入、倍增</td><td>CubeMX Encoder Mode、TI1/TI2（×2）或兩相（×4）</td></tr>
+<tr><td>位數</td><td>32 位元（LC）</td><td>16 位元 CNT → 本課用差值法接成 32 位元</td></tr>
+<tr><td>量頻率</td><td>脈衝密度測定模式、旋轉速度測定模式</td><td>計數法（每 100 ms 差值）、輸入捕捉量週期</td></tr>
+<tr><td>濾波</td><td>輸入響應時間參數</td><td>ICF 數位濾波（取樣頻率 × N 次）</td></tr>
+<tr><td>比較輸出</td><td>高速比較表（HSCS 一類）</td><td>輸出比較 CCRx（之前的編碼器模擬器專案用過）</td></tr></table>
+<p class="m">FX5U 項目名稱出自 FX5 用戶手冊(應用篇) 第 26 章 §26.1 p.234～（規格 p.236、脈衝密度 p.250、旋轉速度 p.253）。手冊後段在雲端讀取範圍外，最高頻率等數值請以手冊為準，這裡不寫。</p></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">接好兩條線，OLED 第一行「ENC x4」頻率 ≈ GEN 頻率（200 Hz 開機）</label></li><li><label><input type="checkbox">POS 一直往上加；K2 換反轉 → 往下減、RAW 往下繞、OV 變負</label></li><li><label><input type="checkbox">旋鈕轉到 5000 Hz：POS 每秒加 20000，RAW 約 3 秒繞一圈、OV 加 1</label></li><li><label><input type="checkbox">K1 → LED1 亮、OLED「IC CAPTURE」：200 Hz 顯示 T 5000us、F 200.0Hz</label></li><li><label><input type="checkbox">轉到 5 Hz：T 200000us（超過 65535 也對 = 溢位延伸成功）</label></li><li><label><input type="checkbox">拔掉一條線：捕捉模式 1 秒後顯示 0 Hz</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>正交訊號由板子自己產生（TIM4 中斷 + GPIO），最高 5000 Hz；頻率選單 0/5/10/20/50/100/200/500/1000/2000/5000 Hz（app.c 的 PRESET_HZ 可改）</li><li>TIM2 同一時間只能當編碼器<b>或</b>捕捉，用 K1 切換；切回編碼器時位置歸 0</li><li>「計數法頻率」每 100 ms 更新、×4 換算；捕捉法只量 A 相上升沿到上升沿</li><li>數位濾波 ICF 固定 10（fDTS/16、N=5）；接真實編碼器、長線時再調</li><li>旋鈕一格 = 4 個狀態變化（沿用 01 第 7 課 KNOB_COUNTS_PER_DETENT，不對請改）</li><li><b>沒在你的板子上實測</b>：編譯 0 警告、計數／延伸／溢位陷阱在電腦上模擬過；J8 腳位依原理圖 V1.2</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>編碼器介面、計數方向表</td><td>RM0008 Rev21</td><td>§15.3.12 p.392</td></tr><tr><td>輸入捕捉</td><td>RM0008</td><td>§15.3.5 p.384</td></tr><tr><td>CR1、SMCR、DIER、SR、CCMR1、CCER、CCR1</td><td>RM0008</td><td>§15.4.1 p.404、§15.4.3 p.407、§15.4.4 p.409、§15.4.5 p.410、§15.4.7 p.413、§15.4.9 p.417、§15.4.13 p.419</td></tr><tr><td>ICF 每個值 = 取樣頻率 × N</td><td>意法半導體 stm32f1xx_ll_tim.h</td><td>LL_TIM_IC_FILTER_FDIV16_N5 等</td></tr><tr><td>TIM2 部分重映射 1：CH1 PA15、CH2 PB3</td><td>RM0008</td><td>§9.3.7 表45 p.178～179；AFIO_MAPR §9.4.2 p.184</td></tr><tr><td>關 JTAG 留 SWD</td><td>RM0008</td><td>§9.3.5 p.176、§31.4.4 p.1085</td></tr><tr><td>腳位功能 PA15/PB3/PB4/PA8</td><td>意法半導體 CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>各腳 Signal</td></tr><tr><td>FT 5 V 容忍腳</td><td>DS5792 Rev13</td><td>表5 p.31～38</td></tr><tr><td>BSRR 一次改多腳</td><td>RM0008</td><td>§9.2.5 p.173</td></tr><tr><td>J8、J2 腳位</td><td>白羊座原理圖 V1.2</td><td>IO 區</td></tr><tr><td>FX5U 高速計數器（名稱對照）</td><td>MELSEC iQ-F FX5 用戶手冊(應用篇)</td><td>第 26 章 §26.1 p.234、p.236、p.250、p.253</td></tr><tr><td>模擬測試</td><td>模擬測試_5-8/結果_5-8.txt</td><td>第 5 課 12 項全過</td></tr></table></section>
+<script>
+/* ---------- 1. 正交波形＋倍頻計數 ---------- */
+let qp=0,qdir=1,glitch=0,fa=0,fb=0,ra=0,rb=0,pa=0,pb=0,n1=0,n2=0,n4=0,hist=[];
+function dirOf(a0,b0,a1,b1){if(a0!==a1){return a1?(b1?-1:1):(b1?1:-1)}if(b0!==b1){return b1?(a1?1:-1):(a1?-1:1)}return 0}
+function dirBtn(){$('bf').classList.toggle('on',qdir==1);$('br').classList.toggle('on',qdir==-1)}
+function qstep(){qp+=(+$('sp').value)/400*qdir;const ph=((Math.floor(qp)%4)+4)%4;let a=[0,1,1,0][ph],b=[0,0,1,1][ph];
+ const raw=a;if(glitch>0){a^=1;glitch--}
+ if($('flt').checked){if(a!==fa){ra++;if(ra>=5){fa=a;ra=0}}else ra=0;if(b!==fb){rb++;if(rb>=5){fb=b;rb=0}}else rb=0}else{fa=a;fb=b}
+ if(fa!==pa||fb!==pb){const d=dirOf(pa,pb,fa,fb);n4+=d;if(fa!==pa){n2+=d;if(fa===1)n1+=d}pa=fa;pb=fb}
+ hist.push([a,fa,fb,raw]);if(hist.length>340)hist.shift()}
+function draw1(){for(let i=0;i<4;i++)qstep();const [g,W,H]=cx('c1');
+ const X=i=>40+i*2;txt(g,'A 進腳',4,40,'#9aa5ae',12);txt(g,'A 濾波後',4,120,'#ffd84a',12);txt(g,'B',4,210,'#7fd0ff',12);
+ function trace(k,yh,yl,col,w){g.strokeStyle=col;g.lineWidth=w;g.beginPath();hist.forEach((h,i)=>{const y=h[k]?yh:yl;if(i==0)g.moveTo(X(i),y);else{g.lineTo(X(i),h[k]==hist[i-1][k]?y:(hist[i-1][k]?yh:yl));g.lineTo(X(i),y)}});g.stroke()}
+ trace(0,20,60,'#6b7680',2);trace(1,90,140,'#ffd84a',3);trace(2,180,230,'#7fd0ff',3);
+ for(let i=1;i<hist.length;i++){if(hist[i][1]!==hist[i-1][1]||hist[i][2]!==hist[i-1][2]){g.fillStyle='#4cc27a';g.fillRect(X(i)-1,245,3,14)}}
+ txt(g,'綠線 = ×4 每一格',40,285,'#4cc27a',13);txt(g,qdir>0?'A 先變 → 正轉、往上數':'B 先變 → 反轉、往下數',360,285,'#e9ecef',15);
+ $('n1').textContent=n1;$('n2').textContent=n2;$('n4').textContent=n4;requestAnimationFrame(draw1)}
+requestAnimationFrame(draw1);
+/* ---------- 2. 兩種量法的誤差 ---------- */
+function fOf(v){return Math.pow(10,v/100)}
+function fmt(f){return f>=1000?(f/1000).toFixed(f>=10000?0:1)+' kHz':f.toFixed(f<10?1:0)+' Hz'}
+function eCnt(f){return 100/(0.4*f)}function eCap(f){return 100*f*1e-6}
+function draw2(){const [g,W,H]=cx('c2');const f=fOf(+$('fq').value);$('fv').textContent=fmt(f);
+ const x=v=>50+v/500*640,y=e=>{const l=Math.log10(Math.max(e,1e-4));return 20+(2-l)/6*200};
+ g.strokeStyle='#36404a';g.lineWidth=1;for(let d=-4;d<=2;d++){const yy=y(Math.pow(10,d));ln(g,[[50,yy],[690,yy]],'#2a3238',1);txt(g,Math.pow(10,d)+'%',46,yy+4,'#6b7680',11,'right')}
+ for(let d=0;d<=5;d++)txt(g,fmt(Math.pow(10,d)),x(d*100),240,'#6b7680',11,'center');
+ [[eCnt,'#ffd84a','數脈波'],[eCap,'#7fd0ff','量週期']].forEach(([fn,c,n])=>{g.strokeStyle=c;g.lineWidth=3;g.beginPath();for(let v=0;v<=500;v+=5){const p=[x(v),y(fn(fOf(v)))];v?g.lineTo(...p):g.moveTo(...p)}g.stroke();txt(g,n,x(fn===eCnt?40:430),y(fn(fOf(fn===eCnt?40:430)))-8,c,13)});
+ ln(g,[[x(+$('fq').value),20],[x(+$('fq').value),222]],'#ff5a4e',2);
+ const a=eCnt(f),b=eCap(f);$('e1').textContent=a<0.01?a.toExponential(1)+'%':a.toFixed(a<1?3:1)+'%';$('e2').textContent=b<0.01?b.toExponential(1)+'%':b.toFixed(b<1?3:1)+'%';
+ $('rec').innerHTML=a<b?'<span class="y">→ 用數脈波</span>':'<span class="b">→ 用量週期</span>'}
+draw2();
+/* ---------- 3. CCMR1 位元 ---------- */
+let cm=0xA1A1;const ICF=['不濾波','fCK N=2','fCK N=4','fCK N=8','fDTS/2 N=6','fDTS/2 N=8','fDTS/4 N=6','fDTS/4 N=8','fDTS/8 N=6','fDTS/8 N=8','fDTS/16 N=5','fDTS/16 N=6','fDTS/16 N=8','fDTS/32 N=5','fDTS/32 N=6','fDTS/32 N=8'];
+const DIV=[1,1,1,1,2,2,4,4,8,8,16,16,16,32,32,32],NN=[1,2,4,8,6,8,6,8,6,8,5,6,8,5,6,8];
+const CCS=['00 輸出','01 IC←TI 自己','10 IC←另一通道','11 IC←TRC'];
+const FLD=[[15,12,'IC2F'],[11,10,'IC2PSC'],[9,8,'CC2S'],[7,4,'IC1F'],[3,2,'IC1PSC'],[1,0,'CC1S']];
+function fld(v,h,l){return (v>>l)&((1<<(h-l+1))-1)}
+function drawCm(){let h='';for(let b=15;b>=0;b--){const f=FLD.find(x=>b<=x[0]&&b>=x[1]);h+='<div class="bit'+((cm>>b)&1?' one':'')+'" onclick="cm^='+(1<<b)+';drawCm()" title="'+f[2]+'">'+((cm>>b)&1)+'<small>'+b+'</small></div>'}$('ccmr').innerHTML=h;
+ $('ccmrv').textContent='CCMR1 = 0x'+cm.toString(16).toUpperCase().padStart(4,'0');
+ let t='<tr><th>欄位</th><th>值</th><th>意思</th></tr>';FLD.forEach(([hi,lo,n])=>{const v=fld(cm,hi,lo);let m='';
+  if(n.endsWith('F')){m=ICF[v]+(v?'：毛刺要短於 '+(DIV[v]*NN[v]/72).toFixed(2)+' µs 才濾掉':'')}else if(n.endsWith('S'))m=CCS[v];else m='每 '+[1,2,4,8][v]+' 個邊捕捉一次';
+  t+='<tr><td class="mono">'+n+'['+hi+':'+lo+']</td><td class="mono y">'+v.toString(2).padStart(hi-lo+1,'0')+'</td><td>'+m+'</td></tr>'});$('ccmrt').innerHTML=t}
+drawCm();
+/* ---------- 4. 16→32 ---------- */
+let raw=0,pos=0,wr=0,lastD=0,lastS='';
+function mv(d){const nr=((raw+d)%65536+65536)%65536;let dd=(nr-raw)&0xFFFF;if(dd>=32768)dd-=65536;if(dd>0&&nr<raw)wr++;if(dd<0&&nr>raw)wr--;pos+=dd;lastS='(int16)('+nr+' − '+raw+') = '+dd+(dd!==d?'  ⚠ 實際走 '+d:'');raw=nr;draw3()}
+function rz(){pos=0;wr=0;lastS='';draw3()}
+function draw3(){const [g,W,H]=cx('c3');const cxp=130,cyp=110,r=85;g.strokeStyle='#36404a';g.lineWidth=14;g.beginPath();g.arc(cxp,cyp,r,0,7);g.stroke();
+ const a=-Math.PI/2+raw/65536*2*Math.PI;g.strokeStyle='#ffd84a';g.beginPath();g.arc(cxp,cyp,r,-Math.PI/2,a);g.stroke();txt(g,'CNT（16 位元）',cxp,cyp-8,'#9aa5ae',12,'center');txt(g,String(raw),cxp,cyp+18,'#ffd84a',22,'center');txt(g,'0 / 65535',cxp,18,'#6b7680',11,'center');
+ txt(g,'32 位元位置',300,70,'#9aa5ae',14);txt(g,String(pos),300,110,'#4cc27a',38);txt(g,'繞圈 '+wr+' 次',300,150,'#7fd0ff',18);txt(g,'位置 = 繞圈 × 65536 + CNT − 起點',300,190,'#6b7680',13);
+ $('m3').innerHTML=lastS||'每 1 ms：差值 = (int16_t)(這次 CNT − 上次 CNT)<br>位置 += 差值'}
+draw3();
+/* ---------- 5. 捕捉和溢位同時 ---------- */
+function draw4(){const [g,W,H]=cx('c4');const off=+$('off').value,fix=$('fix').checked;$('ov').textContent=off;
+ const X=t=>360+t*14;ln(g,[[40,120],[700,120]],'#36404a',2);txt(g,'時間 (µs)',700,145,'#6b7680',11,'right');
+ g.fillStyle='#ff5a4e';g.fillRect(X(0)-2,60,4,60);txt(g,'溢位 65535→0（UIF）',X(0),52,'#ff5a4e',13,'center');
+ g.fillStyle='#ffd84a';g.fillRect(X(off)-2,90,4,60);txt(g,'上升沿（CC1IF）',X(off),168,'#ffd84a',13,'center');
+ const ent=off+5;g.fillStyle='#7fd0ff';g.fillRect(X(ent)-2,100,4,40);txt(g,'進中斷',X(ent),195,'#7fd0ff',12,'center');
+ const ccr=off>=0?off:65536+off,ovTrue=off>=0?3:2,ovSeen=2;const both=(ent>=0);
+ let ovUsed=ovSeen;if(both&&fix&&ccr<32768)ovUsed=3;if(!both)ovUsed=ovTrue;
+ const stamp=ovUsed*65536+ccr,truth=ovTrue*65536+ccr,err=stamp-truth;
+ $('m4').innerHTML='CCR1 = '+ccr+'<br>UIF 也亮著：'+(both?'是':'否')+'<br>算出時間戳 '+stamp+'<br>真正的 '+truth+'<br>'+(err===0?'<b class="ok">正確</b>':'<b class="bad">錯 '+err+' µs</b>')}
+draw4();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過意法半導體官方手冊、三菱 FX5 手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

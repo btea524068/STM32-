@@ -1,0 +1,298 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 7 課　CAN 匯流排</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.fld{display:inline-block;padding:3px 6px;margin:2px;border-radius:5px;font-family:monospace;font-size:14px}
+.svgw{background:#0d1012;border-radius:10px}
+select,input[type=number],input[type=text]{background:#0d1012;color:var(--ink);border:1px solid #4b5a68;border-radius:6px;padding:4px 6px;font-size:15px}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 進階 · 白羊座 STM32F103VET6 · 第 7 課</div><h1>第 7 課　CAN 匯流排</h1><div class="goal"><span>做出：單板迴環自測，送 0x123／0x321、過濾器只收一種</span><span>學會：顯性隱性、幀與填充、仲裁、位元時間、過濾器、錯誤計數</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#bus">顯性隱性</a><a href="#frame">幀</a><a href="#arb">仲裁</a><a href="#bt">位元時間</a><a href="#flt">過濾器</a><a href="#mode">迴環</a><a href="#real">兩節點</a><a href="#diy">自己寫</a><a href="#plc">對照PLC</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1 分半看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="bus"><h2><span class="n">1</span>CAN 的核心：0（顯性）一定贏 1（隱性）</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="720" height="250"></canvas></div>
+<div class="col"><p>點節點切換它送 0 或 1：</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="nb0" onclick="tg(0)">節點 1</button><button class="btn" id="nb1" onclick="tg(1)">節點 2</button><button class="btn" id="nb2" onclick="tg(2)">節點 3</button></div>
+<div class="card" style="margin-top:8px">收發器送 1 = <b>放開</b>（CANH≈CANL，差 ≈ 0 V）；送 0 = <b>拉開</b>（CANH 上、CANL 下）。<br>只要有一個節點送 0，線上就是 0 → <b>線與（wired-AND）</b>。這個特性讓「仲裁」和「ACK」成立。</div></div></div></section>
+
+<section id="frame"><h2><span class="n">2</span>一個標準資料幀：輸入 ID 和資料，看線上的每一個位元</h2>
+<div class="row"><div class="col"><label>ID（十六進位，0～7FF） <input type="text" id="fid" value="123" style="width:70px" oninput="drawF()"></label>
+<label>資料 <input type="text" id="fdat" value="00 2A 07 01" style="width:160px" oninput="drawF()"></label></div>
+<div class="col"><p class="mono" id="mf"></p></div></div>
+<canvas id="c2" width="1040" height="200"></canvas>
+<div class="m"><span class="fld" style="background:#444">SOF</span><span class="fld" style="background:#5a4a12">ID 11 位元</span><span class="fld" style="background:#3c2a55">RTR IDE r0</span><span class="fld" style="background:#173d55">DLC 長度</span><span class="fld" style="background:#1d4a2c">資料 0～8 位元組</span><span class="fld" style="background:#5a1f1f">CRC 15</span><span class="fld" style="background:#2f5a5a">ACK</span><span class="fld" style="background:#333">EOF</span>　<span class="fld" style="background:#ff5a4e;color:#111">填充位元</span>：連續 5 個一樣的位元後，硬體自動插一個相反的（給接收端對時用）</div></section>
+
+<section id="arb"><h2><span class="n">3</span>仲裁：大家同時開口，ID 小的贏，而且不浪費時間</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c3" width="720" height="260"></canvas></div>
+<div class="col"><label>節點 A ID <input type="text" id="ia" value="123" style="width:60px" oninput="arst()"></label><br><label>節點 B ID <input type="text" id="ib" value="12F" style="width:60px" oninput="arst()"></label><br><label>節點 C ID <input type="text" id="ic" value="321" style="width:60px" oninput="arst()"></label>
+<div style="display:flex;gap:6px;margin:8px 0"><button class="btn" onclick="astep()">下一位元 ▶</button><button class="btn" onclick="for(let i=0;i<11;i++)astep()">全部 ▶▶</button><button class="btn" onclick="arst()">重來</button></div>
+<p id="ma" class="mono"></p></div></div>
+<div class="tip">每個節點邊送邊聽：送 1 卻聽到 0 → 知道輸了，馬上改成只收，下一輪再送。贏的那包<b>完全沒被打斷</b>。所以 ID 就是優先權：急的訊息給小 ID（像急停）。</div></section>
+
+<section id="bt"><h2><span class="n">4</span>位元時間：500 kbps 怎麼算出來</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c4" width="720" height="200"></canvas></div>
+<div class="col"><p>APB1 = <b>36 MHz</b>（RM0008 §7.2）</p>
+<label>預除頻 <b id="vp"></b></label><input type="range" id="pre" min="1" max="20" value="4" oninput="drawB()">
+<label>BS1 <b id="v1"></b> tq</label><input type="range" id="bs1" min="1" max="16" value="15" oninput="drawB()">
+<label>BS2 <b id="v2"></b> tq</label><input type="range" id="bs2" min="1" max="8" value="2" oninput="drawB()">
+<p class="mono" id="mb"></p><button class="btn" onclick="setB(4,15,2)">本課 4/15/2</button> <button class="btn" onclick="setB(9,6,1)">87.5% 那組 9/6/1</button></div></div>
+<div class="card">tq = 預除頻 ÷ 36 MHz；一個位元 = 1（同步）+ BS1 + BS2 個 tq；<b>取樣點 = (1+BS1) ÷ 總 tq</b>（RM0008 §24.7.7 p.670）。<br>
+36 MHz ÷ 500 k = 72 = 預除頻 × tq 數。CANopen 常建議 87.5%：要 8 tq（9×8），但 BS2 只剩 1 tq，碰到兩邊時脈差時能「拉回」的空間太小 → 本課選 <b>4 × 18 tq、BS2 = 2、取樣 88.9%</b>。兩個節點設定要一樣（位元率），取樣點接近就好。</div>
+<h3>can_calc.c：位元率與取樣點（電腦上測過：500k = 4/15/2、250k、1M）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint32_t</span> <span class="f">CanCalc_Bitrate</span>(<span class="k">uint32_t</span> pclk_hz, <span class="k">const</span> CanTiming *t)
+{
+  <span class="k">uint32_t</span> tq_per_bit = SYNC_SEG + t-&gt;bs1 + t-&gt;bs2;
+  <span class="k">return</span> pclk_hz / ((<span class="k">uint32_t</span>)t-&gt;prescaler * tq_per_bit);
+}
+
+<span class="k">uint16_t</span> <span class="f">CanCalc_SamplePermille</span>(<span class="k">const</span> CanTiming *t)
+{
+  <span class="k">uint32_t</span> tq_per_bit = SYNC_SEG + t-&gt;bs1 + t-&gt;bs2;
+  <span class="k">return</span> (<span class="k">uint16_t</span>)(((SYNC_SEG + t-&gt;bs1) * 1000U) / tq_per_bit);
+}</pre></section>
+
+<section id="flt"><h2><span class="n">5</span>過濾器：硬體幫你擋掉不要的 ID</h2>
+<div class="row"><div class="col"><label>過濾 ID <input type="text" id="fi" value="120" style="width:60px" oninput="drawM()"></label>　<label>遮罩 <input type="text" id="fm" value="7F0" style="width:60px" oninput="drawM()"></label>　<label>收到的 ID <input type="text" id="ft" value="123" style="width:60px" oninput="drawM()"></label>
+<div id="fgrid" style="margin-top:8px"></div><p id="fres" class="big"></p></div>
+<div class="col"><p class="mono" id="freg"></p><div class="card">遮罩位元 <b>1 = 這一位要跟 ID 一樣</b>、0 = 不管。0x7F0 → 低 4 位元不管 → 收 0x120～0x12F。<br>32 位元刻度裡標準 ID 放在 [31:21] → 高 16 位元 = ID &lt;&lt; 5（RM0008 §24.7.4 p.664）。低 16 位元遮罩 IDE、RTR → 只收標準資料幀。</div></div></div></section>
+
+<section id="mode"><h2><span class="n">6</span>只有一塊板子怎麼測：迴環＋靜默模式</h2>
+<div class="row"><div class="col"><svg viewBox="0 0 520 220" class="svgw" width="520"><g font-family="monospace" font-size="14">
+<rect x="20" y="30" width="250" height="160" rx="10" fill="#252c33"/><text x="32" y="54" fill="#ffd84a">bxCAN（晶片裡）</text>
+<rect x="40" y="75" width="80" height="40" rx="6" fill="#3c2a55"/><text x="56" y="100" fill="#e9ecef">發送</text><rect x="40" y="135" width="80" height="40" rx="6" fill="#1d4a2c"/><text x="56" y="160" fill="#e9ecef">接收</text>
+<path d="M120 95 L 190 95 L 190 155 L 120 155" stroke="#ffd84a" stroke-width="4" fill="none"/><text x="196" y="130" fill="#ffd84a">內部接回</text>
+<text x="300" y="95" fill="#9aa5ae">PA12 CANTX = 一直 1（隱性）</text><text x="300" y="160" fill="#9aa5ae">PA11 CANRX 不理</text>
+<path d="M270 90 L 295 90" stroke="#6b7680" stroke-width="2" stroke-dasharray="4 3"/></g></svg></div>
+<div class="col"><table><tr><th>模式</th><th>送出去？</th><th>收自己？</th><th>用途</th></tr><tr><td>正常</td><td class="ok">是</td><td>否</td><td>真的上線</td></tr><tr><td>迴環</td><td class="ok">是</td><td class="ok">是</td><td>自測但會干擾別人</td></tr><tr><td>靜默</td><td>否（只聽）</td><td>—</td><td>監聽匯流排</td></tr><tr><td><b>迴環＋靜默</b></td><td>否</td><td class="ok">是</td><td><b>單板自測，不接線</b></td></tr></table>
+<p class="m">RM0008 §24.5.1 p.658、§24.5.2 p.659；CAN_BTR 的 SILM（位元 31）、LBKM（位元 30）。</p></div></div></section>
+
+<section id="real"><h2><span class="n">7</span>兩個節點真的接起來（正常模式）</h2>
+<svg viewBox="0 0 900 170" class="svgw" width="900"><g font-family="monospace" font-size="14">
+<line x1="60" y1="70" x2="840" y2="70" stroke="#ffd84a" stroke-width="4"/><line x1="60" y1="110" x2="840" y2="110" stroke="#7fd0ff" stroke-width="4"/><text x="845" y="75" fill="#ffd84a">CANH</text><text x="845" y="115" fill="#7fd0ff">CANL</text>
+<rect x="40" y="60" width="30" height="60" fill="#ff5a4e"/><text x="20" y="145" fill="#ff5a4e">120Ω（白羊座 R20）</text><rect x="800" y="60" width="30" height="60" fill="#ff5a4e"/><text x="760" y="145" fill="#ff5a4e">120Ω（另一端）</text>
+<rect x="200" y="10" width="140" height="40" rx="6" fill="#252c33"/><text x="215" y="35" fill="#e9ecef">白羊座 U9</text><line x1="240" y1="50" x2="240" y2="70" stroke="#ffd84a" stroke-width="3"/><line x1="300" y1="50" x2="300" y2="110" stroke="#7fd0ff" stroke-width="3"/>
+<rect x="520" y="10" width="160" height="40" rx="6" fill="#252c33"/><text x="530" y="35" fill="#e9ecef">另一個 CAN 節點</text><line x1="560" y1="50" x2="560" y2="70" stroke="#ffd84a" stroke-width="3"/><line x1="640" y1="50" x2="640" y2="110" stroke="#7fd0ff" stroke-width="3"/>
+<text x="360" y="155" fill="#9aa5ae">CANH 接 CANH、CANL 接 CANL，加 GND；兩端各一個 120Ω、中間節點不要</text></g></svg>
+<div class="row"><div class="col"><div class="warn">J9 要改插 <b>1↔2（CAN_RX↔PA11）、5↔6（CAN_TX↔PA12）</b>。這兩支腳也是 USB2 的 D−/D+：CAN 和 USB 不能同時用（共用晶片內 512 位元組記憶體，RM0008 §24.1 章首）。TJA1050 要 5 V 供電。</div></div>
+<div class="col"><div class="card">按 K1 切正常模式但線上<b>沒有別的節點</b>：沒人回 ACK → 每次發送錯誤，<b>TEC 每次 +8</b>，到 128 變「錯誤被動」（OLED 顯示 EP、LED2 亮），信箱塞滿、TX 不再增加。這是對的！接上第二個節點就恢復。錯誤計數在 CAN_ESR（RM0008 §24.9.2 p.674）。</div></div></div></section>
+
+<section id="diy"><h2><span class="n">✎</span>自己寫 CAN：步驟與除錯訣竅</h2><ol class="steps"><li><b>先算位元時間</b>：PCLK1 ÷ 位元率 = 預除頻 × tq 數，選整除、取樣點 75～90% 的組合；兩邊節點<b>位元率</b>必須一樣</li><li><b>先迴環＋靜默</b>：不接線確認「送得出、收得到、過濾器對」，再換正常模式</li><li><b>過濾器一定要設</b>：bxCAN 沒設過濾器什麼都收不到（全部擋掉）。先用遮罩 0（全收）確認，再收緊</li><li><b>收用中斷</b>：FIFO0 只有 3 層，主迴圈卡一下就溢位；中斷裡只拷貝出來，處理留給主迴圈</li><li><b>除錯 1：HAL_CAN_Start 失敗</b> → 正常模式要看到 11 個連續隱性位元才能上線：CANRX 腳一直是 0（J9 沒插、收發器沒電）就卡住</li><li><b>除錯 2：TEC 一直加到 128</b> → 沒人回 ACK：線上只有自己、對方位元率不同、CANH/CANL 接反</li><li><b>除錯 3：偶爾錯</b> → 量兩條線之間電阻：斷電時應該約 60 Ω（兩個 120Ω 並聯）；120 Ω = 少一顆、40 Ω = 多一顆</li><li><b>除錯 4</b>：OLED 第 4 行 TEC/REC 就是最好的健康指標，正常應該都是 0</li></ol></section>
+<section id="plc"><h2><span class="n">8</span>對照 PLC 現場匯流排</h2><table><tr><th>CAN 的東西</th><th>PLC 世界裡像什麼</th></tr>
+<tr><td>沒有主站，誰都能送；ID 決定優先權</td><td>跟 Modbus（主站一問一答）不同；像大家都在廣播的週期通訊</td></tr>
+<tr><td>一包最多 8 位元組；500 kbps 時 8 位元組一包約 0.25 ms（第 2 節自己算）</td><td>小資料、快、確定性高：馬達驅動器、編碼器、IO 島</td></tr>
+<tr><td>CANopen、DeviceNet、J1939</td><td>蓋在 CAN 上面的「應用層」：規定哪個 ID 放什麼（像 CC-Link 的站號／RX RY 分配）</td></tr>
+<tr><td>過濾器</td><td>只收自己站號的資料</td></tr>
+<tr><td>錯誤計數、錯誤被動、離線（Bus-off）</td><td>通訊異常旗標；壞掉的節點自己退出，不拖垮整條線</td></tr></table></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Connectivity</span> → <span class="ui">CAN</span> 勾 <span class="ui">Activated</span>；腳位圖確認 PA11 = CAN_RX、PA12 = CAN_TX（預設腳，不重映射）</li><li><span class="ui">Bit Timings Parameters</span>：<span class="ui">Prescaler (for Time Quantum)</span> 4、<span class="ui">Time Quanta in Bit Segment 1</span> 15、<span class="ui">Time Quanta in Bit Segment 2</span> 2、<span class="ui">ReSynchronization Jump Width</span> 1 → CubeMX 顯示 <span class="ui">Baud Rate</span> 500000</li><li><span class="ui">Basic Parameters</span>：<span class="ui">Automatic Bus-Off Management</span> Enable、<span class="ui">Automatic Retransmission</span> Enable；<span class="ui">Advanced Parameters</span> → <span class="ui">Operating Mode</span> <span class="ui">Loopback combined with Silent</span></li><li><span class="ui">NVIC Settings</span> 勾 <span class="ui">USB low priority or CAN RX0 interrupts</span></li><li><span class="ui">GPIO Settings</span>：PA11 改 <span class="ui">Pull-up</span>（沒接收發器時停在隱性）</li><li>其他（TIM6、USART1、I2C1、按鍵、旋鈕）同第 5 課；放進 can_calc.c、can_drv.c、app.c、callbacks.c</li></ol></section>
+<section id="code"><h2><span class="n">9</span>本課程式</h2><h3>can_drv.c：設過濾器、切模式</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">CanDrv_SetFilter</span>(<span class="k">uint16_t</span> id, <span class="k">uint16_t</span> mask)
+{
+  CAN_FilterTypeDef f = {0};
+  CanFilterRegs r = <span class="f">CanCalc_FilterStd</span>(id, mask);
+  flt_id = id;
+  flt_mask = mask;
+  f.FilterBank           = FILTER_BANK;
+  f.FilterMode           = CAN_FILTERMODE_IDMASK;    <span class="c">/* 遮罩模式 */</span>
+  f.FilterScale          = CAN_FILTERSCALE_32BIT;
+  f.FilterIdHigh         = r.id_high;
+  f.FilterIdLow          = r.id_low;
+  f.FilterMaskIdHigh     = r.mask_high;
+  f.FilterMaskIdLow      = r.mask_low;
+  f.FilterFIFOAssignment = CAN_FILTER_FIFO0;
+  f.FilterActivation     = CAN_FILTER_ENABLE;
+  f.SlaveStartFilterBank = 14U;                      <span class="c">/* 單 CAN 的 F103 沒用到，照 HAL 範例填 */</span>
+  <span class="k">return</span> <span class="f">HAL_CAN_ConfigFilter</span>(&amp;hcan, &amp;f) == <span class="f">HAL_OK</span>;
+}
+
+<span class="k">bool</span> <span class="f">CanDrv_Start</span>(<span class="k">bool</span> loopback)
+{
+  (<span class="k">void</span>)<span class="f">HAL_CAN_Stop</span>(&amp;hcan);                         <span class="c">/* 回到初始化模式才能改 BTR */</span>
+  <span class="k">if</span> (loopback)
+  {
+    hcan.Init.Mode = CAN_MODE_SILENT_LOOPBACK;
+  }
+  <span class="k">else</span>
+  {
+    hcan.Init.Mode = CAN_MODE_NORMAL;
+  }
+  <span class="k">if</span> (<span class="f">HAL_CAN_Init</span>(&amp;hcan) != <span class="f">HAL_OK</span>)
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  <span class="k">if</span> (!<span class="f">CanDrv_SetFilter</span>(flt_id, flt_mask))
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  <span class="k">if</span> (<span class="f">HAL_CAN_Start</span>(&amp;hcan) != <span class="f">HAL_OK</span>)                <span class="c">/* 離開初始化模式，等 11 個隱性位元同步後上線 */</span>
+  {
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  <span class="k">return</span> <span class="f">HAL_CAN_ActivateNotification</span>(&amp;hcan, CAN_IT_RX_FIFO0_MSG_PENDING) == <span class="f">HAL_OK</span>;
+}</pre><h3>can_drv.c：送與收（收在中斷裡只拷貝）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">CanDrv_Send</span>(<span class="k">const</span> CanFrame *f)
+{
+  CAN_TxHeaderTypeDef h = {0};
+  <span class="k">uint32_t</span> mailbox;
+  <span class="k">uint8_t</span>  buf[8];
+  <span class="k">if</span> (<span class="f">HAL_CAN_GetTxMailboxesFreeLevel</span>(&amp;hcan) == 0U)
+  {
+    <span class="k">return</span> <span class="k">false</span>;                                    <span class="c">/* 3 個信箱都滿：上一輪還沒送出去 */</span>
+  }
+  h.StdId = f-&gt;id;
+  h.IDE   = CAN_ID_STD;
+  h.RTR   = CAN_RTR_DATA;
+  h.DLC   = f-&gt;len;
+  h.TransmitGlobalTime = DISABLE;
+  <span class="k">for</span> (<span class="k">uint8_t</span> i = 0U; i &lt; 8U; i++)
+  {
+    buf[i] = f-&gt;data[i];
+  }
+  <span class="k">return</span> <span class="f">HAL_CAN_AddTxMessage</span>(&amp;hcan, &amp;h, buf, &amp;mailbox) == <span class="f">HAL_OK</span>;
+}
+
+<span class="k">void</span> <span class="f">CanDrv_RxISR</span>(CAN_HandleTypeDef *h)
+{
+  CAN_RxHeaderTypeDef rh;
+  <span class="k">uint8_t</span> d[8];
+  <span class="k">if</span> (<span class="f">HAL_CAN_GetRxMessage</span>(h, CAN_RX_FIFO0, &amp;rh, d) != <span class="f">HAL_OK</span>)
+  {
+    <span class="k">return</span>;
+  }
+  last_rx.id  = (<span class="k">uint16_t</span>)rh.StdId;
+  last_rx.len = (<span class="k">uint8_t</span>)rh.DLC;
+  <span class="k">for</span> (<span class="k">uint8_t</span> i = 0U; i &lt; 8U; i++)
+  {
+    last_rx.data[i] = d[i];
+  }
+  rx_count++;
+  rx_new = <span class="k">true</span>;
+}</pre><h3>app.c：輪流送 0x123（會過）和 0x321（會被擋）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> send_one(<span class="k">void</span>)
+{
+  CanFrame f = {0};
+  <span class="k">uint8_t</span> keys = 0U;
+  <span class="k">if</span> (<span class="f">Key_IsDown</span>(KEY_K1))
+  {
+    keys |= 0x01U;
+  }
+  <span class="k">if</span> (<span class="f">Key_IsDown</span>(KEY_K2))
+  {
+    keys |= 0x02U;
+  }
+  tx_seq++;
+  f.data[0] = (<span class="k">uint8_t</span>)(tx_seq &gt;&gt; 8);
+  f.data[1] = (<span class="k">uint8_t</span>)(tx_seq &amp; 0xFFU);
+  <span class="k">if</span> (send_pass)
+  {
+    f.id = ID_PASS;
+    f.len = 4U;
+    f.data[2] = knob_val;
+    f.data[3] = keys;
+  }
+  <span class="k">else</span>
+  {
+    f.id = ID_BLOCK;
+    f.len = 2U;
+  }
+  send_pass = !send_pass;
+  <span class="k">if</span> (<span class="f">CanDrv_Send</span>(&amp;f))
+  {
+    tx_count++;
+    <span class="f">Led_Toggle</span>(LED_0);                   <span class="c">/* LED0 每送一幀翻一次 */</span>
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">不接任何線，開機 OLED「LOOP 500k F120」</label></li><li><label><input type="checkbox">TX 每秒加 5、RX 每秒只加 2.5（只收 0x123）、LED1 閃</label></li><li><label><input type="checkbox">第 3 行顯示 123:xxxx 加上旋鈕值；轉旋鈕第 3 個位元組跟著變</label></li><li><label><input type="checkbox">K2 → F 變 FALL（全收）：RX 跟 TX 一樣快，第 3 行有時出現 321</label></li><li><label><input type="checkbox">K1 → NORM：沒有第二個節點時 TEC 漲到 128、顯示 EP、LED2 亮（正常現象）</label></li><li><label><input type="checkbox">（有兩個節點）兩邊 TEC/REC 都是 0，互相收得到</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>只有一塊白羊座：開機用「迴環＋靜默」單板自測，K1 才切正常模式</li><li>500 kbps、取樣點 88.9%（4 × 18 tq）；接 CANopen 等設備時位元率照對方改</li><li>只用標準幀 11 位元 ID、資料幀；過濾器 0 → FIFO0，遮罩模式 32 位元</li><li>發送用自動重送、自動離線恢復（ABOM）</li><li>CAN 和 USB 不能同時用；J9 要改插 CAN</li><li>CAN 幀位元、填充、CRC15 的網頁計算依 Bosch CAN 2.0 規格；晶片內部由硬體自動處理，程式不用做</li><li><b>沒在你的板子上實測</b>：位元時間、BTR、過濾器在電腦上模擬全過；正常模式的錯誤計數行為依手冊推定</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>位元時間、BTR 公式</td><td>RM0008 Rev21</td><td>§24.7.7 p.670</td></tr><tr><td>CAN_MCR／MSR／ESR／BTR 暫存器</td><td>RM0008</td><td>§24.9.2 p.674</td></tr><tr><td>迴環、靜默模式</td><td>RM0008</td><td>§24.5 p.658、§24.5.1 p.658、§24.5.2 p.659</td></tr><tr><td>過濾器（遮罩、32 位元刻度）</td><td>RM0008</td><td>§24.3.4 p.655、§24.7.4 p.664、§24.9.4 p.691</td></tr><tr><td>發送信箱、FIFO</td><td>RM0008</td><td>§24.7.1 p.660、§24.7.5 p.668</td></tr><tr><td>工作模式</td><td>RM0008</td><td>§24.4 p.656</td></tr><tr><td>APB1 36 MHz</td><td>RM0008</td><td>§7.2 p.92</td></tr><tr><td>PA11 CAN_RX、PA12 CAN_TX</td><td>CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml</td><td>PA11、PA12</td></tr><tr><td>BS1/BS2 巨集值</td><td>意法半導體 stm32f1xx_hal_can.h</td><td>CAN_BS1_15TQ、CAN_BS2_2TQ</td></tr><tr><td>TJA1050、J9、R20 120Ω、U9</td><td>白羊座原理圖 V1.2</td><td>CAN 區</td></tr><tr><td>幀格式、位元填充、CRC15（多項式 0x4599）、仲裁</td><td>Bosch CAN Specification 2.0 Part A</td><td>幀格式、位元填充、CRC 欄（網頁計算器）</td></tr><tr><td>模擬測試</td><td>模擬測試_5-8/結果_5-8.txt</td><td>第 7 課 10 項全過</td></tr></table></section>
+<script>
+function hx(v,n){return v.toString(16).toUpperCase().padStart(n||2,'0')}
+/* ---------- 1. 線與 ---------- */
+let nd=[1,1,1];function tg(i){nd[i]^=1;draw1()}
+function draw1(){const [g,W,H]=cx('c1');const bus=nd.every(v=>v===1)?1:0;
+ nd.forEach((v,i)=>{const x=90+i*200;$('nb'+i).classList.toggle('on',v===0);g.fillStyle='#252c33';g.fillRect(x-60,20,120,60);txt(g,'節點 '+(i+1),x,45,'#e9ecef',14,'center');txt(g,'送 '+v+(v?'（放開）':'（拉開）'),x,68,v?'#9aa5ae':'#ffd84a',13,'center');ln(g,[[x,80],[x,130]],'#6b7680',2)});
+ const yH=bus?160:140,yL=bus?160:190;ln(g,[[20,yH],[690,yH]],'#ffd84a',4);ln(g,[[20,yL+(bus?8:0)],[690,yL+(bus?8:0)]],'#7fd0ff',4);txt(g,'CANH',694,yH+4,'#ffd84a',12);txt(g,'CANL',694,yL+12,'#7fd0ff',12);
+ txt(g,'線上 = '+bus+(bus?'（隱性：沒人拉）':'（顯性：有人送 0）'),360,235,bus?'#9aa5ae':'#4cc27a',18,'center')}
+draw1();
+/* ---------- 2. 幀 ---------- */
+function crc15(bits){let c=0;for(const b of bits){const n=b^((c>>14)&1);c=(c<<1)&0x7FFF;if(n)c^=0x4599}return c}
+function frameBits(id,data){const f=[];const push=(v,n,t)=>{for(let i=n-1;i>=0;i--)f.push([(v>>i)&1,t])};
+ push(0,1,0);push(id,11,1);push(0,3,2);push(data.length,4,3);data.forEach(d=>push(d,8,4));const c=crc15(f.map(x=>x[0]));push(c,15,5);
+ const st=[];let run=0,last=-1;f.forEach(([b,t])=>{st.push([b,t,0]);if(b===last)run++;else{run=1;last=b}if(run===5){const s=1-b;st.push([s,t,1]);last=s;run=1}});
+ st.push([1,5,0]);st.push([0,6,0]);st.push([1,6,0]);for(let i=0;i<7;i++)st.push([1,7,0]);return {st,crc:c,raw:f.length}}
+function drawF(){const [g,W,H]=cx('c2');let id=parseInt($('fid').value,16);if(isNaN(id))id=0;id&=0x7FF;let d=$('fdat').value.trim().split(/\s+/).map(s=>parseInt(s,16)).filter(v=>!isNaN(v)).map(v=>v&255).slice(0,8);
+ const {st,crc,raw}=frameBits(id,d);const col=['#444','#5a4a12','#3c2a55','#173d55','#1d4a2c','#5a1f1f','#2f5a5a','#333'];const w=Math.min(14,1000/st.length);
+ st.forEach(([b,t,s],i)=>{const x=20+i*w,y=s?40:50;g.fillStyle=s?'#ff5a4e':col[t];g.fillRect(x,30,w-1,40);});
+ g.strokeStyle='#e9ecef';g.lineWidth=2;g.beginPath();st.forEach(([b],i)=>{const x=20+i*w,y=b?100:140;i?g.lineTo(x,y):g.moveTo(x,y);g.lineTo(x+w,y)});g.stroke();txt(g,'1 隱性',4,96,'#6b7680',10);txt(g,'0 顯性',4,150,'#6b7680',10);
+ const n=st.length,us=n*2;txt(g,'共 '+n+' 位元 × 2 µs = '+us+' µs（500 kbps）',20,185,'#ffd84a',15);
+ $('mf').innerHTML='ID 0x'+hx(id,3)+' = '+id.toString(2).padStart(11,'0')+'<br>DLC = '+d.length+'、CRC15 = 0x'+hx(crc,4)+'<br>填充前 '+raw+' 位元，插了 '+st.filter(x=>x[2]).length+' 個填充位元'}
+drawF();
+/* ---------- 3. 仲裁 ---------- */
+let ab=0,alive=[1,1,1],ahist=[];
+function ids(){return ['ia','ib','ic'].map(k=>{const v=parseInt($(k).value,16);return isNaN(v)?0:v&0x7FF})}
+function arst(){ab=0;alive=[1,1,1];ahist=[];drawA()}
+function astep(){if(ab>=11)return;const I=ids();const bits=I.map(v=>(v>>(10-ab))&1);const bus=bits.some((b,i)=>alive[i]&&b===0)?0:1;ahist.push([bits.slice(),bus,alive.slice()]);bits.forEach((b,i)=>{if(alive[i]&&b===1&&bus===0)alive[i]=0});ab++;drawA()}
+function drawA(){const [g,W,H]=cx('c3');const I=ids();const nm=['A','B','C'];
+ for(let k=0;k<11;k++)txt(g,'ID'+(10-k),110+k*52,20,'#6b7680',11,'center');
+ for(let r=0;r<4;r++){txt(g,r<3?'節點 '+nm[r]+' 0x'+hx(I[r],3):'線上',8,52+r*50,r<3?'#e9ecef':'#4cc27a',13);
+  for(let k=0;k<11;k++){const x=86+k*52,y=32+r*50;let v=null,dead=false;if(k<ahist.length){const [bits,bus,al]=ahist[k];if(r<3){v=bits[r];dead=!al[r]}else v=bus}
+   g.fillStyle=v===null?'#1c2227':(dead?'#222':(r===3?'#1d4a2c':(v?'#2f3b46':'#5a4a12')));g.fillRect(x,y,48,36);if(v!==null&&!dead)txt(g,String(v),x+24,y+24,'#e9ecef',16,'center')}}
+ const w=alive.map((a,i)=>a?nm[i]:null).filter(x=>x);$('ma').innerHTML=ab<11?'第 '+ab+' 位元；還在比：'+w.join('、'):'<b class="ok">'+w.join('、')+' 贏</b>（ID 最小 = 0x'+hx(Math.min(...I),3)+'），其他人等下一輪'}
+arst();
+/* ---------- 4. 位元時間 ---------- */
+function setB(p,a,b){$('pre').value=p;$('bs1').value=a;$('bs2').value=b;drawB()}
+function drawB(){const [g,W,H]=cx('c4');const p=+$('pre').value,a=+$('bs1').value,b=+$('bs2').value;$('vp').textContent=p;$('v1').textContent=a;$('v2').textContent=b;
+ const tq=p/36,n=1+a+b,br=36e6/(p*n),sp=(1+a)/n;const btr=((b-1)<<20)|((a-1)<<16)|(p-1);
+ const x0=30,ww=660/n;for(let i=0;i<n;i++){g.fillStyle=i===0?'#7fd0ff':(i<=a?'#ffd84a':'#4cc27a');g.fillRect(x0+i*ww,40,ww-2,50)}
+ txt(g,'同步',x0+ww/2,110,'#7fd0ff',12,'center');txt(g,'BS1 = '+a+' tq',x0+ww*(1+a/2),110,'#ffd84a',13,'center');txt(g,'BS2',x0+ww*(1+a+b/2),110,'#4cc27a',12,'center');
+ const xs=x0+ww*(1+a);ln(g,[[xs,25],[xs,105]],'#ff5a4e',3);txt(g,'取樣 '+(sp*100).toFixed(1)+'%',xs,20,'#ff5a4e',13,'center');
+ txt(g,'1 位元 = '+n+' tq × '+(tq*1000).toFixed(1)+' ns = '+(n*tq).toFixed(3)+' µs',x0,150,'#e9ecef',15);
+ const ok=Math.abs(br-500000)<1;txt(g,(br/1000).toFixed(2)+' kbps',x0,185,ok?'#4cc27a':'#ff5a4e',22);
+ $('mb').innerHTML='位元率 '+(br/1000).toFixed(2)+' k'+(ok?' ✓':'')+'<br>取樣點 '+(sp*100).toFixed(1)+'%<br>CAN_BTR = 0x'+hx(btr>>>0,8)+'<br>（迴環＋靜默再 | 0xC0000000）'}
+drawB();
+/* ---------- 5. 過濾器 ---------- */
+function drawM(){const f=parseInt($('fi').value,16)&0x7FF,m=parseInt($('fm').value,16)&0x7FF,t=parseInt($('ft').value,16)&0x7FF;let h='<div class="bits">';
+ for(let b=10;b>=0;b--){const must=(m>>b)&1,same=((f^t)>>b&1)===0;h+='<div class="bit'+(must?' one':'')+'" style="'+(must&&!same?'background:#ff5a4e':'')+'">'+((t>>b)&1)+'<small>'+(must?'要':'不管')+'</small></div>'}
+ h+='</div><p class="m">黃 = 遮罩 1（要一樣）、紅 = 不一樣 → 擋掉；格子裡是收到的 ID 位元</p>';$('fgrid').innerHTML=h;
+ const pass=((f^t)&m)===0;$('fres').innerHTML='0x'+hx(t,3)+(pass?' <span class="ok">通過 → FIFO0</span>':' <span class="bad">擋掉</span>');
+ $('freg').innerHTML='FilterIdHigh = 0x'+hx((f<<5)&0xFFFF,4)+'<br>FilterIdLow = 0x0000<br>FilterMaskIdHigh = 0x'+hx((m<<5)&0xFFFF,4)+'<br>FilterMaskIdLow = 0x0006（IDE、RTR 要一樣）'}
+drawM();
+</script>
+<div class="foot">STM32 自學課程 · 02 進階 · 數值都對過意法半導體官方手冊、三菱 FX5 手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

@@ -1,0 +1,295 @@
+{
+ "id": "s02-L8",
+ "minutes": 80,
+ "goal": "能把機台流程寫成不卡住的狀態機，照 PM0075 自己做內部 Flash 參數區（含斷電保護與版本），會設定、驗證、正確餵看門狗並判斷開機原因。",
+ "deep": [
+  {
+   "h": "內部 Flash 控制器一步一步（PM0075）",
+   "body": "Flash 平常是上鎖的（`FLASH->CR.LOCK`=1）。解鎖：`KEYR` 依序寫 **0x45670123**、**0xCDEF89AB**，順序錯或寫錯就鎖死到下次重開機。\\n頁抹除：`CR.PER=1` → `AR` = 頁內任一位址（本課 0x0807F800）→ `CR.STRT=1` → 等 `SR.BSY`(bit0)=0 → 看 `SR.EOP`(bit5)。F103VE 一頁 2 KB（HAL 的 FLASH_PAGE_SIZE 在大容量是 0x800），抹完全部 0xFF。\\n寫入：`CR.PG=1` → 對目標位址寫一個 **16 位元半字** → 等 BSY。F1 只能半字寫（寫 8 位元或 32 位元都不對）；位址沒抹過（不是 0xFFFF）會被拒絕並舉 `SR.PGERR`(bit2)；寫到受保護頁舉 `WRPRTERR`(bit4)。最後 `CR.LOCK=1` 再鎖回去。\\nHAL 的 `HAL_FLASH_Unlock`、`HAL_FLASHEx_Erase`、`HAL_FLASH_Program(FLASH_TYPEPROGRAM_HALFWORD, …)` 就是照這個順序寫暫存器；`program_hw()` 寫完再讀回比對，多一層保險。",
+   "plc": "像 PLC 的「寫入保護＋寫入密碼」：不解鎖寫不進去，用完要鎖回去。",
+   "src": "PM0075 Rev2 §2.3.1 p.12、§2.3.2 p.13、§2.3.3 p.13～14、§2.3.4 p.14～15、§3.2 p.24、§3.4 p.25、§3.5 p.26、§3.6 p.27；stm32f103xe.h FLASH_CR_*/FLASH_SR_*"
+  },
+  {
+   "h": "抹除的那 20～40 ms，整顆 MCU 其實停住了",
+   "body": "程式本身就放在同一塊 Flash 裡。Flash 正在抹除或寫入時，CPU 去 Flash 抓下一道指令會被**卡住等它做完**（匯流排停頓）。所以抹一頁的 20～40 ms（DS5792 表29），不只是主迴圈，**連中斷也進不來**——中斷向量表和中斷程式也在 Flash。\\n影響：TIM6 的計數器硬體照跑，但 20 幾次溢位只會留下一個 UIF 旗標 → `Tick_Ms()` 會少算約 20～40 ms；蜂鳴器方波斷掉；USART 這段時間收到的字可能溢位。IWDG 用 LSI 自己數，不受影響（1 秒逾時遠大於 40 ms）。\\n所以：① 值沒變就不寫（本課 SAVE+EXIT 先 memcmp）；② 不要在機台運轉、通訊中存參數，選在待機時；③ 想量真正花多久，要用不靠中斷的計數器（DWT 週期計數器），改改看第 3 題會讓你看到兩種量法的差別。要做到「存參數時程式照跑」，得把關鍵程式搬到 RAM 執行，或用外部 Flash（第 4 課的 W25Q64）。",
+   "src": "PM0075 Rev2 §2.3（讀寫期間存取）；DS5792 Rev13 表29 p.64（抹除時間、壽命）"
+  },
+  {
+   "h": "參數區格式：為什麼魔術字最後寫、為什麼要版本號",
+   "body": "本課一頁的排法：[0] 魔術字 0x5AA5、[2] 版本、[4] 長度、[6] CRC16、[8～] 資料。**寫入順序是先資料、再版本/長度/CRC，魔術字最後寫**：寫到一半斷電時魔術字還是 0xFFFF → 開機判成「沒存過」→ 用預設值，而不是讀到一半新一半舊的參數。\\n`MParam` 是 3 個 uint16_t = 6 位元組，直接整個結構拿去存。哪天你加了欄位（改改看第 2 題），結構大小和意義都變了，舊資料不能再用 → `PARAM_VERSION` 升版，開機讀到舊版本就回 PF_BAD_VERSION 改用預設值，不會把舊的 6 位元組硬塞進新的 8 位元組結構。長度欄位是第二道保險。\\n兩個陷阱：① 結構裡混 uint8_t 和 uint32_t 時編譯器會塞填充位元組，sizeof 可能是奇數或比你想的大——本課要求長度是偶數（半字寫入）；② 內部 Flash 每頁至少 1 萬次抹寫（DS5792 表29），比 W25Q64 少 10 倍，所以「值沒變就不寫」很重要。",
+   "plc": "像 PLC 參數的「格式版本」：韌體升級後舊參數檔要轉換或重設，不能直接套。",
+   "src": "PM0075 Rev2 §1.2 表5 p.9；DS5792 Rev13 表29 p.64；param_flash.c"
+  },
+  {
+   "h": "IWDG：怎麼設、在哪裡餵、餵錯地方等於沒裝",
+   "body": "IWDG 用內部 LSI（約 40 kHz，實際 30～60 kHz）。啟動：`KR` 寫 0xCCCC（開始，之後關不掉）→ 寫 0x5555 解鎖 → `PR[2:0]=3`（÷32）、`RLR[11:0]=1249` → 等 `SR.PVU/RVU` 變 0。逾時 = 4×2^PR×(RLR+1)÷fLSI = 32×1250÷40000 = **1.0 秒**，LSI 誤差讓它落在 0.67～1.33 秒。最長可以設到 PR=6（÷256）、RLR=4095 → 約 26 秒。\\n餵狗 = `KR` 寫 0xAAAA。**只能在主迴圈餵**（本課 App_Loop 第一行）：如果把餵狗放在 TIM6 的 1 ms 中斷裡，主迴圈卡死時中斷照樣跑、照樣餵 → 看門狗永遠不會叫，等於沒裝。\\n開機讀 `RCC->CSR`：IWDGRSTF(29)、SFTRSTF(28)、PORRSTF(27)、PINRSTF(26)。看門狗重開時晶片會把 NRST 也拉低，所以 PINRSTF 也會亮——程式先判 IWDG 才判 PIN。讀完寫 RMVF(24) 清掉，不清的話這些旗標會一直留到斷電。",
+   "plc": "就是 PLC 的 WDT（看門狗計時器）錯誤：掃描時間超過設定值就停機；差別是 STM32 是直接重開機，你要自己在開機時看原因、決定要不要報警。",
+   "src": "RM0008 Rev21 §19.3 p.494、§19.4 p.496（KR/PR/RLR）、§7.3.10 p.119（RCC_CSR）；DS5792 Rev13 表26 p.63（LSI）；stm32f1xx_hal_iwdg.h IWDG_KEY_*"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "FLASH->KEYR",
+   "bits": "依序寫 0x45670123、0xCDEF89AB 解鎖",
+   "why": "寫錯就鎖到下次重開機",
+   "src": "stm32f103xe.h FLASH_KEY1/KEY2；PM0075 §2.3.1 p.12"
+  },
+  {
+   "reg": "FLASH->CR",
+   "bits": "PG(0) 寫入、PER(1) 頁抹除、STRT(6) 開始抹除、LOCK(7) 上鎖",
+   "why": "抹除 = PER＋AR＋STRT；寫入 = PG＋寫半字",
+   "src": "stm32f103xe.h FLASH_CR_*_Pos；PM0075 §3.5 p.26"
+  },
+  {
+   "reg": "FLASH->SR",
+   "bits": "BSY(0) 忙、PGERR(2) 寫到沒抹過的位址、WRPRTERR(4) 寫保護、EOP(5) 完成",
+   "why": "PGERR 最常見：忘了抹除",
+   "src": "stm32f103xe.h FLASH_SR_*_Pos；PM0075 §3.4 p.25"
+  },
+  {
+   "reg": "FLASH->AR",
+   "bits": "要抹除的頁位址（0x0807F800）",
+   "why": "頁內任一位址都可以",
+   "src": "PM0075 §3.6 p.27"
+  },
+  {
+   "reg": "IWDG->KR / PR / RLR",
+   "bits": "KR：0xCCCC 啟動、0x5555 解鎖 PR/RLR、0xAAAA 餵；PR=3（÷32）、RLR=1249",
+   "why": "逾時 = 4×2^PR×(RLR+1)÷fLSI ≈ 1 秒",
+   "src": "stm32f1xx_hal_iwdg.h IWDG_KEY_*、IWDG_PRESCALER_32；RM0008 §19.4 p.496"
+  },
+  {
+   "reg": "RCC->CSR",
+   "bits": "RMVF(24) 寫 1 清旗標、PINRSTF(26)、PORRSTF(27)、SFTRSTF(28)、IWDGRSTF(29)",
+   "why": "開機原因；看門狗重開時 PINRSTF 也會亮，要先判 IWDG",
+   "src": "stm32f103xe.h RCC_CSR_*_Pos；RM0008 §7.3.10 p.119"
+  }
+ ],
+ "why": [
+  {
+   "title": "param_flash.c：全部檢查過才複製",
+   "file": "Core/Src/param_flash.c",
+   "code": "PfResult ParamFlash_Load(void *dst, uint16_t size, uint16_t version)\n{\n  PfHeader h;\n  h.magic   = *flash_hw(0U);\n  h.version = *flash_hw(2U);\n  h.length  = *flash_hw(4U);\n  h.crc     = *flash_hw(6U);\n\n  if ((h.magic == ERASED_WORD) && (h.version == ERASED_WORD))\n  {\n    return PF_EMPTY;   /* ① */\n  }\n  if (h.magic != PARAM_MAGIC)\n  {\n    return PF_BAD_MAGIC;\n  }\n  if (h.version != version)\n  {\n    return PF_BAD_VERSION;   /* ② */\n  }\n  if ((h.length != size) || (size > PARAM_DATA_MAX))\n  {\n    return PF_BAD_LENGTH;\n  }\n  const uint8_t *data = (const uint8_t *)(PARAM_FLASH_ADDR + PARAM_HEADER_SIZE);\n  if (Crc16_Modbus(data, size) != h.crc)\n  {\n    return PF_BAD_CRC;   /* ③ */\n  }\n  uint8_t *d = (uint8_t *)dst;\n  for (uint16_t i = 0U; i < size; i++)\n  {\n    d[i] = data[i];                  /* 全部檢查過才複製：壞資料一個位元組都不進來 */   /* ④ */\n  }\n  return PF_OK;\n}",
+   "notes": [
+    "① 魔術字和版本都是 0xFFFF = 這頁剛抹完或從來沒存過。",
+    "② 版本不同 = 結構改過，舊資料不能用。",
+    "③ CRC 跟第 6 課同一個函式：只要有一個位元壞掉就不採用。",
+    "④ 所有檢查都過了才複製到 dst，壞資料一個位元組都不會進到你的參數裡；App_Init 另外再用 param_valid() 檢查每個值的範圍。"
+   ]
+  },
+  {
+   "title": "machine.c：運轉步的計時寫法",
+   "file": "Core/Src/machine.c",
+   "code": "    case ST_RUN:                                    /* ---- 運轉 ---- */\n      if (in->overload)\n      {\n        m->fault = FAULT_OVERLOAD;\n        go(m, ST_FAULT, now);\n        break;\n      }\n      if ((now - m->t_step) >= ((uint32_t)p->timeout_s * MS_PER_S))   /* ① */\n      {\n        m->fault = FAULT_TIMEOUT;\n        go(m, ST_FAULT, now);\n        break;\n      }\n      if ((now - m->t_cycle) >= p->cycle_ms)\n      {\n        m->t_cycle += p->cycle_ms;                  /* 加週期而不是設成 now：長時間不累積誤差 */   /* ② */\n        m->pulse = !m->pulse;\n        m->count++;\n        if (m->count >= p->target)\n        {\n          m->done_event = true;\n          go(m, ST_IDLE, now);\n        }\n      }\n      break;",
+   "notes": [
+    "① t_step 在 go() 換步時記下 = 這一步自己的 TON；超過逾時就進故障步。過載判斷放最前面 = 最高優先。",
+    "② 用「加一個週期」而不是「設成 now」：主迴圈晚了 3 ms 才看到，下一次仍照原本的節拍，不會一直累積誤差。",
+    "整個函式沒有任何等待：每圈進來看一下、該做就做、不該做就離開，主迴圈一圈不到 1 ms，看門狗才餵得到。"
+   ]
+  },
+  {
+   "title": "wdg.c：開機原因的判斷順序",
+   "file": "Core/Src/wdg.c",
+   "code": "BootCause Wdg_BootCause(void)\n{\n  BootCause c = BOOT_OTHER;\n  /* 順序有關係：按 RST 鍵時 PINRSTF 也會亮，看門狗重開也會拉 NRST → 先看看門狗 */\n  if (__HAL_RCC_GET_FLAG(RCC_FLAG_IWDGRST) != 0U)\n  {\n    c = BOOT_IWDG;\n  }\n  else if (__HAL_RCC_GET_FLAG(RCC_FLAG_SFTRST) != 0U)\n  {\n    c = BOOT_SOFTWARE;\n  }\n  else if (__HAL_RCC_GET_FLAG(RCC_FLAG_PORRST) != 0U)\n  {\n    c = BOOT_POWER_ON;\n  }\n  else if (__HAL_RCC_GET_FLAG(RCC_FLAG_PINRST) != 0U)\n  {\n    c = BOOT_PIN;\n  }\n  __HAL_RCC_CLEAR_RESET_FLAGS();             /* RMVF：清掉，下次才看得出新原因 */\n  return c;\n}",
+   "notes": [
+    "看門狗重開機時晶片也會拉低 NRST 腳，所以 PINRSTF 也會亮 → 一定先判 IWDGRSTF。",
+    "POR 判在 PIN 前面：上電時可能不只一個旗標亮，以「上電」為準。",
+    "最後清旗標（RMVF）：不清，下一次按 RST 還會看到上次的 WATCHDOG。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "看門狗逾時改長／改短",
+   "how": "main.c MX_IWDG_Init 的 Reload（0～4095）和 Prescaler；逾時 ≈ 4×2^PR×(Reload+1)÷40000 秒，要留 LSI 誤差（÷0.67～×1.33）的餘量，至少比主迴圈最慢一圈長好幾倍（含 Flash 抹除 40 ms）。"
+  },
+  {
+   "want": "加一個參數",
+   "how": "machine.h 的 MParam 加欄位（用 uint16_t 讓長度維持偶數）、app.c 的 DEFAULTS 補值、PARAM_VERSION 加 1、param_valid() 加範圍檢查、選單 ITEM_NAME/item_val 加一項。改改看第 2 題是最小版本。"
+  },
+  {
+   "want": "參數改範圍",
+   "how": "app.c 的 CYCLE_MIN/MAX/STEP、TARGET_MIN/MAX、TIMEOUT_MIN/MAX。"
+  },
+  {
+   "want": "復歸要按更久",
+   "how": "app.c 的 RESET_HOLD_MS（預設 2000U）；復歸步驟本身花的時間在 machine.h 的 MACHINE_RESET_MS。"
+  },
+  {
+   "want": "參數存到別頁",
+   "how": "param_flash.h 的 PARAM_FLASH_ADDR，同時改連結檔 FLASH LENGTH，讓程式不會長進那一頁（本課 510K = 保留最後 1 頁 2 KB）。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "看門狗逾時改成約 2 秒，用選單的 WDT TEST 量看看從卡住到重開要多久。",
+   "hint": "RLR 加倍；PR 不變。",
+   "answer": "Reload 改 2499 → 32×2500÷40000 = 2.0 秒（LSI 誤差 1.33～2.67 秒）。WDT TEST 後 OLED 停在 HANG 約 2 秒才重開、開機顯示 B:WATCHDOG!。",
+   "answer_code": "/* Core/Src/main.c  MX_IWDG_Init() */\n  hiwdg.Init.Reload = 2499;           /* 改：32 × 2500 ÷ 40 kHz ≈ 2 秒（LSI 30～60 kHz → 1.33～2.67 秒） */"
+  },
+  {
+   "q": "參數結構多一個 save_count（存過幾次），每次真的寫入就加 1，開機印出來。燒進去後第一次開機會看到什麼？為什麼？",
+   "hint": "結構變了 → 版本要升；DEFAULTS 要補第 4 個值（不然 -Wextra 會警告）；只在 memcmp 不同、真的要寫時才加。",
+   "answer": "第一次開機會印 param: BAD VER 並用預設值——因為 Flash 裡還是版本 1 的 6 位元組舊資料，版本號把它擋下來了。存一次之後開機 saved=1，再存 saved=2。按 SAVE+EXIT 但沒改值時不會加（NO CHANGE，省抹寫次數）。",
+   "answer_code": "/* Core/Inc/machine.h  MParam */\n  uint16_t timeout_s;     /* 運轉超過幾秒算逾時故障（1～600） */\n  uint16_t save_count;    /* 改：存過幾次（看 Flash 抹寫次數用） */\n} MParam;\n\n/* Core/Src/app.c */\n#define PARAM_VERSION    2U          /* 改：結構多了 save_count → 升版，舊資料不會被錯讀 */\nstatic const MParam DEFAULTS = { 500U, 20U, 60U, 0U };   /* 改：多一個 save_count = 0 */\n\n/* menu_press() 的 ITEM_SAVE */\n      if (memcmp(&edit, &par, sizeof(par)) != 0)\n      {\n        edit.save_count = (uint16_t)(par.save_count + 1U);   /* 改：真的要寫才加 1 */\n        PfResult r = ParamFlash_Save(&edit, (uint16_t)sizeof(edit), PARAM_VERSION);\n\n/* App_Init() */\n  printf(\"param: %s cycle=%u target=%u timeout=%u saved=%u\\n\", ParamFlash_ResultName(load_res),\n         (unsigned)par.cycle_ms, (unsigned)par.target, (unsigned)par.timeout_s,\n         (unsigned)par.save_count);                       /* 改：多印存檔次數 */"
+  },
+  {
+   "q": "量存檔到底花多久：同時用 DWT 週期計數器和 Tick_Ms 量，兩個數字一樣嗎？",
+   "hint": "DWT->CYCCNT 是 CPU 時脈計數器，不靠中斷；Tick_Ms 靠 TIM6 中斷加。想想抹除時中斷進不進得來。",
+   "answer": "在 ParamFlash_Save 前後各讀一次。DWT 量到的應該接近 DS5792 表29 的抹除時間（數十 ms）再加寫入時間；Tick_Ms 的差可能明顯比較小——因為抹除時 CPU 抓不到 Flash 上的指令和中斷向量，TIM6 的多次溢位只會留下一個旗標。如果你量到兩個差不多，也是一個答案：用數據確認，不要只信說明。",
+   "answer_code": "/* Core/Src/app.c  menu_press() 的 ITEM_SAVE，取代原本兩行 */\n        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;   /* 改：打開 DWT 週期計數器 */\n        DWT->CYCCNT = 0U;\n        DWT->CTRL  |= DWT_CTRL_CYCCNTENA_Msk;\n        uint32_t ms0 = Tick_Ms();\n        PfResult r = ParamFlash_Save(&edit, (uint16_t)sizeof(edit), PARAM_VERSION);\n        uint32_t cyc = DWT->CYCCNT;                         /* 72 MHz：72 個週期 = 1 µs */\n        uint32_t dms = Tick_Ms() - ms0;\n        printf(\"save: %s  DWT %lu us  Tick_Ms %lu ms\\n\", ParamFlash_ResultName(r),\n               (unsigned long)(cyc / 72U), (unsigned long)dms);"
+  }
+ ],
+ "checks": [
+  "開機序列埠：boot: POWER ON（拔插 USB）或 RST KEY（按 RST），param: 第一次是 EMPTY → 用預設 500/20/60",
+  "K1 啟動：LED 依狀態變化、OLED 顯示 RUN 與次數；做完 20 次自動回 IDLE、嗶兩聲",
+  "運轉中按 K2（過載）：立刻進 FAULT；按住 K1 2 秒復歸 → RESET 1 秒 → IDLE",
+  "進選單改 CYCLE、SAVE+EXIT：序列埠 save: OK；拔 USB 再插，參數還在（param: OK）",
+  "選單 WDT TEST：OLED 停在 HANG 約 1 秒後自動重開，開機 5 秒顯示 B:WATCHDOG!、嗶三聲",
+  "運轉期間序列埠/OLED 不會卡頓（主迴圈沒有 Delay）"
+ ],
+ "faq": [
+  {
+   "q": "存檔印 save: WRITE FAIL",
+   "a": "1. 自己改過連結檔：FLASH LENGTH 要 510K，否則程式可能長進最後一頁，抹除會把自己的程式抹掉（更糟）。2. 寫到沒抹過的位址（PGERR）：確認 ParamFlash_Save 有先抹除。3. 長度要是偶數（F1 半字寫入）。",
+   "tags": [
+    "WRITE FAIL",
+    "PGERR",
+    "連結檔"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "每次開機都 BAD VER / BAD CRC，參數存不住",
+   "a": "BAD VER：結構或 PARAM_VERSION 改過，存一次新的就好。BAD CRC：存檔過程被打斷（斷電、看門狗），重新存一次；如果一直發生，檢查存檔時主迴圈有沒有因為抹除 + 其他工作超過看門狗時間。",
+   "tags": [
+    "BAD VERSION",
+    "BAD CRC",
+    "存不住"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "板子一直自己重開（開機一直 WATCHDOG!）",
+   "a": "主迴圈某處卡超過 1 秒：常見是有人在主迴圈用了 HAL_Delay(1000)、序列埠阻塞送大量資料、或 I2C OLED 沒接卡在逾時。把等待改成狀態機，或暫時把 IWDG Reload 調大找原因。",
+   "tags": [
+    "一直重開",
+    "WATCHDOG",
+    "卡住"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "我想讓看門狗在除錯時不要動",
+   "a": "本課沒有 ST-Link 除錯器所以不影響。之後用 ST-Link 單步除錯時，停在中斷點 IWDG 照樣數 → 會被重開；DBGMCU 有讓 IWDG 在除錯停住的位元（DBG_IWDG_STOP），HAL 有 __HAL_DBGMCU_FREEZE_IWDG() 巨集。",
+   "tags": [
+    "除錯",
+    "ST-Link",
+    "IWDG"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "燒錄後參數被清掉了",
+   "a": "CubeProgrammer 燒 hex 時如果選了「Full chip erase」會連最後一頁一起抹掉。只燒程式時不要勾全片抹除；程式本身因為連結檔 510K 不會碰到最後一頁。",
+   "tags": [
+    "燒錄",
+    "參數",
+    "全片抹除"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "狀態機裡要等一個感測器 3 秒，怎麼寫",
+   "a": "跟逾時一樣：進那一步時 go() 記下 t_step，在那一步裡判 (now - m->t_step) >= 3000 才換步。不要在 case 裡寫 while 等——那就變回 Delay 版了。",
+   "tags": [
+    "狀態機",
+    "計時",
+    "TON"
+   ],
+   "where": "why"
+  }
+ ],
+ "wiring": {
+  "summary": "不用接線：K1/K2/旋鈕/LED/蜂鳴器/OLED 都是板上元件，Flash 和看門狗在晶片裡。",
+  "jumpers": [
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "PA0 / PC13",
+    "to": "K1 啟動（按住 2 秒 = 復歸）/ K2 模擬過載",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA2 / PC7 / PA3",
+    "to": "旋鈕：選單移動、改值、確認",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PB1 / PB5",
+    "to": "LED0～2 狀態燈",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC3",
+    "to": "蜂鳴器（TIM7）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "內部",
+    "to": "Flash 最後一頁 0x0807F800～0x0807FFFF、IWDG（LSI）",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "0x08000000～0x0807F7FF",
+      "b": "程式（連結檔 510K）",
+      "note": ""
+     },
+     {
+      "a": "0x0807F800",
+      "b": "參數頁 2 KB：魔術字/版本/長度/CRC/資料",
+      "note": "最後一頁"
+     },
+     {
+      "a": "IWDG",
+      "b": "LSI ≈40 kHz ÷32，RLR 1249",
+      "note": "≈1 s"
+     }
+    ],
+    "caption": "記憶體與看門狗配置"
+   },
+   {
+    "type": "button",
+    "pin": "PA0",
+    "pull": "ext",
+    "r": "10kΩ",
+    "name": "K1 啟動／長按復歸"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "K2 過載"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第8課.hex（不要勾全片抹除，才不會清掉參數）→ 拔跳線帽 → 按 RST。",
+   "K1 啟動、K2 過載、按住 K1 2 秒復歸；按旋鈕進選單改 CYCLE/TARGET/TMO、SAVE+EXIT 存檔。",
+   "選單 WDT TEST 故意卡死，看約 1 秒後重開與 B:WATCHDOG!。"
+  ]
+ },
+ "sources": [
+  "PM0075 Rev2（F1 Flash 程式設計手冊）§1.2 表5 p.9、§2.3.1～2.3.4 p.12～15、§3.2 p.24 KEYR、§3.4 p.25 SR、§3.5 p.26 CR、§3.6 p.27 AR",
+  "RM0008 Rev21 §19.3 p.494、§19.4 p.496 IWDG；§7.3.10 p.119 RCC_CSR",
+  "DS5792 Rev13 表26 p.63 LSI、表29 p.64 Flash 抹除時間與壽命",
+  "意法 CMSIS stm32f103xe.h（FLASH/RCC_CSR 位元、FLASH_KEY1/2）、core_cm3.h（DWT/CoreDebug）；STM32F1 HAL stm32f1xx_hal_flash.c / _flash_ex.c / _iwdg.c"
+ ]
+}

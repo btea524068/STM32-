@@ -1,0 +1,303 @@
+{
+  "id": "s01-L6",
+  "minutes": 60,
+  "goal": "懂 STM32 I2C 主機在暫存器層一步步怎麼送 START/地址/資料，能算 I2C 時脈與畫面更新時間，並能照資料表替任何 I2C 模組寫驅動。",
+  "deep": [
+    {
+      "h": "一次 HAL_I2C_Mem_Write，晶片裡發生的 6 步",
+      "body": "HAL_I2C_Mem_Write 的順序：\n① `CR1.START`=1 → 送出 START → `SR1.SB`=1。\n② 寫 `DR = 0x78`（0x3C 左移 + 寫 0）→ 有 ACK 則 `SR1.ADDR`=1；沒人回則 `SR1.AF`=1（NACK），HAL 送 STOP、回錯誤。\n③ 讀 SR1 再讀 SR2 清 ADDR。\n④ 寫 `DR = 0x00`（控制位元組，HAL 當「記憶體位址」送）→ 等 `TXE`。\n⑤ 每個資料位元組等 TXE，最後等 `BTF`。\n⑥ `CR1.STOP`=1。\n任一步超過 20 ms 就逾時回錯誤。Oled_ScanI2C 用的 IsDeviceReady 只做 ①②⑥：看有沒有 ACK。",
+      "plc": "像 PLC 的通訊指令：送出→等回應→逾時就報錯，只是這裡每一個位元組都要對方回 ACK。",
+      "src": "stm32f1xx_hal_i2c.c HAL_I2C_Mem_Write、I2C_RequestMemoryWrite；stm32f103xe.h I2C_SR1_SB/ADDR/TXE/BTF/AF；RM0008 Rev21 §26.3.3 p.757；UM10204 §3.1.4–3.1.6 p.9–10"
+    },
+    {
+      "h": "400 kHz 怎麼來：CR2、CCR、TRISE",
+      "body": "I2C1 在 APB1（36 MHz），HAL_I2C_Init 寫三個暫存器：\n`CR2.FREQ` = 36（APB1 MHz）。\n`CCR`：快速模式 Duty 2（低:高 = 2:1），SCL 週期 = 3 × CCR ÷ 36 MHz；I2C_SPEED_FAST 算出 CCR = **30**，加 FS 位元 → `0x801E`，SCL = 400 kHz。\n`TRISE` = 36 × 300 ÷ 1000 + 1 = **11**（快速模式上升時間 300 ns 換成時脈數）。\n上升時間 = 上拉電阻 × 線上電容：板上 5.1 kΩ、線短沒問題；外接長線或很多模組時改 100 kHz 或換小一點的上拉（例如 2.2 kΩ）。",
+      "plc": "像 CC-Link 的傳送速度與線長的關係：線越長、速度要越慢。",
+      "src": "stm32f1xx_hal_i2c.h I2C_FREQRANGE、I2C_RISE_TIME、I2C_SPEED_FAST、I2C_CCR_CALCULATION；stm32f103xe.h I2C_CCR_FS_Pos (15)"
+    },
+    {
+      "h": "畫面要送多久？為什麼「有變才畫」",
+      "body": "每頁兩次傳送：[地址＋控制＋3 定位指令] 和 [地址＋控制＋128 畫面位元組]，共 135 位元組；8 頁 1 080 位元組 × 9 時脈（8 位元＋ACK）= 9 720 時脈，400 kHz 約 **24 ms**，加 START/STOP 約 25 ms；100 kHz 約 97 ms。\nHAL 輪詢傳送，這段時間主迴圈停住，所以 app.c 只在 dirty 時畫、最快 100 ms 一次。按鍵在 TIM6 中斷裡掃，不受影響。\n畫面記憶體 fb[8][128] = 1 024 位元組在 RAM：第 5 課 bss 2 376 → 第 6 課 3 456（驗證紀錄）。先在 RAM 畫好再一次送，才不會邊畫邊閃。",
+      "plc": "像 HMI 只在數值變化時才刷新元件：通訊頻寬有限，不要每次掃描都全送。",
+      "src": "本課 oled.c 註解（~25 ms）、app.c；驗證紀錄 程式大小；SH1106 資料表 V2.2 p.43（I2C 最高 400 kHz）"
+    },
+    {
+      "h": "SH1106 不是 SSD1306：差在哪",
+      "body": "指令大多一樣，但：\n① SH1106 RAM 是 **132 行**，128 點寬的模組接在第 2～129 行，每頁要從第 2 行寫（OLED_COL_OFFSET = 2）；照 SSD1306 寫會右偏 2 點、右邊多雜點。\n② SH1106 只有頁定址，寫完一頁不會跳下一頁，每頁要重送 0xB0+頁、0x00+行低 4 位、0x10+行高 4 位；SSD1306 有水平定址（0x20）可一次送 1 024 位元組。\n③ 升壓：SSD1306 用 0x8D；SH1106 用 0xAD 0x8B。\n④ 一位元組 = 一行上下 8 點，**最低位在上**：頁 = y ÷ 8、位元 = y % 8。",
+      "plc": "像同系列不同型號的變頻器：大部分參數一樣，關鍵幾個位址不同，照錯手冊就動不了。",
+      "src": "SH1106 資料表 V2.2 p.13–16、p.19–31（指令表）、p.23；本課 oled.c 註解"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "I2C1->CR1",
+      "bits": "PE bit0、START bit8、STOP bit9、ACK bit10、SWRST bit15",
+      "why": "開 I2C、產生 START/STOP；SWRST 可救回卡住的 I2C",
+      "src": "stm32f103xe.h I2C_CR1_*_Pos"
+    },
+    {
+      "reg": "I2C1->SR1",
+      "bits": "SB bit0、ADDR bit1、BTF bit2、TXE bit7、AF bit10（NACK）",
+      "why": "每一步都靠這些旗標前進",
+      "src": "stm32f103xe.h I2C_SR1_*_Pos"
+    },
+    {
+      "reg": "I2C1->SR2",
+      "bits": "BUSY bit1：匯流排有人在用",
+      "why": "BUSY 卡 1 時任何傳送都失敗",
+      "src": "stm32f103xe.h I2C_SR2_BUSY_Pos"
+    },
+    {
+      "reg": "I2C1->CR2",
+      "bits": "FREQ bit0–5 = 36（APB1 MHz）",
+      "why": "硬體算時序要用",
+      "src": "stm32f1xx_hal_i2c.h I2C_FREQRANGE"
+    },
+    {
+      "reg": "I2C1->CCR",
+      "bits": "FS bit15 =1 快速；DUTY bit14 =0（2:1）；CCR = 30 → 0x801E",
+      "why": "決定 SCL 400 kHz",
+      "src": "I2C_SPEED_FAST、I2C_CCR_FS_Pos"
+    },
+    {
+      "reg": "I2C1->TRISE",
+      "bits": "= 11（36 × 300 ns + 1）",
+      "why": "最大上升時間",
+      "src": "I2C_RISE_TIME"
+    }
+  ],
+  "why": [
+    {
+      "title": "main.c MX_I2C1_Init：速度與模式",
+      "file": "Core/Src/main.c",
+      "code": "static void MX_I2C1_Init(void);\nstatic void MX_TIM3_Init(void);\nstatic void MX_TIM6_Init(void);\nstatic void MX_TIM7_Init(void);\nstatic void MX_USART1_UART_Init(void);\n\nint main(void)\n{\n  HAL_Init();                 /* HAL 初始化：SysTick 每 1 ms 中斷（HAL_GetTick、HAL_Delay 用） */\n  SystemClock_Config();       /* 8 MHz 晶振 × 9 = 72 MHz */\n\n  MX_GPIO_Init();\n  MX_I2C1_Init();\n  MX_TIM3_Init();\n  MX_TIM6_Init();\n  MX_TIM7_Init();",
+      "notes": [
+        "① 400 kHz（SH1106 上限）；畫面怪就改 100000，送一張畫面會從 25 ms 變約 97 ms。",
+        "② Duty 2：SCL 低:高 = 2:1，CCR = 30。另一種 16:9 只在需要更長低電位時用。",
+        "③ 自己當主機，自己的地址用不到，填 0。",
+        "④ 寫 CR2 FREQ、TRISE、CCR，再呼叫 msp.c 的 HAL_I2C_MspInit：PB6/PB7 設成**複用開漏**、開 I2C1 時脈。"
+      ]
+    },
+    {
+      "title": "oled.c Oled_Pixel：座標換成頁和位元",
+      "file": "Core/Src/oled.c",
+      "code": "void Oled_Pixel(int x, int y, bool on)\n{\n  if ((x < 0) || (x >= OLED_W) || (y < 0) || (y >= OLED_H))  /* ① */\n  {\n    return;                                       /* 超出畫面就不畫 */\n  }\n  uint8_t bit = (uint8_t)(1U << (y % 8));         /* 這一頁裡的第幾個點（最上面是位元 0） */  /* ② */\n  if (on)\n  {\n    fb[y / 8][x] |= bit;  /* ③ */\n  }\n  else\n  {\n    fb[y / 8][x] &= (uint8_t)~bit;  /* ④ */\n  }\n}",
+      "notes": [
+        "① 超出 128×64 直接不畫，不會寫爆陣列（畫大字靠邊時常發生）。",
+        "② 一頁 8 個點高：y % 8 是這一頁裡的第幾個點，最上面是 bit0（SH1106 規定）。",
+        "③ 點亮用 OR，只動這一個位元，同一個位元組裡其他 7 個點不變。",
+        "④ 熄滅用 AND 反相遮罩。這一套「讀-改-寫位元」跟第 1 課改 CRL 是同一招。"
+      ]
+    },
+    {
+      "title": "oled.c Oled_Init：一次送完整串指令",
+      "file": "Core/Src/oled.c",
+      "code": "bool Oled_Init(void)\n{\n  HAL_StatusTypeDef st = HAL_I2C_Mem_Write(&hi2c1, OLED_ADDR, CTRL_CMD, I2C_MEMADD_SIZE_8BIT,  /* ① */\n                                           (uint8_t *)INIT_SEQ, sizeof(INIT_SEQ), I2C_TIMEOUT_MS);  /* ② */\n  Oled_Clear();\n  return (st == HAL_OK);  /* ③ */\n}",
+      "notes": [
+        "① 控制位元組 0x00（後面全是指令），一次傳送就把 INIT_SEQ 二十幾個位元組全部送出。",
+        "② INIT_SEQ 是 const 放在 Flash；HAL 參數不是 const，所以要轉型，HAL 只會讀不會改。",
+        "③ 只要有一個位元組沒收到 ACK 就回 false。app.c 用它決定要不要畫，失敗時 LED1 亮。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "畫面偏 2 點／右邊有雜點",
+      "how": "oled.c 的 `#define OLED_COL_OFFSET 2U`：SSD1306 的 0.96 吋模組改 0。"
+    },
+    {
+      "want": "畫面上下或左右顛倒",
+      "how": "oled.c INIT_SEQ 裡 0xA1 ↔ 0xA0（左右）、0xC8 ↔ 0xC0（上下）。"
+    },
+    {
+      "want": "換 I2C 速度",
+      "how": "CubeMX I2C1 → I2C Speed Mode 選 Standard Mode、I2C Clock Speed 100000（main.c hi2c1.Init.ClockSpeed）。"
+    },
+    {
+      "want": "畫面更新快一點",
+      "how": "app.c `Tick_Every(&t_draw, 100U)` 改 50U；但每張要送約 25 ms，太快主迴圈會被佔滿。"
+    },
+    {
+      "want": "顯示你自己的字",
+      "how": "app.c draw()：Oled_Text(x, y, \"…\") 8×16 英數字、Oled_Big 只有 0～9 - . 空白；座標 x 0～127、y 0～63。要中文要用 make_font.py 產生字型。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "大數字改成「分.秒」顯示（例如 2.05 = 2 分 5 秒）",
+      "hint": "last_sec ÷ 60 是分、% 60 是秒；大字型沒有冒號，看 FONT_BIG_LIST 有什麼。5 個字寬 80 點，起點要往左移。",
+      "answer": "用 '.' 當分隔，Oled_Big 從 x=16 開始（16 + 5×16 = 96），單位文字往右移。不在字型裡的字（例如 ':'）會被跳過但還是佔位置。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c draw() 裡大數字那三行換成 */\n  /* 分.秒：大字型只有 0～9 - . 空白，沒有冒號，所以用 . 分隔 */\n  snprintf(buf, sizeof(buf), \"%2lu.%02lu\", (unsigned long)(last_sec / 60U), (unsigned long)(last_sec % 60U));\n  Oled_Big(16, 18, buf);\n  Oled_Text(104, 34, \"m.s\");"
+    },
+    {
+      "q": "在畫面加一條「這一分鐘過了多少」的進度條",
+      "hint": "用現成的 Oled_Box：先畫外框（fill=false），再畫實心（fill=true），寬度 = 秒 × 128 ÷ 60。",
+      "answer": "外框 128×6 放在 y=40；實心寬度 (last_sec % 60) × 128 ÷ 60 + 1（+1 讓 0 秒也有一條細線）。所有畫圖都先畫在 RAM 的 fb，最後 Oled_Refresh 一次送出。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c draw() 裡 Oled_Text(96, 34, \"sec\"); 後面加 */\n  /* 進度條：外框 128×6，裡面依這一分鐘過了幾秒填滿 */\n  Oled_Box(0, 40, 128, 6, false);\n  Oled_Box(0, 40, (int)((last_sec % 60U) * 128U / 60U) + 1, 6, true);"
+    },
+    {
+      "q": "自己寫 Oled_Contrast()：K1 每按一次對比 +64，序列埠印出目前值",
+      "hint": "資料表 p.20：對比指令 0x81 後面接 1 個值。兩個位元組都是「指令」，控制位元組用哪個？",
+      "answer": "0x81 和值都用控制位元組 0x00 送（CTRL_CMD）。uint8_t 加到 256 自動回 0，所以 0xCF → 0x0F → 0x4F → … 循環。這就是「照資料表加一個功能」的完整流程：查指令格式 → 寫一個函式 → 呼叫。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* oled.h 加 */\nbool Oled_Contrast(uint8_t level);                           /* 對比 0～255（指令 0x81 + 值） */\n\n/* oled.c 檔尾加 */\n/* 對比：指令 0x81 後面接一個值（資料表 p.20）。兩個位元組都當「指令」送：控制位元組 0x00 */\nbool Oled_Contrast(uint8_t level)\n{\n  uint8_t cmd[2];\n  cmd[0] = 0x81U;\n  cmd[1] = level;\n  return (HAL_I2C_Mem_Write(&hi2c1, OLED_ADDR, CTRL_CMD, I2C_MEMADD_SIZE_8BIT,\n                            cmd, 2U, I2C_TIMEOUT_MS) == HAL_OK);\n}\n\n/* app.c 變數區加 */\nstatic uint8_t  contrast = 0xCFU;      /* 初始化指令裡設的值 */\n\n/* app.c K1 那段改成 */\n  if (Key_TakePress(KEY_K1))\n  {\n    contrast = (uint8_t)(contrast + 64U);          /* 0 → 64 → 128 → 192 → 0 循環 */\n    Oled_Contrast(contrast);\n    printf(\"contrast %u\\n\", (unsigned)contrast);\n    k1_cnt++;\n    dirty = true;\n    Beep_Tone(1500U, 30U);\n  }"
+    }
+  ],
+  "checks": [
+    "序列埠開機看到 I2C scan: 0x3C(write 0x78)",
+    "接著看到 OLED init OK，LED1 不亮",
+    "OLED 第一行 Lesson6  OLED，中間大數字每秒 +1，右邊 sec",
+    "按 K1、K2：最下面 K1:n K2:n 增加，並短嗶一聲",
+    "畫面左右沒有偏移、最右邊沒有雜點（行偏移 2 正確）",
+    "把 OLED_COL_OFFSET 改 0 重燒：畫面往右偏 2 點，右側出現雜點；改回 2 恢復"
+  ],
+  "faq": [
+    {
+      "q": "I2C scan 印 none",
+      "a": "① CubeMX Connectivity → I2C1 要選 I2C（自動 PB6 SCL、PB7 SDA）② msp.c 的 PB6/PB7 要 GPIO_MODE_AF_OD（複用開漏）③ OLED 模組有沒有插好（板上焊好的就不用動）④ 序列埠先印出 scan 才會看到結果。",
+      "tags": [
+        "scan",
+        "none",
+        "找不到",
+        "I2C"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "scan 有看到 0x3C，但 OLED init FAIL",
+      "a": "HAL 的地址參數要給左移後的 0x78，不是 0x3C。oled.c 的 OLED_ADDR 要是 0x78U。",
+      "tags": [
+        "init FAIL",
+        "0x3C",
+        "0x78",
+        "地址"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "init OK 但螢幕全黑",
+      "a": "Oled_Init 只送初始化指令；要畫東西還要 Oled_Refresh 把 RAM 的畫面送出去。app.c 的 dirty 要是 true、oled_ok 要是 true 才會呼叫 draw()。",
+      "tags": [
+        "黑屏",
+        "全黑",
+        "Refresh"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "畫面往右偏、右邊有一條雜點",
+      "a": "行偏移：SH1106 是 132 行，這片接在第 2～129 行。oled.c 的 OLED_COL_OFFSET 要是 2。",
+      "tags": [
+        "偏移",
+        "雜點",
+        "SH1106"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "畫面亂碼、偶爾錯位",
+      "a": "降速：CubeMX I2C1 改 Standard Mode 100000。外接長線時上拉太弱、上升時間太慢會這樣。",
+      "tags": [
+        "亂碼",
+        "錯位",
+        "400kHz"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "燒錄或重開後 OLED 不動，要拔電才好",
+      "a": "I2C 傳到一半被重置，OLED 可能還拉著 SDA，STM32 看到匯流排忙（SR2.BUSY）就不送。拔 USB 斷電重開最快；程式上可以在初始化前送 9 個 SCL 脈衝或用 CR1.SWRST 重置 I2C（進階）。",
+      "tags": [
+        "BUSY",
+        "卡住",
+        "重開"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "中文字顯示成 ?",
+      "a": "font.c 只收錄 ASCII（空白～~）。Oled_Text 遇到不認識的字會畫 ?。中文要另外做字型表。",
+      "tags": [
+        "中文",
+        "問號",
+        "字型"
+      ],
+      "where": "mods"
+    },
+    {
+      "q": "加了 OLED 後按鍵反應變慢",
+      "a": "按鍵掃描在中斷裡不會漏，但主迴圈在送畫面那 25 ms 不會處理按鍵。只在畫面有變（dirty）時才畫，間隔至少 50～100 ms。",
+      "tags": [
+        "變慢",
+        "按鍵",
+        "刷新"
+      ],
+      "where": "deep"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：1.3 吋 OLED（SH1106）焊在板上，I2C1 接 PB6/PB7，各有 5.1k 上拉。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PB6 (I2C1_SCL)",
+        "to": "OLED SCL（R6 5.1k 上拉到 3V3）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB7 (I2C1_SDA)",
+        "to": "OLED SDA（R10 5.1k 上拉到 3V3）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA9 / PA10",
+        "to": "CH340K → USB1（看掃描結果）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "i2c",
+        "scl": "PB6",
+        "sda": "PB7",
+        "r": "5.1kΩ",
+        "dev": "SH1106 1.3\" OLED 128×64",
+        "addr": "0x3C（寫入 0x78）",
+        "caption": "開漏＋上拉：誰拉低誰贏；列偏移 2"
+      },
+      {
+        "type": "uart",
+        "tx": "PA9",
+        "rx": "PA10",
+        "dev": "CH340K（USB1）",
+        "note": "115200 8N1，DTR/RTS 不勾"
+      },
+      {
+        "type": "led",
+        "pin": "PB1",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED1",
+        "caption": "OLED 初始化失敗時亮"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 5 課。CubeMX：Connectivity → I2C1 → I2C，I2C Speed Mode 選 Fast Mode、I2C Clock Speed 400000 → GENERATE CODE；放進 oled.c/.h、font.c/.h 和新的 app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。",
+      "操作：開序列埠工具（115200、DTR/RTS 不勾）後按 RST，看掃描結果與 OLED init OK；OLED 顯示秒數，按 K1、K2 計數增加。"
+    ]
+  },
+  "sources": [
+    "NXP UM10204 Rev7：§3.1.1 p.8（開漏、上拉）、§3.1.4 p.9（START/STOP）、§3.1.5 p.9、§3.1.6 p.10（ACK）、§3.1.10 p.12（7 位元地址）",
+    "SH1106 資料表 V2.2：p.13–14（地址、控制位元組）、p.14–16、p.23（畫面記憶體、頁定址）、p.19–31（指令表）、p.43（400 kHz）",
+    "RM0008 Rev21 §26.3.3 p.757（I2C 主機模式）",
+    "stm32f1xx_hal_i2c.c HAL_I2C_Init、HAL_I2C_Mem_Write；stm32f1xx_hal_i2c.h I2C_SPEED_FAST、I2C_RISE_TIME",
+    "stm32f103xe.h：I2C_CR1_*、I2C_SR1_*、I2C_SR2_BUSY、I2C_CCR_FS",
+    "白羊座 DRG ST-2 原理圖 V1.2：IIC 區（R6、R10 5.1k）、1.3OLED 區",
+    "本課 模擬測試 結果_L6.txt：5 項全過"
+  ]
+}

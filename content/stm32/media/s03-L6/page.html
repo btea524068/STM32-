@@ -1,0 +1,299 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 6 課　MQTT 物聯網：機台資料上雲（自己的 NAS）</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.pk{display:flex;flex-wrap:wrap;gap:3px;font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.pk span{padding:4px 5px;border-radius:4px;font-size:14px;cursor:pointer;color:#111;min-width:26px;text-align:center}
+.pk span small{display:block;font-size:10px;color:#222;line-height:11px}
+.f1{background:#7fd0ff}.f2{background:#ffd84a}.f3{background:#4cc27a}.f4{background:#ffa94d}.f5{background:#e39be0}.f6{background:#ff8a80}.f7{background:#b0bec5}
+select,input[type=text],input[type=number],textarea{background:#0d1012;color:#e9ecef;border:1px solid #4b5a68;border-radius:6px;padding:5px 8px;font-size:15px}
+textarea{width:100%;font-family:monospace}
+.kv td:first-child{white-space:nowrap;color:var(--y)}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+
+function hx(a){return a.map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ')}
+function pk(id,fields){ /* fields: [[bytes,class,label,desc]] */ const el=$(id);el.innerHTML='';fields.forEach(f=>{f[0].forEach((b,i)=>{const s=document.createElement('span');s.className=f[1];s.innerHTML=b.toString(16).toUpperCase().padStart(2,'0')+(i==0?'<small>'+f[2]+'</small>':'<small>&nbsp;</small>');s.title=f[3]||f[2];s.onclick=()=>{const t=$(id+'_t');if(t)t.textContent=f[2]+'：'+(f[3]||'')};el.appendChild(s)})})}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI＋乙太網 · 第 6 課</div><h1>第 6 課　MQTT 物聯網：機台資料上雲（自己的 NAS）</h1><div class="goal"><span>做出：H563 每秒發布 JSON 到 NAS 上的 Mosquitto，手機/電腦訂閱就看得到；發指令控制 LED</span><span>學會：發布/訂閱、代理伺服器、主題與萬用字元、QoS 0/1、保留、遺囑、Keep Alive、封包逐位元組</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">原理</a><a href="#pk">封包</a><a href="#qos">QoS/遺囑</a><a href="#topic">主題</a><a href="#nas">架代理</a><a href="#diy">程式</a><a href="#dbg">除錯</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#burn">燒錄</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>發布／訂閱：大家都只跟「代理伺服器」講話</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cp" width="720" height="300"></canvas></div>
+<div class="col"><div class="card"><b class="y">代理伺服器（Broker）</b>＝郵局，本課用 NAS 上的 Mosquitto（192.168.3.10:1883）。<br>
+<b class="b">發布</b>：H563 把資料丟到「主題」<span class="mono">h563-01/status</span>，不用知道誰要看。<br><b class="ok">訂閱</b>：手機、電腦、另一台 PLC 閘道說「我要 h563-01/#」，郵局就轉給它。<br><br>
+跟 Modbus 比：Modbus 是主站一台一台問；MQTT 是設備自己報、誰要誰訂，<b>加一台看板不用改 PLC</b>。</div>
+<div class="tip">MQTT 跑在 TCP 上，設備是「用戶端」主動連出去 → 工廠防火牆只要放行往外連，不用開進來的埠。</div></div></div></section>
+
+<section id="pk"><h2><span class="n">2</span>封包一格一格看（MQTT 3.1.1，本課實際送的位元組）</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cf" width="720" height="200"></canvas>
+<div><button class="btn" onclick="mq(-1)">◀</button> <button class="btn" onclick="mq(1)">下一步 ▶</button> <span id="mqn" class="big"></span></div>
+<div class="pk" id="mb"></div><p class="m" id="mb_t">點一個位元組看說明</p></div>
+<div class="col"><div class="card" id="mqd"></div><div class="tip">第 1 個位元組 = <b>類型 ×16 + 旗標</b>：CONNECT 1→10、CONNACK 2→20、PUBLISH 3→30～3F、SUBSCRIBE 8→82、PINGREQ 12→C0（NetX 原始碼 nxd_mqtt_client.h 第 215–228 行）。第 2 個起是「剩餘長度」，每位元組 7 位元，最高位 1 = 後面還有。</div></div></div></section>
+
+<section id="qos"><h2><span class="n">3</span>QoS、保留訊息、遺囑、保持連線</h2>
+<div class="row"><div class="col"><table><tr><th></th><th>意思</th><th>本課用在</th></tr>
+<tr><td class="y">QoS 0</td><td>送了就算，不確認（最快，可能掉）</td><td>每秒的 status（掉一筆下一秒又來）</td></tr>
+<tr><td class="y">QoS 1</td><td>對方回 PUBACK，沒回就重送（至少一次，可能重複）</td><td>online、指令 cmd/#</td></tr>
+<tr><td class="m">QoS 2</td><td>四次交握保證剛好一次</td><td>不用（NetX 回 NXD_MQTT_QOS2_NOT_SUPPORTED）</td></tr>
+<tr><td class="y">保留 Retain</td><td>代理記住「最後一筆」，新訂閱者一連上馬上拿到</td><td>online：看板一打開就知道設備在不在</td></tr>
+<tr><td class="y">遺囑 Will</td><td>連線時先寄放，<b>不正常斷線</b>時代理幫你發</td><td>online = offline（保留）</td></tr>
+<tr><td class="y">Keep Alive</td><td>這麼久沒講話就送 PINGREQ；代理超過 1.5 倍沒收到任何東西就判斷斷線</td><td>30 秒 → 最慢 45 秒發遺囑</td></tr></table></div>
+<div class="col"><canvas id="cw" width="520" height="230"></canvas><label>第 <b id="ctv"></b> 秒拔掉 H563 網路線 <input type="range" id="cut" min="5" max="60" value="20" oninput="drawW()"></label>
+<p class="m">代理在「最後收到封包 + 45 秒」時發出遺囑 offline。正常 DISCONNECT 不會發遺囑。</p></div></div></section>
+
+<section id="topic"><h2><span class="n">4</span>主題與萬用字元（代理怎麼分信）</h2>
+<div class="row"><div class="col"><label>訂閱濾器 <input type="text" id="tf" value="h563-01/cmd/#" oninput="tm()"></label><label>發布主題 <input type="text" id="tt" value="h563-01/cmd/ld2" oninput="tm()"></label><p id="tr" class="big"></p></div>
+<div class="col"><div class="card"><b>+</b> 吃一層：<span class="mono">+/status</span> 收所有設備的 status<br><b>#</b> 吃後面全部（只能放最後）：<span class="mono">h563-01/#</span> 收這台全部<br>大小寫有分、開頭不要加 /、中文可以但不建議（每個用戶端都要 UTF-8）</div></div></div>
+<h3>本課的主題</h3><table><tr><th>主題</th><th>方向</th><th>內容</th><th>QoS／保留</th></tr>
+<tr><td class="mono">h563-01/status</td><td>H563 → 代理（每 1 秒）</td><td class="mono">{"id":"h563-01","seq":7,"cnt":123,"run":1,"btn":0,"led":5,"temp":25.3,"up":456}</td><td>0／否</td></tr>
+<tr><td class="mono">h563-01/online</td><td>H563 → 代理</td><td>online；斷線遺囑 offline</td><td>1／是</td></tr>
+<tr><td class="mono">h563-01/cmd/ld1～ld3</td><td>代理 → H563</td><td>1、0、on、off、toggle（不分大小寫）</td><td>訂閱 cmd/# QoS 1</td></tr></table></section>
+
+<section id="nas"><h2><span class="n">5</span>在 Synology NAS 架 Mosquitto（DSM 7.2，Container Manager）</h2>
+<ol class="steps"><li><span class="ui">套件中心</span> 安裝 <span class="ui">Container Manager</span>；NAS 固定 IP：<span class="ui">控制台</span> → <span class="ui">網路</span> → <span class="ui">網路介面</span> → <span class="ui">編輯</span> → <span class="ui">手動設定網路組態</span> 192.168.3.10</li>
+<li><span class="ui">File Station</span> 在 docker 共用資料夾建 <span class="mono">mosquitto/config</span>、<span class="mono">mosquitto/data</span>，config 裡放 <b>mosquitto.conf</b>（內容見右邊）</li>
+<li>Container Manager → <span class="ui">登錄</span> 搜尋 <b>eclipse-mosquitto</b> → <span class="ui">下載</span>（標籤選 2）</li>
+<li><span class="ui">映像</span> → 選它 <span class="ui">執行</span> → <span class="ui">連接埠設定</span> 本機 1883 → 容器 1883；<span class="ui">儲存空間設定</span> docker/mosquitto/config → <span class="mono">/mosquitto/config</span>、data → <span class="mono">/mosquitto/data</span>；勾 <span class="ui">啟用自動重新啟動</span></li>
+<li>電腦裝 MQTT Explorer：Host 192.168.3.10、Port 1883 → <span class="ui">CONNECT</span> → 訂閱 <span class="mono">h563-01/#</span>，每秒看到 status</li></ol>
+<div class="row"><div class="col"><h3>mosquitto.conf</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>listener 1883
+allow_anonymous <span class="k">true</span>
+persistence <span class="k">true</span>
+persistence_location /mosquitto/data/</pre></div>
+<div class="col"><div class="warn">Mosquitto 2.x 沒寫 <span class="mono">listener 1883</span> 時只收本機連線，外面連不進來（最常見的坑）。<span class="mono">allow_anonymous true</span> 只適合機台內網；要上線請加 password_file，H563 用 <span class="mono">nxd_mqtt_client_login_set()</span> 帶帳密。</div>
+<div class="tip">沒有 NAS 也行：電腦裝 Mosquitto（Windows 版），conf 一樣寫，H563 的 BROKER_IP 改電腦的 IP。指令列測試：<br><span class="mono">mosquitto_sub -h 192.168.3.10 -t "h563-01/#" -v</span><br><span class="mono">mosquitto_pub -h 192.168.3.10 -t h563-01/cmd/ld2 -m 1</span></div></div></div></section>
+
+<section id="diy"><h2><span class="n">6</span>程式怎麼寫：一個狀態機＋NetX Duo MQTT 用戶端</h2>
+<div class="row"><div class="col"><ol class="steps"><li>開機：<span class="mono">nxd_mqtt_client_create()</span>（NetX 自己開一條收發執行緒）</li>
+<li>步 1 連線：先 <span class="mono">will_message_set()</span> 再 <span class="mono">connect()</span>（CONNECT 會帶著遺囑）</li><li>連上：發 online（保留、QoS1）、<span class="mono">subscribe("h563-01/cmd/#",1)</span></li>
+<li>步 2：每 10 ms 拿一次收到的訊息（<span class="mono">message_get</span>），每 1 秒發 status</li><li>被斷線（disconnect_notify）→ 回步 0，3 秒後重連</li></ol></div>
+<div class="col"><div class="tip">內容（主題、JSON、指令解析）全部在 mqtt_pub.c，<b>電腦上就能測</b>；換成 LwIP 或 4G 模組時只改 mqtt_pub_nx.c。溫度用整數 ×10 自己拆小數，不用 printf 的 %f（省 Flash、不需要浮點 printf）。</div></div></div>
+<h3>mqtt_pub_nx.c：狀態機</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> VOID mqtt_thread_entry(ULONG arg)
+{
+  <span class="k">uint32_t</span> elapsed = 0U;
+  <span class="k">int</span> n;
+  (<span class="k">void</span>)arg;
+
+  <span class="k">while</span> (1)
+  {
+    <span class="k">switch</span> (s_state)
+    {
+      <span class="k">case</span> MQTT_ST_IDLE:                             <span class="c">/* 步 0：準備連 */</span>
+        set_state(MQTT_ST_CONNECTING);
+        <span class="k">break</span>;
+
+      <span class="k">case</span> MQTT_ST_CONNECTING:                       <span class="c">/* 步 1：連，失敗等 3 秒 */</span>
+        s_reconnect = <span class="k">false</span>;
+        <span class="k">if</span> (try_connect())
+        {
+          elapsed = 0U;
+          set_state(MQTT_ST_CONNECTED);
+        }
+        <span class="k">else</span>
+        {
+          <span class="f">tx_thread_sleep</span>(MQTT_NX_RETRY_S * NX_IP_PERIODIC_RATE);
+        }
+        <span class="k">break</span>;
+
+      <span class="k">case</span> MQTT_ST_CONNECTED:                        <span class="c">/* 步 2：每 period 發一次、隨時收指令 */</span>
+        <span class="f">tx_thread_sleep</span>(TICK_MS * NX_IP_PERIODIC_RATE / 1000U);
+        elapsed += TICK_MS;
+        drain_messages();
+        <span class="k">if</span> (elapsed &gt;= s_cfg-&gt;period_ms)
+        {
+          elapsed = 0U;
+          (<span class="k">void</span>)<span class="f">MqttPub_Topic</span>(s_topic, <span class="k">sizeof</span>(s_topic), s_cfg-&gt;dev, MQTT_LEAF_STATUS);
+          n = s_cfg-&gt;make_status(s_msg, <span class="k">sizeof</span>(s_msg));
+          <span class="k">if</span> ((n &gt; 0) &amp;&amp; (<span class="f">nxd_mqtt_client_publish</span>(&amp;s_client, s_topic, strlen(s_topic), s_msg, (UINT)n, RETAIN_NO, QOS0, NX_IP_PERIODIC_RATE) == NXD_MQTT_SUCCESS))
+          {
+            s_pubs++;
+            set_state(MQTT_ST_CONNECTED);
+          }
+        }
+        <span class="k">if</span> (s_lost || s_reconnect)
+        {
+          <span class="f">nxd_mqtt_client_disconnect</span>(&amp;s_client);     <span class="c">/* 主動斷：送 DISCONNECT，代理不發遺囑 */</span>
+          set_state(MQTT_ST_IDLE);
+        }
+        <span class="k">break</span>;
+
+      <span class="k">default</span>:
+        s_state = MQTT_ST_IDLE;
+        <span class="k">break</span>;
+    }
+  }
+}</pre>
+<h3>mqtt_pub.c：JSON</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">int</span> <span class="f">MqttPub_StatusJson</span>(<span class="k">char</span> *out, size_t max, <span class="k">const</span> MqttStatus *s)
+{
+  <span class="k">int</span> t = s-&gt;temp_x10;
+  <span class="k">const</span> <span class="k">char</span> *sign = <span class="s">""</span>;
+  <span class="k">int</span> n;
+
+  <span class="k">if</span> (t &lt; 0)
+  {
+    sign = <span class="s">"-"</span>;                                    <span class="c">/* -0.5 這種要自己補負號 */</span>
+    t = -t;
+  }
+  n = snprintf(out, max,
+               <span class="s">"{\"</span>id\<span class="s">":\"</span>%s\<span class="s">",\"</span>seq\<span class="s">":%lu,\"</span>cnt\<span class="s">":%u,\"</span>run\<span class="s">":%u,\"</span>btn\<span class="s">":%u,\"</span>led\<span class="s">":%u,\"</span>temp\<span class="s">":%s%d.%d,\"</span>up\<span class="s">":%lu}"</span>,
+               s-&gt;id, (<span class="k">unsigned</span> <span class="k">long</span>)s-&gt;seq, (<span class="k">unsigned</span>)s-&gt;counter, (<span class="k">unsigned</span>)s-&gt;run, (<span class="k">unsigned</span>)s-&gt;btn,
+               (<span class="k">unsigned</span>)s-&gt;led, sign, t / 10, t % 10, (<span class="k">unsigned</span> <span class="k">long</span>)s-&gt;up_s);
+  <span class="k">if</span> ((n &lt; 0) || ((size_t)n &gt;= max))
+  {
+    <span class="k">return</span> -1;
+  }
+  <span class="k">return</span> n;
+}</pre></section>
+
+<section id="dbg"><h2><span class="n">7</span>除錯訣竅</h2><table class="kv">
+<tr><td>Wireshark</td><td><span class="mono">mqtt</span>（自動解碼）、<span class="mono">mqtt.msgtype == 1</span>（CONNECT）、<span class="mono">mqtt.conack.val</span>、<span class="mono">tcp.port == 1883</span></td></tr>
+<tr><td>CONNACK 回 5</td><td>未授權：代理關了匿名（allow_anonymous false）→ 加帳密</td></tr><tr><td>TCP 被拒（RST）</td><td>代理沒 listen 1883 給外面（Mosquitto 2.x 預設）、NAS 防火牆、Docker 埠沒對應</td></tr>
+<tr><td>一連上就被踢</td><td>兩台用同一個 client id（後連的踢掉先連的）→ 每台改 DEVICE_ID</td></tr><tr><td>收不到指令</td><td>主題大小寫、多一個 /、內容不是 1/0/on/off/toggle；MQTT Explorer 看有沒有真的發到</td></tr>
+<tr><td>status 斷斷續續</td><td>網路掉封包時 QoS0 不重送屬正常；要可靠改 QoS1</td></tr><tr><td>序列埠</td><td>開機印 MQTT client -&gt; 192.168.3.10:1883</td></tr></table></section>
+<section id="wire"><h2><span class="n">⌁</span>接線（網路線一條就通）</h2>
+<div class="row"><div class="col" style="flex:2"><svg viewBox="0 0 760 250" width="760">
+<rect x="20" y="60" width="200" height="130" rx="10" fill="#25303a" stroke="#7fd0ff"/><text x="120" y="90" fill="#e9ecef" text-anchor="middle" font-size="16">NUCLEO-H563ZI</text>
+<text x="120" y="115" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.100</text><rect x="180" y="140" width="40" height="34" fill="#888"/><text x="120" y="160" fill="#9aa5ae" text-anchor="middle" font-size="12">RJ45 CN14 · JP6 ON</text>
+<text x="120" y="182" fill="#9aa5ae" text-anchor="middle" font-size="12">USB：ST-LINK（燒錄＋序列埠）</text>
+<rect x="300" y="100" width="160" height="60" rx="8" fill="#2f3b46" stroke="#9aa5ae"/><text x="380" y="135" fill="#e9ecef" text-anchor="middle" font-size="15">交換器（HUB）</text>
+<rect x="540" y="20" width="200" height="80" rx="10" fill="#2a2a1c" stroke="#ffd84a"/><text x="640" y="52" fill="#e9ecef" text-anchor="middle" font-size="16">FX5U</text><text x="640" y="76" fill="#ffd84a" text-anchor="middle" font-size="14">192.168.3.250</text>
+<rect x="540" y="150" width="200" height="80" rx="10" fill="#1c2a22" stroke="#4cc27a"/><text x="640" y="182" fill="#e9ecef" text-anchor="middle" font-size="16">電腦 / NAS</text><text x="640" y="206" fill="#4cc27a" text-anchor="middle" font-size="14">192.168.3.20 / .10</text>
+<line x1="220" y1="157" x2="300" y2="130" stroke="#7fd0ff" stroke-width="3"/><line x1="460" y1="120" x2="540" y2="60" stroke="#ffd84a" stroke-width="3"/><line x1="460" y1="140" x2="540" y2="190" stroke="#4cc27a" stroke-width="3"/></svg></div>
+<div class="col"><div class="card">① 全部設 <b>192.168.3.x</b>、子網路遮罩 <b>255.255.255.0</b>（同網段才不用路由器）<br>② 只有兩台時可以直接一條線（LAN8742A 會自動換線序 Auto-MDIX）<br>③ 電腦 IP：Windows <span class="ui">設定</span> → <span class="ui">網路和網際網路</span> → <span class="ui">乙太網路</span> → <span class="ui">IP 指派</span> <span class="ui">編輯</span> → <span class="ui">手動</span> → IPv4 開 → 192.168.3.20 / 255.255.255.0<br>④ 先 <span class="mono">ping 192.168.3.100</span>，有回才往下做</div>
+<div class="tip">Wireshark 要看到 H563↔PLC 的封包：一般交換器只把封包送給目的地，電腦看不到。用「有鏡像埠的網管交換器」，或先拿電腦代替 PLC 測。</div></div></div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><div class="tip">CubeMX 本身是英文介面，下面框起來的是畫面上的字。乙太網基礎（時脈、ETH、PHY、ThreadX/NetX Duo 怎麼長出來）在<b>第 3 課</b>講過，這裡只列和第 3 課不一樣的地方。中介軟體選項名稱若和你的 CubeMX 版本不同，以畫面為準（對照官方 Nx_UDP_Echo_Server.ioc）。</div><ol class="steps"><li><span class="ui">Board Selector</span> 選 <b>NUCLEO-H563ZI</b>，問要不要預設周邊選 <span class="ui">No</span>（自己開，比較清楚）；或直接從官方範例 <b>Nx_UDP_Echo_Server.ioc</b> 開始改（最穩，第 3 課就是這樣）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">HSE</span> 選 <span class="ui">DIGITAL BYPASS Clock Source</span>（ST-LINK 給 8 MHz，UM3115 §10.1 p.20）；<span class="ui">Clock Configuration</span> HCLK 打 <b>250</b> MHz</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> 開；<span class="ui">SYS</span> → <span class="ui">Timebase Source</span> 選 <b>TIM6</b>（SysTick 留給 ThreadX）</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；腳位自動是 PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（UM3115 §11.7 p.24），<span class="ui">NVIC</span> 勾 <span class="ui">Ethernet global interrupt</span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> <span class="ui">Asynchronous</span> 115200（PD8/PD9 = ST-LINK 虛擬 COM，UM3115 §11.5 p.22）</li><li>腳位：PB0 <span class="ui">GPIO_Output</span> 標籤 <b>LD1</b>、PF4 <b>LD2</b>、PG4 <b>LD3</b>；PC13 <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">Pull-down</span></li><li><span class="ui">Middleware and Software Packs</span> → <span class="ui">X-CUBE-AZRTOS-H5</span>：勾 <span class="ui">ThreadX</span> <span class="ui">Core</span>、<span class="ui">NetX Duo</span> <span class="ui">NX Core</span>、<span class="ui">Network Interface</span> = <span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> = <span class="ui">LAN8742</span>（官方 .ioc：VP_NETXDUO_VS_*）</li><li><span class="ui">NetX Duo</span> 參數：<span class="ui">NX_APP_MEM_POOL_SIZE</span> <b>98304</b>（96 KB）、<span class="ui">NX_APP_PACKET_POOL_SIZE</span> <b>16</b>；IP 不勾 DHCP，<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 192.168.3.100、<span class="ui">NX_APP_DEFAULT_NET_MASK</span> 255.255.255.0</li><li><span class="ui">NetX Duo</span> → <span class="ui">Addons</span> 勾 <span class="ui">MQTT Client</span>（加入 addons/mqtt/nxd_mqtt_client.c）；不勾 TLS（NXD_MQTT_REQUIRE_TLS 不要開）</li><li>nx_user.h 的 <span class="ui">NXD_MQTT_SOCKET_TIMEOUT</span> 改 <b>5 秒</b>（預設永遠等，代理消失時會卡住；本課 nx_user.h USER CODE 2 已加）</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> <span class="ui">STM32CubeIDE</span> → <span class="ui">GENERATE CODE</span>；把 zip 裡的檔案蓋進專案（見 放進專案說明.txt）</li></ol></section>
+<section id="burn"><h2><span class="n">⇩</span>燒錄＋看序列埠</h2><ol class="steps">
+<li>USB 接板子上的 ST-LINK 孔（STLINK-V3EC，UM3115 p.12），不用另外買燒錄器</li>
+<li>STM32CubeProgrammer 右上選 <span class="ui">ST-LINK</span> → <span class="ui">Connect</span> → <span class="ui">Erasing & Programming</span> 選 zip 最上層的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>序列埠工具開 <b>STMicroelectronics STLink Virtual COM Port</b>，115200、8、N、1：開機會印 <span class="mono">IP 192.168.3.100 ready</span></li>
+<li>紅燈 LD3 常亮不閃 = 進了 Error_Handler（初始化失敗）→ 看序列埠最後一行</li></ol></section>
+<section id="code"><h2><span class="n">8</span>本課程式（邏輯層）</h2><h3>app.c：給 MQTT 模組的回呼</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">int</span> make_status(<span class="k">char</span> *buf, size_t max)
+{
+  MqttStatus st;
+
+  <span class="f">Mc_Lock</span>();
+  st.id = DEVICE_ID;
+  st.seq = s_seq;
+  st.counter = g_mc.counter;
+  st.run = (<span class="k">uint8_t</span>)g_mc.run;
+  st.btn = (<span class="k">uint8_t</span>)g_mc.btn;
+  st.led = (<span class="k">uint8_t</span>)g_mc.led_cmd;
+  st.temp_x10 = g_mc.temp_x10;
+  st.up_s = g_mc.run_sec;
+  <span class="f">Mc_Unlock</span>();
+  s_seq++;
+  <span class="k">return</span> <span class="f">MqttPub_StatusJson</span>(buf, max, &amp;st);
+}
+
+<span class="k">static</span> <span class="k">void</span> on_cmd(<span class="k">const</span> MqttCmd *cmd)
+{
+  <span class="k">uint16_t</span> bit = (<span class="k">uint16_t</span>)(1U &lt;&lt; cmd-&gt;led);
+
+  <span class="f">Mc_Lock</span>();
+  <span class="k">if</span> (cmd-&gt;action == MQTT_ACT_ON)
+  {
+    g_mc.led_cmd |= bit;
+  }
+  <span class="k">else</span> <span class="k">if</span> (cmd-&gt;action == MQTT_ACT_OFF)
+  {
+    g_mc.led_cmd &amp;= (<span class="k">uint16_t</span>)~bit;
+  }
+  <span class="k">else</span>
+  {
+    g_mc.led_cmd ^= bit;
+  }
+  <span class="f">Mc_Unlock</span>();
+}
+
+<span class="k">static</span> <span class="k">void</span> on_state(<span class="k">uint8_t</span> state, <span class="k">uint32_t</span> pubs)
+{
+  <span class="f">Mc_Lock</span>();
+  g_mc.mqtt_state = state;
+  g_mc.mqtt_pub_count = pubs;
+  <span class="f">Mc_Unlock</span>();
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">NAS 上 Mosquitto 跑起來，MQTT Explorer 連得上</label></li><li><label><input type="checkbox">H563 上電後 MQTT Explorer 看到 h563-01/online = online（保留）</label></li><li><label><input type="checkbox">h563-01/status 每秒一筆，cnt 一直加、按 B1 run 變 0</label></li><li><label><input type="checkbox">發 h563-01/cmd/ld2 = 1 → 黃燈亮；toggle 再發一次 → 滅</label></li><li><label><input type="checkbox">拔 H563 網路線，約 45 秒後 online 變 offline</label></li><li><label><input type="checkbox">Wireshark 用 mqtt 過濾，看到 CONNECT 旗標 0x2E、Keep Alive 30</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>代理伺服器 = 你的 Synology DS225+ 上用 Container Manager 跑的 Mosquitto，IP 寫成常數 <b>192.168.3.10</b>、埠 1883、匿名（只限內網）——NAS 要跟 H563 同網段，或設路由。</li><li>裝置名／client id = h563-01；Keep Alive 30 秒；Clean Session；不加密（沒有 TLS）。</li><li>溫度是模擬值；JSON 欄位：id seq cnt run btn led temp up。</li><li>status QoS 0、online 與指令 QoS 1；不用 QoS 2。</li><li>DSM／Container Manager 中文畫面名稱以你的 DSM 7.2 為準。</li><li><b>還沒在你的板子和代理伺服器上實測</b>：主題、JSON、指令解析、萬用字元做過單元測試；NetX MQTT 用戶端連線沒有在電腦上跑過（只能在板子上）。</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>封包類型 1～14、CONNECT 旗標位元、CONNACK 回傳碼、PUBLISH QoS/Retain 位元</td><td>stm32-mw-netxduo addons/mqtt/nxd_mqtt_client.h</td><td>第 180–228 行</td></tr><tr><td>MQTT 3.1.1 規格：固定標頭/剩餘長度、CONNECT、Keep Alive 1.5 倍、Will、PUBLISH/Retain、SUBSCRIBE、PINGREQ</td><td>OASIS MQTT Version 3.1.1</td><td>§2.2、§3.1（§3.1.2.5、§3.1.2.10）、§3.3、§3.8、§3.12（docs.oasis-open.org 本機連不上，章節號未核對）</td></tr><tr><td>API：create/connect/publish/subscribe/message_get/will_message_set</td><td>nxd_mqtt_client.h</td><td>第 484–512 行</td></tr><tr><td>Keep Alive 秒 → tick</td><td>nxd_mqtt_client.c</td><td>第 4020 行</td></tr><tr><td>Mosquitto listener、allow_anonymous</td><td>Eclipse Mosquitto mosquitto.conf 說明</td><td>listener、allow_anonymous（2.0 起預設只聽本機）</td></tr><tr><td>單元測試 12 項</td><td>模擬測試_4-7/結果_4-7.txt</td><td>全過</td></tr></table></section>
+<script>
+function enc(s){return Array.from(new TextEncoder().encode(s))}
+function str(s){const b=enc(s);return [b.length>>8,b.length&255,...b]}
+function rl(n){const o=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;o.push(d)}while(n>0);return o}
+const ID='h563-01';
+function P(t,fl,vh,pl){const body=[...vh,...pl];return {fh:[t*16+fl],rl:rl(body.length),vh,pl}}
+const JS1='{"id":"h563-01","seq":7,"cnt":123,"run":1,"btn":0,"led":5,"temp":25.3,"up":456}';
+const STEPS=[
+ ['CONNECT','>',P(1,0,[0,4,...enc('MQTT'),4,0x2E,0,30],[...str(ID),...str(ID+'/online'),...str('offline')]),'協定名 MQTT、等級 4（3.1.1）、旗標 0x2E = 遺囑保留 0x20 + 遺囑 QoS1 0x08 + 有遺囑 0x04 + 乾淨會話 0x02、Keep Alive 0x001E = 30 秒；內容 = client id、遺囑主題、遺囑內容（各 2 位元組長度開頭）'],
+ ['CONNACK','<',P(2,0,[0,0],[]),'第 1 個 00 = 沒有舊會話、第 2 個 00 = 接受（5 = 未授權）'],
+ ['PUBLISH online（QoS1 保留）','>',P(3,3,[...str(ID+'/online'),0,1],enc('online')),'旗標 3 = QoS1(2) + 保留(1)；QoS1 才有封包 ID（00 01）'],
+ ['PUBACK','<',P(4,0,[0,1],[]),'代理確認封包 ID 1 收到'],
+ ['SUBSCRIBE cmd/#','>',P(8,2,[0,2],[...str(ID+'/cmd/#'),1]),'旗標固定 2；封包 ID 2；濾器 h563-01/cmd/#、要求 QoS 1'],
+ ['SUBACK','<',P(9,0,[0,2],[1]),'給了 QoS 1（0x80 = 拒絕）'],
+ ['PUBLISH status（QoS0）','>',P(3,0,str(ID+'/status'),enc(JS1)),'QoS0 沒有封包 ID；剩餘長度 > 127 → 兩個位元組（最高位 1 = 還有）'],
+ ['PUBLISH 指令 ld2=1','<',P(3,2,[...str(ID+'/cmd/ld2'),0,5],enc('1')),'MQTT Explorer 發的指令經代理轉來；H563 的 NetX 自動回 PUBACK'],
+ ['PINGREQ','>',P(12,0,[],[]),'30 秒沒有別的封包時送，證明還活著'],
+ ['PINGRESP','<',P(13,0,[],[]),'代理回應']];
+let mi=0;
+function mq(d){mi=Math.max(0,Math.min(STEPS.length-1,mi+d));const s=STEPS[mi],p=s[2];$('mqn').textContent=(mi+1)+'/'+STEPS.length+' '+s[0];
+ pk('mb',[[p.fh,'f1','類型+旗標','0x'+p.fh[0].toString(16).toUpperCase()],[p.rl,'f2','剩餘長度',(p.vh.length+p.pl.length)+' 位元組'],[p.vh,'f4','可變標頭',''],[p.pl,'f3','內容',p.pl.length?new TextDecoder().decode(new Uint8Array(p.pl.filter(b=>b>=32||b==0))):'']].filter(f=>f[0].length));
+ $('mqd').innerHTML='<b class="y">'+s[0]+'</b>　共 '+(1+p.rl.length+p.vh.length+p.pl.length)+' 位元組<br>'+s[3];
+ const [g,W,H]=cx('cf');const L=90,R=W-90;[[L,'H563','#7fd0ff'],[R,'代理 192.168.3.10','#ffd84a']].forEach(a=>{g.fillStyle='#25303a';g.fillRect(a[0]-80,60,160,70);g.strokeStyle=a[2];g.strokeRect(a[0]-80,60,160,70);txt(g,a[1],a[0],100,a[2],15,'center')});
+ const dir=s[1]=='>';let u=0;clearInterval(window._mt);window._mt=setInterval(()=>{u+=0.04;if(u>1)u=1;g.clearRect(L+81,40,R-L-162,120);const x=dir?L+80+u*(R-L-160):R-80-u*(R-L-160);g.fillStyle=dir?'#7fd0ff':'#4cc27a';g.fillRect(x-45,80,90,30);txt(g,s[0].split(' ')[0],x,100,'#111',13,'center');if(u>=1)clearInterval(window._mt)},30)}
+mq(0);
+function drawP(t){const [g,W,H]=cx('cp');const B=[360,150];const pubs=[[90,80,'H563 h563-01','#7fd0ff'],[90,220,'另一台設備','#7fd0ff']],subs=[[630,60,'MQTT Explorer','#4cc27a'],[630,150,'手機看板','#4cc27a'],[630,240,'PLC 閘道（第 04 課）','#4cc27a']];
+ g.fillStyle='#2a2a1c';g.beginPath();g.arc(B[0],B[1],62,0,7);g.fill();g.strokeStyle='#ffd84a';g.stroke();txt(g,'代理 Mosquitto',B[0],B[1]-4,'#ffd84a',14,'center');txt(g,':1883',B[0],B[1]+16,'#9aa5ae',12,'center');
+ pubs.concat(subs).forEach(n=>{g.fillStyle='#25303a';g.fillRect(n[0]-80,n[1]-20,160,40);g.strokeStyle=n[3];g.strokeRect(n[0]-80,n[1]-20,160,40);txt(g,n[2],n[0],n[1]+5,n[3],13,'center')});
+ const u=(t%3000)/3000;const a=u<0.5?u*2:1,b=u<0.5?0:(u-0.5)*2;const px=pubs[0][0]+80+(B[0]-62-pubs[0][0]-80)*a,py=pubs[0][1]+(B[1]-pubs[0][1])*a;g.fillStyle='#7fd0ff';g.fillRect(px-30,py-9,60,18);txt(g,'status',px,py+4,'#111',11,'center');
+ if(u>=0.5)subs.slice(0,3).forEach(n=>{const x=B[0]+62+(n[0]-80-B[0]-62)*b,y=B[1]+(n[1]-B[1])*b;g.fillStyle='#4cc27a';g.fillRect(x-30,y-9,60,18);txt(g,'status',x,y+4,'#111',11,'center')});
+ txt(g,'發布 h563-01/status',200,40,'#7fd0ff',12,'center');txt(g,'訂閱 h563-01/# 的都收到',560,290,'#4cc27a',12,'center');requestAnimationFrame(drawP)}requestAnimationFrame(drawP);
+function drawW(){const [g,W,H]=cx('cw');const c=+$('cut').value;$('ctv').textContent=c;const X=t=>30+t*4.5;ln(g,[[X(0),120],[X(100),120]],'#36404a',2);
+ for(let t=1;t<c;t++){g.fillStyle='#7fd0ff';g.fillRect(X(t)-1,100,2,20)}txt(g,'每秒 status',X(1),92,'#7fd0ff',12);
+ g.fillStyle='#ff5a4e';g.fillRect(X(c)-2,60,4,80);txt(g,'拔線',X(c),55,'#ff5a4e',13,'center');
+ const w=c-1+45;g.fillStyle='#ffd84a';g.fillRect(X(Math.min(w,100))-2,140,4,40);txt(g,'代理發遺囑 offline（第 '+w+' 秒）',Math.min(X(w),400),200,'#ffd84a',13,'center');
+ txt(g,'← 1.5 × 30 秒 = 45 秒 →',(X(c-1)+X(w))/2,170,'#9aa5ae',12,'center')}drawW();
+function match(f,t){const F=f.split('/'),T=t.split('/');for(let i=0;i<F.length;i++){if(F[i]=='#')return true;if(i>=T.length)return false;if(F[i]!='+'&&F[i]!=T[i])return false}return F.length==T.length}
+function tm(){const r=match($('tf').value,$('tt').value);$('tr').innerHTML=r?'<span class="ok">✔ 符合，代理會轉給你</span>':'<span class="bad">✘ 不符合</span>'}tm();
+</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 格式與數值對照意法半導體官方範例／原始碼與三菱 FX5 手冊（頁碼見「出處」）</div></main>
+</body></html>

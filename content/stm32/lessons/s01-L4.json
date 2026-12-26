@@ -1,0 +1,295 @@
+{
+  "id": "s01-L4",
+  "minutes": 55,
+  "goal": "懂 USART 在暫存器層怎麼收、怎麼送、錯誤怎麼來，能自己算任何鮑率的 BRR、設計指令格式，並用序列埠當主要除錯工具。",
+  "deep": [
+    {
+      "h": "收字：只有 1 個位元組的緩衝，所以要快",
+      "body": "收完一個字，硬體搬進 `DR`、`SR.RXNE`=1（`CR1.RXNEIE`=1 就中斷），讀 DR 自動清 RXNE。\n關鍵：**接收只有 DR 一格**。115200 時一個字約 86.8 µs，下一個字到了還沒讀走就**溢位 ORE**，新字丟掉。所以收字用中斷、回呼裡只放進緩衝。\n其他錯誤：`FE`（停止位讀到 0：鮑率不對或雜訊）、`NE`（雜訊）。HAL_UART_IRQHandler 把 **ORE 當嚴重錯誤、停止接收**再呼叫 ErrorCallback；FE/NE/PE 只通知、繼續收。本課在 ErrorCallback 重新 Receive_IT，ORE 後才不會再也收不到。",
+      "plc": "像 FX5U 無協定通訊的接收緩衝，只是這裡只有 1 個字那麼大，要自己搬到自己的緩衝區。",
+      "src": "RM0008 Rev21 §27.3.3 p.794（接收器）、§27.4 p.816（中斷）、§27.6.1 p.818（SR）"
+    },
+    {
+      "h": "16 倍取樣與 BRR 的小數",
+      "body": "接收器把每個位元時間切 16 份取樣（OverSampling 16），中間取 3 點投票，所以兩邊鮑率差一點點還收得對；差太多取樣點滑到隔壁位元，就亂碼或 FE。\n`BRR` = 72 MHz ÷ (16 × 鮑率)，整數放 bit4～15、1/16 小數放 bit0～3。115200 → 39.0625 → `0x271`，剛好；9600 → 468.75 → `0x1D4C`，也剛好。\n同 115200 換到 USART2/3（APB1 36 MHz）：19.53125 → BRR `0x138`，實際 115 384.6 鮑，誤差 +0.16%，仍可用。",
+      "plc": "等於 PLC 通訊參數的「傳送速度」，只是 STM32 要自己知道時脈才能算對。",
+      "src": "RM0008 Rev21 §27.3.4 p.798、§27.6.3 p.820；stm32f1xx_hal_uart.h UART_DIV_SAMPLING16、UART_BRR_SAMPLING16"
+    },
+    {
+      "h": "送字：TXE 和 TC 不一樣",
+      "body": "寫 `DR` 後，字先搬到移位暫存器，**TXE**=1 表示 DR 空了、可以放下一個字；但這時移位暫存器還在一位一位往外送。**TC**=1 才表示最後一個停止位也送完了。\n連續送字只要等 TXE（Con_PutcReg 就是這樣）。要「送完才做某事」——例如換鮑率、關閉 RS485 發送（第 02 系列）、進睡眠——要等 TC，否則最後一個字會被切掉。\nHAL_UART_Transmit 是輪詢：每個字等 TXE，全部送完再等 TC。printf 一行 40 個字 ≈ 40 × 86.8 µs ≈ 3.5 ms，這段時間主迴圈是停住的。所以 printf 只放主迴圈、不放中斷，也不要每圈都印。",
+      "plc": "TC 像「傳送完成」旗標；在 RS485 半雙工上，等它才能切回接收。",
+      "src": "RM0008 Rev21 §27.6.1 p.818（TXE、TC）；stm32f103xe.h USART_SR_TXE、USART_SR_TC"
+    },
+    {
+      "h": "printf 的代價：程式大小和緩衝",
+      "body": "printf → newlib 格式化 → stdout 緩衝 → syscalls.c 的 `_write` → 每字 `__io_putchar` → HAL_UART_Transmit。\n格式化很肥：第 3 課程式 5 256 位元組，第 4 課加 printf／sscanf 變 18 336，多約 13 KB（512 KB 的 F103VET6 夠用，小晶片要小心）。\nstdout 有緩衝，沒換行時字可能還留在緩衝區；所以每行用 `\\n` 結尾，要立刻送出就 `fflush(stdout)`。__io_putchar 把 `\\n` 補成 `\\r\\n`，終端機才會回行首。",
+      "plc": "像 HMI 的警報訊息：方便，但每一筆都要花通訊時間。",
+      "src": "本課 console.c、程式源 syscalls.c；arm-none-eabi-size 實測（驗證紀錄：L3 text 5256 → L4 text 18336）"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "USART1->SR",
+      "bits": "PE bit0、FE bit1、NE bit2、ORE bit3、RXNE bit5、TC bit6、TXE bit7",
+      "why": "收送狀態與錯誤旗標",
+      "src": "stm32f103xe.h USART_SR_*"
+    },
+    {
+      "reg": "USART1->DR",
+      "bits": "寫 = 送一個字；讀 = 拿收到的字（同時清 RXNE）",
+      "why": "收送都經過它",
+      "src": "RM0008 §27.6.2 p.820"
+    },
+    {
+      "reg": "USART1->BRR",
+      "bits": "DIV_Mantissa bit4–15、DIV_Fraction bit0–3；115200 → 0x271",
+      "why": "鮑率",
+      "src": "stm32f103xe.h USART_BRR_DIV_Mantissa_Pos；UART_BRR_SAMPLING16"
+    },
+    {
+      "reg": "USART1->CR1",
+      "bits": "RE bit2、TE bit3、RXNEIE bit5、TXEIE bit7、PCE bit10、M bit12、UE bit13",
+      "why": "開收、開送、開中斷、同位、資料長度、整個 USART 開關",
+      "src": "stm32f103xe.h USART_CR1_*"
+    }
+  ],
+  "why": [
+    {
+      "title": "main.c MX_USART1_UART_Init：通訊參數",
+      "file": "Core/Src/main.c",
+      "code": "static void MX_USART1_UART_Init(void);\n\nint main(void)\n{\n  HAL_Init();                 /* HAL 初始化：SysTick 每 1 ms 中斷（HAL_GetTick、HAL_Delay 用） */\n  SystemClock_Config();       /* 8 MHz 晶振 × 9 = 72 MHz */\n\n  MX_GPIO_Init();\n  MX_TIM6_Init();\n  MX_USART1_UART_Init();\n\n  /* USER CODE BEGIN 2 */\n  HAL_TIM_Base_Start_IT(&htim6);   /* TIM6 開始每 1 ms 中斷一次 */\n  App_Init();                 /* 開機做一次 */\n  /* USER CODE END 2 */\n",
+      "notes": [
+        "① HAL_UART_Init 會讀 APB2 時脈（72 MHz）自己算 BRR = 0x271。鮑率改這裡（或 CubeMX）。",
+        "② 8 位元、無同位、1 停止位 = 8N1。同位要選 Even 時，WordLength 要改 9B（第 9 位元放同位），不然只剩 7 個資料位元——這是很多人卡住的地方。",
+        "③ 16 倍取樣：抗鮑率誤差最好；8 倍取樣可跑更高鮑率但容錯少。",
+        "④ 這裡設 CR1、CR2、CR3、BRR，再呼叫 msp.c 的 HAL_UART_MspInit 開時脈、設 PA9 複用推挽、PA10 浮空輸入、開 NVIC。"
+      ]
+    },
+    {
+      "title": "console.c 收錯後要重新開始收",
+      "file": "Core/Src/console.c",
+      "code": "/* 收錯（例如雜訊、溢位）HAL 會停止接收：重新開始收 */\nvoid HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)  /* ① */\n{\n  if (huart->Instance == USART1)\n  {\n    rx_len = 0U;  /* ② */\n    HAL_UART_Receive_IT(&huart1, &rx_byte, 1U);  /* ③ */\n  }\n}",
+      "notes": [
+        "① HAL 偵測到 ORE/FE/NE/PE 會呼叫這個回呼（HAL 裡是 __weak 空函式，我們寫一個蓋過它）；其中 ORE 會讓 HAL 停止接收。",
+        "② 這一行可能已經壞掉了，丟掉重收。",
+        "③ 重新要求收 1 個字。少了這行：一次溢位（例如主程式關中斷太久、或一次貼上大量文字）之後就永遠收不到指令。"
+      ]
+    },
+    {
+      "title": "console.c Con_GetLine：兩個緩衝區",
+      "file": "Core/Src/console.c",
+      "code": "bool Con_GetLine(char *out, uint32_t size)\n{\n  if (!ready)  /* ① */\n  {\n    return false;\n  }\n  strncpy(out, ready_buf, size - 1U);  /* ② */\n  out[size - 1U] = '\\0';\n  ready = false;  /* ③ */\n  return true;\n}",
+      "notes": [
+        "① 中斷收到 Enter 才把 rx_buf 複製到 ready_buf 並設 ready；主程式只看 ready，不會讀到收一半的字串。",
+        "② 用 strncpy 加最後補 '\\0'，呼叫的人給多大的 out 都不會寫爆。",
+        "③ 主程式拿走才清 ready。還沒拿走前又打了一行，中斷那邊 `!ready` 不成立 → 新的一行被丟掉（寧可丟，不要蓋掉正在用的）。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "鮑率改 9600",
+      "how": "CubeMX USART1 Baud Rate 改 9600（main.c huart1.Init.BaudRate），序列埠工具也改 9600。"
+    },
+    {
+      "want": "加一個新指令",
+      "how": "app.c 的 do_command()：在 else 之前加一段 `else if (strcmp(cmd, \"xxx\") == 0) { … }`；要帶數字用 sscanf，照 led 指令的寫法。"
+    },
+    {
+      "want": "指令可以打更長",
+      "how": "console.c 的 `#define LINE_MAX 40U` 和 app.c 的 `static char line[40];` 一起加大。"
+    },
+    {
+      "want": "心跳燈改快一點",
+      "how": "app.c `Tick_Every(&t_heart, 1000U)` 改 500U。"
+    },
+    {
+      "want": "跟 PLC／別的設備用 8E1 通訊",
+      "how": "CubeMX Parity 選 Even、Word Length 選 9 Bits（含同位），對方也設 8 位元資料＋偶同位＋1 停止位。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "加一個指令 `toggle 1`：把 LED1 亮滅反過來",
+      "hint": "照 led 指令：sscanf 拿數字，檢查 0～2，呼叫 led.h 裡現成的函式。",
+      "answer": "do_command 加一段 sscanf(cmd, \"toggle %d\", &n)，成立就 Led_Toggle。注意 LED2 是心跳燈，toggle 2 一秒後又會被心跳改回去。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c do_command()：在 reg 那段後面接 */\n  else if (strcmp(cmd, \"reg\") == 0)\n  {\n    Con_PutsReg(\"hello from registers (USART1->DR)\\r\\n\");\n  }\n  else if ((sscanf(cmd, \"toggle %d\", &n) == 1) && (n >= 0) && (n <= 2))\n  {\n    Led_Toggle((LedId)n);               /* 新指令：toggle 0～2 */\n    printf(\"LED%d toggled\\n\", n);\n  }"
+    },
+    {
+      "q": "加一個 `regs` 指令，把 GPIOB->CRL、ODR、GPIOC->CRH、USART1->BRR、TIM6 的 PSC/ARR 印出來",
+      "hint": "暫存器是 uint32_t，用 %08lX 印 16 進位，記得轉 (unsigned long)。",
+      "answer": "印出來對照前幾課：USART1 BRR 應該是 0x0271、TIM6 PSC=71 ARR=999；GPIOB CRL 裡 PB0/PB1/PB5 那幾格是 2（推挽 2 MHz）；GPIOC CRH 的 PC13 那格是 8（上拉輸入），GPIOC ODR bit13 = 1（選上拉）。這就是不用除錯器也能看暫存器的方法。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c do_command()：在 reg 那段後面接 */\n  else if (strcmp(cmd, \"reg\") == 0)\n  {\n    Con_PutsReg(\"hello from registers (USART1->DR)\\r\\n\");\n  }\n  else if (strcmp(cmd, \"regs\") == 0)\n  {\n    /* 新指令：把第 1、2、4 課講的暫存器印出來，16 進位看位元 */\n    printf(\"GPIOB CRL=0x%08lX ODR=0x%08lX\\n\", (unsigned long)GPIOB->CRL, (unsigned long)GPIOB->ODR);\n    printf(\"GPIOC CRH=0x%08lX ODR=0x%08lX\\n\", (unsigned long)GPIOC->CRH, (unsigned long)GPIOC->ODR);\n    printf(\"USART1 BRR=0x%04lX  TIM6 PSC=%lu ARR=%lu\\n\", (unsigned long)USART1->BRR,\n           (unsigned long)TIM6->PSC, (unsigned long)TIM6->ARR);\n  }"
+    },
+    {
+      "q": "加一個 `baud9600` 指令：直接寫 BRR 把鮑率換成 9600",
+      "hint": "先算 72 000 000 ÷ (16 × 9600) 拆整數和 1/16 小數。改 BRR 之前要等什麼旗標，訊息才不會被切掉？",
+      "answer": "USARTDIV = 468.75 → 整數 468、小數 0.75×16 = 12 → BRR = 468×16 + 12 = 0x1D4C。要等 TC（最後一個字整個送完）再改，只等 TXE 的話最後一兩個字會用新鮑率送出變亂碼。改完把序列埠工具關掉、改 9600 再開，打 help 應該正常；按 RST 會回到 115200。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c do_command()：在 reg 那段後面接 */\n  else if (strcmp(cmd, \"reg\") == 0)\n  {\n    Con_PutsReg(\"hello from registers (USART1->DR)\\r\\n\");\n  }\n  else if (strcmp(cmd, \"baud9600\") == 0)\n  {\n    printf(\"switch to 9600, reopen terminal at 9600\\n\");\n    while ((USART1->SR & USART_SR_TC) == 0U)\n    {\n      /* 等最後一個字「整個送完」（TC），不是只等 TXE */\n    }\n    USART1->BRR = 0x1D4CU;              /* 72 MHz / (16 x 9600) = 468.75 → 468 << 4 | 12 */\n  }"
+    }
+  ],
+  "checks": [
+    "序列埠工具（115200、8、無同位、1、DTR/RTS 都不勾）開著按 RST：看到 === Lesson 4 UART  115200 8N1 ===",
+    "打 help 按 Enter：回 cmd: help | led <0-2> on/off | time | reg",
+    "打 led 1 on：LED1 亮並回 LED1 ON；led 1 off 滅",
+    "按 K1、K2：印出 K1 pressed at … ms，數字跟 time 指令差不多",
+    "打 reg：看到 hello from registers (USART1->DR)",
+    "LED2 每秒切換一次（心跳），打指令時也不停"
+  ],
+  "faq": [
+    {
+      "q": "序列埠完全沒輸出",
+      "a": "依序檢查：① J8 燒錄跳線拔掉了嗎（BOOT0 還是 1 會跑燒錄程式，不會印東西）② 序列埠工具的 DTR、RTS 都不要勾：USB1 的 DTR 接 BOOT0、RTS 接重置，勾了板子會一直重開或進燒錄模式 ③ COM 埠選對 ④ 開好工具再按一次 RST，開機訊息只印一次。",
+      "tags": [
+        "沒輸出",
+        "DTR",
+        "RTS",
+        "COM"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "印出來是亂碼",
+      "a": "兩邊格式不一樣：工具要 115200、8 位元、無同位（None）、1 停止位。剛用 STM32CubeProgrammer 燒錄（Even 同位）後，工具別沿用 Even。還是亂碼就確認 CubeMX 的 HSE 和 PLL ×9 有設（時脈錯了 BRR 就錯）。",
+      "tags": [
+        "亂碼",
+        "鮑率",
+        "同位"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "中文印出來是亂碼",
+      "a": "程式檔是 UTF-8，很多序列埠工具預設不是 UTF-8。printf 只印英文數字最保險；要中文就把工具的編碼改 UTF-8。",
+      "tags": [
+        "中文",
+        "亂碼",
+        "UTF-8"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "打指令沒反應／一直回 unknown",
+      "a": "工具的傳送要帶換行：選「加 CR」或「加 CR+LF」（或「傳送新行」）。指令要小寫、中間一個空白：led 1 on。按倒退鍵修改的字元也會被收進去，打錯就整行重打。",
+      "tags": [
+        "unknown",
+        "沒反應",
+        "換行",
+        "指令"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "收了幾次之後就再也收不到",
+      "a": "發生溢位（ORE）後 HAL 會停止接收。確認 console.c 有 HAL_UART_ErrorCallback 並在裡面重新呼叫 HAL_UART_Receive_IT。",
+      "tags": [
+        "收不到",
+        "ErrorCallback",
+        "ORE"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "開序列埠工具板子就重開或沒反應",
+      "a": "工具把 DTR 或 RTS 拉起來了。USB1 的 RTS 接 NRST、DTR 經電晶體接 BOOT0。用有 DTR/RTS 勾選框的工具（例如 SSCOM、Tera Term 的設定）全部取消。",
+      "tags": [
+        "重開",
+        "DTR",
+        "RTS"
+      ],
+      "where": "wiring"
+    },
+    {
+      "q": "printf 沒換行時字不會出來",
+      "a": "stdout 有緩衝，通常等到 \\n 才送。每行加 \\n，或印完呼叫 fflush(stdout)。",
+      "tags": [
+        "printf",
+        "沒出來",
+        "緩衝"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "編譯說 undefined reference to __io_putchar 或 _write",
+      "a": "console.c 沒加進專案，或 CubeIDE 專案的 Core/Src 沒有 syscalls.c（CubeIDE 新專案會自動產生）。",
+      "tags": [
+        "undefined reference",
+        "__io_putchar",
+        "syscalls"
+      ],
+      "where": "material"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：USART1 經板上 CH340K 接 USB1，同一條 USB 線燒錄和印訊息。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉，再開序列埠工具"
+    ],
+    "links": [
+      {
+        "mcu": "PA9 (USART1_TX)",
+        "to": "CH340K RXD → USB1",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA10 (USART1_RX)",
+        "to": "CH340K TXD ← USB1",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "BOOT0 / NRST",
+        "to": "CH340K DTR / RTS（工具要取消勾選）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "uart",
+        "tx": "PA9",
+        "rx": "PA10",
+        "dev": "CH340K（USB1）",
+        "note": "115200 8N1；DTR→BOOT0、RTS→NRST，序列埠工具兩個都不要勾",
+        "caption": "同一條 USB：燒錄、printf、收指令"
+      },
+      {
+        "type": "button",
+        "pin": "PA0",
+        "pull": "ext",
+        "r": "10kΩ",
+        "name": "K1"
+      },
+      {
+        "type": "button",
+        "pin": "PC13",
+        "pull": "int",
+        "name": "K2"
+      },
+      {
+        "type": "led",
+        "pin": "PB5",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED2",
+        "caption": "心跳燈"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 3 課。CubeMX：Connectivity → USART1 → Mode 選 Asynchronous，115200、8 Bits、None、1；NVIC Settings 勾 USART1 global interrupt（優先權 2）→ GENERATE CODE；放進 console.c、console.h 和新的 app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。燒完先按 Disconnect 釋放 COM 埠，拔掉 J8 跳線。",
+      "開序列埠工具：同一個 COM、115200、8、None、1、流量控制無；DTR、RTS 不勾；傳送設定加換行（CR 或 CR+LF）。",
+      "操作：按 RST 看開機訊息；打 help、led 1 on、time、reg 按 Enter；按 K1/K2 看印出時間。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §27.3.1 p.790（字元格式）、§27.3.3 p.794（接收器）、§27.3.4 p.798（分數鮑率）",
+    "RM0008 Rev21 §27.4 p.816（中斷）、§27.6.1 p.818（SR）、§27.6.2–27.6.3 p.820（DR、BRR）",
+    "stm32f103xe.h：USART_SR_*、USART_CR1_*、USART_BRR_DIV_Mantissa_Pos；stm32f1xx_hal_uart.c HAL_UART_IRQHandler（ORE 為阻斷錯誤）",
+    "stm32f1xx_hal_uart.h：UART_DIV_SAMPLING16、UART_BRR_SAMPLING16（BRR 計算）",
+    "白羊座 DRG ST-2 原理圖 V1.2：USB1 區（CH340K、DTR/RTS 電路）",
+    "本課 模擬測試 結果_L4.txt：9 項全過；驗證紀錄 程式大小"
+  ]
+}

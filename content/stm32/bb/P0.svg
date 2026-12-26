@@ -1,0 +1,161 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='920' height='930' viewBox='0 0 920 930'><rect width='100%' height='100%' fill='white'/><rect x='310' y='90' width='300' height='730' rx='12' fill='#f2f2f2' stroke='#444' stroke-width='1.5'/>
+<rect x='420' y='60' width='80' height='45' rx='4' fill='#bbb' stroke='#555' stroke-width='1.5'/>
+<text x='460.0' y='87.5' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='middle' fill='#222' font-weight="bold">USB</text>
+<text x='460' y='150' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='middle' fill='#222' font-weight="bold">NUCLEO-L432KC</text>
+<text x='460' y='170' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='11' text-anchor='middle' fill='#666' >正面（零件面）朝上</text>
+<text x='460' y='470' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='middle' fill='#666' >板上有 ST-LINK</text>
+<text x='460' y='488' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='middle' fill='#666' >一條 USB 就能燒錄、除錯、</text>
+<text x='460' y='506' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='middle' fill='#666' >印訊息（虛擬 COM）</text>
+<circle cx='330' cy='210' r='7' fill='#e0a800'/>
+<text x='344' y='215' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D1</text>
+<text x='298' y='207' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PA9 ★</text>
+<text x='298' y='225' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#d4a800' >旋鈕 EN2（TIM1_CH2）</text>
+<line x1='302' y1='210' x2='322' y2='210' stroke='#d4a800' stroke-width='3'/>
+<circle cx='330' cy='250' r='7' fill='#e0a800'/>
+<text x='344' y='255' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D0</text>
+<text x='298' y='247' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PA10 ★</text>
+<text x='298' y='265' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#9b3fcf' >Z 相（一般輸出）</text>
+<line x1='302' y1='250' x2='322' y2='250' stroke='#9b3fcf' stroke-width='3'/>
+<circle cx='330' cy='290' r='7' fill='#e0a800'/>
+<text x='344' y='295' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">RST</text>
+<text x='298' y='287' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold"> </text>
+<text x='298' y='305' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#6b6b6b' >不接</text>
+<line x1='302' y1='290' x2='322' y2='290' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='330' cy='330' r='7' fill='#e0a800'/>
+<text x='344' y='335' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">GND</text>
+<text x='298' y='327' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold"> </text>
+<text x='298' y='345' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#222222' >→ GND 軌</text>
+<line x1='302' y1='330' x2='322' y2='330' stroke='#222222' stroke-width='3'/>
+<circle cx='330' cy='370' r='7' fill='#e0a800'/>
+<text x='344' y='375' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D2</text>
+<text x='298' y='367' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PA12 ★</text>
+<text x='298' y='385' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#1f6fd1' >旋鈕按下</text>
+<line x1='302' y1='370' x2='322' y2='370' stroke='#1f6fd1' stroke-width='3'/>
+<circle cx='330' cy='410' r='7' fill='#e0a800'/>
+<text x='344' y='415' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D3</text>
+<text x='298' y='407' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB0 ★</text>
+<text x='298' y='425' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#8a8a8a' >STOP 鍵</text>
+<line x1='302' y1='410' x2='322' y2='410' stroke='#8a8a8a' stroke-width='3'/>
+<circle cx='330' cy='450' r='7' fill='#e0a800'/>
+<text x='344' y='455' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D4</text>
+<text x='298' y='447' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB7 ★</text>
+<text x='298' y='465' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#6b6b6b' >空著（跟 A4 相通）</text>
+<line x1='302' y1='450' x2='322' y2='450' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='330' cy='490' r='7' fill='#e0a800'/>
+<text x='344' y='495' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D5</text>
+<text x='298' y='487' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB6 ★</text>
+<text x='298' y='505' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#6b6b6b' >不要接（跟 A5 相通）</text>
+<line x1='302' y1='490' x2='322' y2='490' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='330' cy='530' r='7' fill='#e0a800'/>
+<text x='344' y='535' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D6</text>
+<text x='298' y='527' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB1 ★</text>
+<text x='298' y='545' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#9b3fcf' >外部輸入 1：啟動</text>
+<line x1='302' y1='530' x2='322' y2='530' stroke='#9b3fcf' stroke-width='3'/>
+<circle cx='330' cy='570' r='7' fill='#e0a800'/>
+<text x='344' y='575' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D7</text>
+<text x='298' y='567' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PC14 </text>
+<text x='298' y='585' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#6b6b6b' >沒接到晶片</text>
+<line x1='302' y1='570' x2='322' y2='570' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='330' cy='610' r='7' fill='#e0a800'/>
+<text x='344' y='615' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D8</text>
+<text x='298' y='607' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PC15 </text>
+<text x='298' y='625' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#6b6b6b' >沒接到晶片</text>
+<line x1='302' y1='610' x2='322' y2='610' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='330' cy='650' r='7' fill='#e0a800'/>
+<text x='344' y='655' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D9</text>
+<text x='298' y='647' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PA8 ★</text>
+<text x='298' y='665' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#1a9a3a' >旋鈕 EN1（TIM1_CH1）</text>
+<line x1='302' y1='650' x2='322' y2='650' stroke='#1a9a3a' stroke-width='3'/>
+<circle cx='330' cy='690' r='7' fill='#e0a800'/>
+<text x='344' y='695' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D10</text>
+<text x='298' y='687' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PA11 ★</text>
+<text x='298' y='705' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#1a9a3a' >LCD CS</text>
+<line x1='302' y1='690' x2='322' y2='690' stroke='#1a9a3a' stroke-width='3'/>
+<circle cx='330' cy='730' r='7' fill='#e0a800'/>
+<text x='344' y='735' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D11</text>
+<text x='298' y='727' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB5 ★</text>
+<text x='298' y='745' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#1f6fd1' >LCD SID（SPI1 MOSI）</text>
+<line x1='302' y1='730' x2='322' y2='730' stroke='#1f6fd1' stroke-width='3'/>
+<circle cx='330' cy='770' r='7' fill='#e0a800'/>
+<text x='344' y='775' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='start' fill='#222' font-weight="bold">D12</text>
+<text x='298' y='767' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='end' fill='#333' font-weight="bold">PB4 ★</text>
+<text x='298' y='785' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='end' fill='#8b5a2b' >外部輸入 2：歸零</text>
+<line x1='302' y1='770' x2='322' y2='770' stroke='#8b5a2b' stroke-width='3'/>
+<circle cx='590' cy='210' r='7' fill='#e0a800'/>
+<text x='576' y='215' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">VIN</text>
+<text x='622' y='207' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='225' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#6b6b6b' >不接</text>
+<line x1='598' y1='210' x2='618' y2='210' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='590' cy='250' r='7' fill='#e0a800'/>
+<text x='576' y='255' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">GND</text>
+<text x='622' y='247' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='265' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#222222' >→ GND 軌</text>
+<line x1='598' y1='250' x2='618' y2='250' stroke='#222222' stroke-width='3'/>
+<circle cx='590' cy='290' r='7' fill='#e0a800'/>
+<text x='576' y='295' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">RST</text>
+<text x='622' y='287' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='305' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#6b6b6b' >不接</text>
+<line x1='598' y1='290' x2='618' y2='290' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='590' cy='330' r='7' fill='#e0a800'/>
+<text x='576' y='335' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">+5V</text>
+<text x='622' y='327' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='345' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#d62728' >→ +5V 軌</text>
+<line x1='598' y1='330' x2='618' y2='330' stroke='#d62728' stroke-width='3'/>
+<circle cx='590' cy='370' r='7' fill='#e0a800'/>
+<text x='576' y='375' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A7</text>
+<text x='622' y='367' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA2 ★</text>
+<text x='622' y='385' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#6b6b6b' >不要接（板上虛擬 COM 用）</text>
+<line x1='598' y1='370' x2='618' y2='370' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='590' cy='410' r='7' fill='#e0a800'/>
+<text x='576' y='415' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A6</text>
+<text x='622' y='407' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA7 ★</text>
+<text x='622' y='425' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#1f6fd1' >595 資料 SER</text>
+<line x1='598' y1='410' x2='618' y2='410' stroke='#1f6fd1' stroke-width='3'/>
+<circle cx='590' cy='450' r='7' fill='#e0a800'/>
+<text x='576' y='455' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A5</text>
+<text x='622' y='447' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA6 ★</text>
+<text x='622' y='465' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#1a9a3a' >燈環（TIM16_CH1）</text>
+<line x1='598' y1='450' x2='618' y2='450' stroke='#1a9a3a' stroke-width='3'/>
+<circle cx='590' cy='490' r='7' fill='#e0a800'/>
+<text x='576' y='495' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A4</text>
+<text x='622' y='487' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA5 </text>
+<text x='622' y='505' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#6b6b6b' >空著（跟 D4 相通）</text>
+<line x1='598' y1='490' x2='618' y2='490' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='590' cy='530' r='7' fill='#e0a800'/>
+<text x='576' y='535' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A3</text>
+<text x='622' y='527' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA4 </text>
+<text x='622' y='545' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#d4a800' >595 時脈 SRCLK</text>
+<line x1='598' y1='530' x2='618' y2='530' stroke='#d4a800' stroke-width='3'/>
+<circle cx='590' cy='570' r='7' fill='#e0a800'/>
+<text x='576' y='575' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A2</text>
+<text x='622' y='567' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA3 </text>
+<text x='622' y='585' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#1a9a3a' >595 鎖存 RCLK</text>
+<line x1='598' y1='570' x2='618' y2='570' stroke='#1a9a3a' stroke-width='3'/>
+<circle cx='590' cy='610' r='7' fill='#e0a800'/>
+<text x='576' y='615' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A1</text>
+<text x='622' y='607' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA1 ★</text>
+<text x='622' y='625' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#d4a800' >B 相（TIM2_CH2）</text>
+<line x1='598' y1='610' x2='618' y2='610' stroke='#d4a800' stroke-width='3'/>
+<circle cx='590' cy='650' r='7' fill='#e0a800'/>
+<text x='576' y='655' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">A0</text>
+<text x='622' y='647' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PA0 ★</text>
+<text x='622' y='665' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#1a9a3a' >A 相（TIM2_CH1）</text>
+<line x1='598' y1='650' x2='618' y2='650' stroke='#1a9a3a' stroke-width='3'/>
+<circle cx='590' cy='690' r='7' fill='#e0a800'/>
+<text x='576' y='695' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">AREF</text>
+<text x='622' y='687' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='705' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#6b6b6b' >不接</text>
+<line x1='598' y1='690' x2='618' y2='690' stroke='#6b6b6b' stroke-width='3'/>
+<circle cx='590' cy='730' r='7' fill='#e0a800'/>
+<text x='576' y='735' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">+3V3</text>
+<text x='622' y='727' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold"> </text>
+<text x='622' y='745' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#ff8c00' >→ +3.3V 軌</text>
+<line x1='598' y1='730' x2='618' y2='730' stroke='#ff8c00' stroke-width='3'/>
+<circle cx='590' cy='770' r='7' fill='#e0a800'/>
+<text x='576' y='775' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='15' text-anchor='end' fill='#222' font-weight="bold">D13</text>
+<text x='622' y='767' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='14' text-anchor='start' fill='#333' font-weight="bold">PB3 ★</text>
+<text x='622' y='785' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#d4a800' >LCD SCLK（SPI1 SCK），板上綠燈 LD3</text>
+<line x1='598' y1='770' x2='618' y2='770' stroke='#d4a800' stroke-width='3'/>
+<text x='20' y='870' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='start' fill='#a00' >★＝5V 容忍腳。PA3、PA4、PA5（A2、A3、A4）不是，不能碰到 5V。24V 永遠不能直接碰任何一腳。</text>
+<text x='20' y='894' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='start' fill='#555' >灰色＝不要接或用不到：D4 和 A4、D5 和 A5 在板子背面用焊錫跳線（SB18、SB16）連在一起；</text>
+<text x='20' y='912' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='start' fill='#555' >D7、D8 預設沒接到晶片；A7 給虛擬 COM。</text></svg>

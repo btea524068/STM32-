@@ -1,0 +1,340 @@
+{
+ "id": "s03-L6",
+ "minutes": 90,
+ "goal": "懂 MQTT 封包長度怎麼編、QoS1 為什麼會重複、Clean Session 與保留訊息的副作用，能設計安全的主題與指令，並把連線失敗原因查出來。",
+ "deep": [
+  {
+   "h": "剩餘長度：一個位元組只用 7 位元",
+   "body": "每個 MQTT 封包第 1 個位元組是「類型×16＋旗標」，第 2 個起是 **剩餘長度**（後面還有幾個位元組），用變長編碼：每個位元組低 7 位元放數字，最高位元 = 1 表示「後面還有」。127 以內 1 個位元組；128 → `80 01`；321 → 321 = 2×128＋65 → `C1 02`（0x41|0x80、2）。最多 4 個位元組（約 256 MB）。\n本課 status：主題 `h563-01/status` 14 個字（前面再加 2 位元組長度）＋JSON 約 90 位元組，剩餘長度約 106 < 128，所以固定標頭只有 2 個位元組 `30 6A` 這一類。QoS0 的 PUBLISH 沒有封包編號；改成 QoS1（改改看第 3 題）會多 2 個位元組的 **封包編號**，對方回 PUBACK 時帶同一個編號配對。JSON 欄位越多越長，超過 127 就變 2 個位元組長度——自己寫解析器時最常在這裡出錯。",
+   "plc": "像通訊協定裡的「資料長度」欄，只是長度本身也是可變長度。",
+   "src": "OASIS MQTT 3.1.1 §2.2（固定標頭、剩餘長度；章節號未核對）；stm32-mw-netxduo addons/mqtt nxd_mqtt_client.h 第 180–228 行"
+  },
+  {
+   "h": "QoS1 是「至少一次」：toggle 指令會出事",
+   "body": "QoS1 的流程：送方帶封包編號送 PUBLISH，收方回 PUBACK；送方逾時沒收到 PUBACK 就 **重送**（DUP 旗標 = 1）。如果其實第一次有收到、只是 PUBACK 掉了，收方就會 **收到兩次**。NetX 的 MQTT 用戶端收到 QoS1 會自動回 PUBACK（nxd_mqtt_client.c `_nxd_mqtt_process_publish`），不會幫你去掉重複。\n所以指令要設計成 **冪等**（做一次跟做兩次結果一樣）：`cmd/ld2 = 1`、`= 0` 是冪等的，重複收到沒差；`toggle` 不是，收兩次就等於沒動。機台上重要的動作（啟動、清計數）請用「設定成某個狀態」而不是「切換」，或在內容帶流水號讓設備自己擋掉重複。",
+   "plc": "像 PLC 收到通訊命令用 SET/RST（狀態）比用 ALT（交替）安全：重送也不會出錯。",
+   "src": "OASIS MQTT 3.1.1 §3.3、§4.3（章節號未核對）；nxd_mqtt_client.c _nxd_mqtt_process_publish（MQTT_CONTROL_PACKET_TYPE_PUBACK）；專案 mqtt_pub.c MqttPub_ParseCmd"
+  },
+  {
+   "h": "Clean Session＝1：離線時的指令會不見；保留指令很危險",
+   "body": "本課連線時 `CLEAN_SESSION` = 1，CONNECT 旗標 `0x2E` = bit1 Clean Session＋bit2 遺囑＋bit3 遺囑 QoS1＋bit5 遺囑保留（nxd_mqtt_client.h 第 183–191 行）。Clean Session 的意思是：代理 **不幫你保存** 訂閱和離線期間的 QoS1 訊息。板子斷線那 30 秒裡別人發的 `cmd/ld1`，重連後收不到——這對機台反而安全（不會回來突然執行一堆舊指令）。\n**保留（Retain）** 是另一回事：代理永遠記住這個主題的最後一筆，任何人一訂閱就送。online/offline、最新狀態適合保留；**指令千萬不要保留**，否則每次板子重新連線訂閱 `cmd/#`，代理就把那筆舊指令再送一次（toggle 會一直切換）。不小心保留了，要對同一主題發一筆「保留＋空內容」才會清掉。",
+   "plc": "保留訊息像 PLC 的停電保持（L 繼電器）：狀態值適合，動作命令不適合。",
+   "src": "nxd_mqtt_client.h MQTT_CONNECT_FLAGS_*（第 183–191 行）、MQTT_PUBLISH_RETAIN；專案 mqtt_pub_nx.c try_connect；OASIS MQTT 3.1.1 §3.1、§3.3（章節號未核對）"
+  },
+  {
+   "h": "誰在收、誰在等：NetX MQTT 的兩條執行緒與斷線偵測",
+   "body": "`nxd_mqtt_client_create()` 會建立 NetX 自己的 MQTT 執行緒（本課優先權 12、堆疊 4096），它負責收 TCP、回 PUBACK、送 PINGREQ，收到的 PUBLISH 先排在用戶端裡；本課的「mqtt app」執行緒（13）每 10 ms 用 `nxd_mqtt_client_message_get()` 拿出來解析。所以指令最慢延遲約 10 ms＋網路。\n斷線偵測有兩邊：**代理端** 超過 Keep Alive 的 1.5 倍沒收到任何封包就發遺囑；**板子端** 送出 PINGREQ 後超過 `NXD_MQTT_PING_TIMEOUT_DELAY`（預設 1 秒）沒收到 PINGRESP，NetX 就斷線並呼叫 disconnect_notify（本課 on_disconnect 設 s_lost），狀態機回 IDLE、3 秒後重連。也就是 NAS 重開時，板子最慢約 Keep Alive（30 s）＋1 s 才發現。",
+   "plc": "像 PLC 的通訊看門狗：兩端各自計時，誰超時誰就判斷對方斷線。",
+   "src": "stm32-mw-netxduo addons/mqtt nxd_mqtt_client.h（NXD_MQTT_KEEPALIVE_TIMER_RATE、NXD_MQTT_PING_TIMEOUT_DELAY）、nxd_mqtt_client.c；專案 mqtt_pub_nx.h、mqtt_pub_nx.c"
+  }
+ ],
+ "why": [
+  {
+   "title": "try_connect：先放遺囑、再連、連上馬上報到",
+   "file": "Core/Src/mqtt_pub_nx.c",
+   "code": "  (void)MqttPub_Topic(will_topic, sizeof(will_topic), s_cfg->dev, MQTT_LEAF_ONLINE);\n  nxd_mqtt_client_will_message_set(&s_client, (UCHAR *)will_topic, strlen(will_topic),\n                                   (UCHAR *)will_msg, strlen(will_msg), RETAIN_YES, QOS1);\n  st = nxd_mqtt_client_connect(&s_client, &broker, s_cfg->port, s_cfg->keepalive_s, CLEAN_SESSION, 5U * NX_IP_PERIODIC_RATE);\n  if (st != NXD_MQTT_SUCCESS)\n  {\n    return false;\n  }\n  s_lost = false;\n  nxd_mqtt_client_publish(&s_client, will_topic, strlen(will_topic), (CHAR *)hello_msg, strlen(hello_msg), RETAIN_YES, QOS1, NX_IP_PERIODIC_RATE);\n  (void)MqttPub_Topic(s_topic, sizeof(s_topic), s_cfg->dev, MQTT_LEAF_CMD_ALL);\n  nxd_mqtt_client_subscribe(&s_client, s_topic, strlen(s_topic), QOS1);",
+   "notes": [
+    "① 遺囑一定要在 connect 之前設：它是 CONNECT 封包的一部分，連上之後就不能改。",
+    "② 連上第一件事：在同一個主題發 online（保留、QoS1），把代理記著的 offline 蓋掉。",
+    "③ 每次重連都要重新 subscribe：Clean Session = 1，代理不記得你上次訂了什麼。",
+    "④ connect 最多等 5 秒；連不上 try_connect 回 false，狀態機睡 3 秒再試（改改看第 1 題把原因印出來）。"
+   ]
+  },
+  {
+   "title": "drain_messages：一次把排隊的訊息拿光",
+   "file": "Core/Src/mqtt_pub_nx.c",
+   "code": "static void drain_messages(void)\n{\n  UINT tlen;\n  UINT mlen;\n  MqttCmd cmd;\n\n  while (nxd_mqtt_client_message_get(&s_client, s_rx_topic, sizeof(s_rx_topic), &tlen, s_rx_msg, sizeof(s_rx_msg), &mlen) == NXD_MQTT_SUCCESS)\n  {\n    if (MqttPub_ParseCmd(s_cfg->dev, (const char *)s_rx_topic, tlen, (const char *)s_rx_msg, mlen, &cmd))\n    {\n      s_cfg->on_cmd(&cmd);\n    }\n  }\n}",
+   "notes": [
+    "① while：10 ms 內可能進來好幾筆，全部處理完再回去睡。",
+    "② 解析（主題比對、1/0/on/off/toggle）在 mqtt_pub.c，純 C 可以在電腦上測；這裡只負責收。",
+    "③ 不認得的主題或內容直接丟掉，不回錯誤——MQTT 沒有「回應」這回事，要回報就另外發一個主題。"
+   ]
+  },
+  {
+   "title": "on_cmd：指令只改資料表，燈由掃描去點",
+   "file": "Core/Src/app.c",
+   "code": "static void on_cmd(const MqttCmd *cmd)\n{\n  uint16_t bit = (uint16_t)(1U << cmd->led);\n\n  Mc_Lock();\n  if (cmd->action == MQTT_ACT_ON)\n  {\n    g_mc.led_cmd |= bit;\n  }\n  else if (cmd->action == MQTT_ACT_OFF)\n  {\n    g_mc.led_cmd &= (uint16_t)~bit;\n  }\n  else\n  {\n    g_mc.led_cmd ^= bit;\n  }\n  Mc_Unlock();\n}",
+   "notes": [
+    "① MQTT 執行緒不直接碰 GPIO，只改 g_mc.led_cmd；logic 執行緒每 10 ms 把它寫到 LED——跟 Modbus、網頁是同一個做法。",
+    "② 上鎖：logic 和網頁也會改 led_cmd。",
+    "③ toggle 用 XOR（^=）：收到兩次就等於沒動，這就是 deep 說的 QoS1 重複問題。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "代理伺服器換 IP（例如改用電腦上的 Mosquitto）",
+   "how": "app.c 的 BROKER_IP 改成那台的 IP；第 7 課之後也可以在網頁上改"
+  },
+  {
+   "want": "多台設備",
+   "how": "app.c 的 DEVICE_ID 每台不同（例如 h563-02）；主題和 client id 都用它，同名會互踢"
+  },
+  {
+   "want": "發布間隔改 5 秒",
+   "how": "app.c 的 PUBLISH_MS 改 5000U"
+  },
+  {
+   "want": "代理要帳號密碼",
+   "how": "mqtt_pub_nx.c 的 try_connect 在 connect 前呼叫 nxd_mqtt_client_login_set(&s_client, 帳號, 長度, 密碼, 長度)；Mosquitto 加 password_file、allow_anonymous false"
+  },
+  {
+   "want": "加一個指令（例如 cmd/run）",
+   "how": "mqtt_pub.h 加動作常數、mqtt_pub.c 的 MqttPub_ParseCmd 認主題、app.c 的 on_cmd 處理；指令設計成「設定狀態」（1/0）不要用切換"
+  }
+ ],
+ "tries": [
+  {
+   "q": "連不上代理時，序列埠完全沒訊息。把 nxd_mqtt_client_connect 的回傳碼印出來。",
+   "hint": "try_connect 裡 connect 失敗只 return false；回傳碼的意思在 nxd_mqtt_client.h（0x100xx）。",
+   "answer": "失敗時 printf 回傳碼。對照 nxd_mqtt_client.h：0x10005 NXD_MQTT_CONNECT_FAILURE（TCP 連不上：IP、埠、Mosquitto 沒 listen）、0x10085 NXD_MQTT_ERROR_NOT_AUTHORIZED（代理拒絕匿名）、0x10082 識別碼被拒。",
+   "answer_code": "/* Core/Src/mqtt_pub_nx.c：include 區加一行；try_connect 裡 connect 那段改成（順序同下） */\n#include <string.h>\n#include <stdio.h>                                 /* 新增：印回傳碼 */\n  st = nxd_mqtt_client_connect(&s_client, &broker, s_cfg->port, s_cfg->keepalive_s, CLEAN_SESSION, 5U * NX_IP_PERIODIC_RATE);\n  if (st != NXD_MQTT_SUCCESS)\n  {\n    printf(\"MQTT connect fail 0x%05X\\r\\n\", st);   /* 對照 nxd_mqtt_client.h：0x10005 連不上、0x10085 未授權… */\n    return false;\n  }"
+  },
+  {
+   "q": "JSON 多一個欄位 btnc（B1 按下次數），發布間隔改 5 秒。",
+   "hint": "要改三個地方：MqttStatus 結構、MqttPub_StatusJson 的格式字串與參數、app.c make_status 填值。",
+   "answer": "結構加 btn_count、snprintf 格式最後加 ,\"btnc\":%u 並多一個參數、make_status 填 g_mc.btn_count、PUBLISH_MS 改 5000U。MQTT Explorer 看到 status 每 5 秒一筆、多一個 btnc。",
+   "answer_code": "/* mqtt_pub.h 結構；mqtt_pub.c 格式字串和參數那兩行；app.c make_status 與 PUBLISH_MS（順序同下） */\n  uint32_t up_s;           /* 開機秒數 */\n  uint16_t btn_count;      /* 新增：B1 按下次數 */\n\"{\\\"id\\\":\\\"%s\\\",\\\"seq\\\":%lu,\\\"cnt\\\":%u,\\\"run\\\":%u,\\\"btn\\\":%u,\\\"led\\\":%u,\\\"temp\\\":%s%d.%d,\\\"up\\\":%lu,\\\"btnc\\\":%u}\",\n(unsigned)s->led, sign, t / 10, t % 10, (unsigned long)s->up_s, (unsigned)s->btn_count);\n  st.up_s = g_mc.run_sec;\n  st.btn_count = g_mc.btn_count;\n#define PUBLISH_MS      5000U      /* 改：每 5 秒發一次 */"
+  },
+  {
+   "q": "讓看板一打開就有最新狀態，並且斷線更快被發現：status 改成保留＋QoS1，Keep Alive 改 10 秒。",
+   "hint": "保留和 QoS 是 publish 的參數；Keep Alive 在 app.c 的常數。",
+   "answer": "status 用 RETAIN_YES、QOS1：MQTT Explorer 重新連線馬上看到最後一筆。Keep Alive 10 秒 → 拔線後最慢約 15 秒發 offline。代價：每秒多一個 PUBACK、多一點流量。",
+   "answer_code": "/* app.c KEEPALIVE_S；mqtt_pub_nx.c CONNECTED 狀態裡 publish 那行的條件改成（順序同下） */\n#define KEEPALIVE_S     10U        /* 改：10 秒 → 代理最慢 15 秒發遺囑 */\n(nxd_mqtt_client_publish(&s_client, s_topic, strlen(s_topic), s_msg, (UINT)n, RETAIN_YES, QOS1, NX_IP_PERIODIC_RATE) == NXD_MQTT_SUCCESS)"
+  }
+ ],
+ "checks": [
+  "NAS 上 Mosquitto 執行中，MQTT Explorer（Host 192.168.3.10、Port 1883）連得上",
+  "序列埠印 IP 192.168.3.100 ready 和 MQTT client -> 192.168.3.10:1883",
+  "MQTT Explorer 看到 h563-01/online = online（有保留標記）",
+  "h563-01/status 每秒一筆，seq 每次 +1",
+  "發布 h563-01/cmd/ld2 內容 1 → LD2 黃燈亮；發 0 → 滅",
+  "拔板子網路線約 45 秒後 h563-01/online 變 offline；插回後變 online"
+ ],
+ "faq": [
+  {
+   "q": "MQTT 連不上 NAS",
+   "a": "依序：1) 電腦 ping 192.168.3.10 通不通（NAS 要跟板子同網段）。2) MQTT Explorer 從電腦連 192.168.3.10:1883 能不能連——不能就是 NAS 這邊的問題。3) mosquitto.conf 要有 listener 1883（Mosquitto 2.x 沒寫只聽本機）。4) Container Manager 埠對應 1883→1883；DSM 防火牆有開就放行 1883。5) 做改改看第 1 題看回傳碼。",
+   "tags": [
+    "MQTT",
+    "連不上",
+    "NAS",
+    "Mosquitto",
+    "1883"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "回傳碼 0x10085 或 MQTT Explorer 說 Not authorized",
+   "a": "代理拒絕匿名：mosquitto.conf 的 allow_anonymous 是 false 或有 password_file。內網測試可改 true；要帳密就在板子用 nxd_mqtt_client_login_set()。",
+   "tags": [
+    "未授權",
+    "0x10085",
+    "帳號密碼"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "一連上就被踢掉，一直重連",
+   "a": "有兩個用戶端用同一個 client id（例如兩塊板子都是 h563-01，或 MQTT Explorer 也設成 h563-01），代理會踢掉先連的。每台 DEVICE_ID 不一樣。",
+   "tags": [
+    "被踢",
+    "client id",
+    "重連"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "發指令沒反應",
+   "a": "MQTT Explorer 確認真的發到 h563-01/cmd/ld1～ld3（大小寫、開頭不要 /、不要多空白），內容只能 1、0、on、off、toggle。發布時格式選 raw/文字，不要選 JSON 加引號。",
+   "tags": [
+    "指令",
+    "沒反應",
+    "主題"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "每次板子重開，LED 就自己動一下",
+   "a": "你對 cmd 主題發了「保留」訊息：每次重新訂閱代理都會再送一次。對同一主題發一筆保留＋空內容清掉，之後發指令不要勾 retain。",
+   "tags": [
+    "保留",
+    "retain",
+    "自己動"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "status 偶爾少一筆",
+   "a": "status 用 QoS0：網路掉包不重送屬正常，看 seq 跳號就知道掉幾筆。要可靠就改 QoS1（改改看第 3 題）。",
+   "tags": [
+    "掉資料",
+    "QoS0",
+    "seq"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "拔線很久 online 還是 online",
+   "a": "代理要等 Keep Alive×1.5（本課 45 秒）才發遺囑。要更快就把 KEEPALIVE_S 改小（10 秒 → 15 秒）。正常斷線（送 DISCONNECT）不會發遺囑。",
+   "tags": [
+    "遺囑",
+    "offline",
+    "keepalive"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "NAS IP 跟電腦撞號",
+   "a": "舊教材第 3 課叫電腦設 192.168.3.10，但本課 NAS 也是 .10。電腦改 192.168.3.20。",
+   "tags": [
+    "撞號",
+    "IP",
+    "192.168.3.10"
+   ],
+   "where": "wiring"
+  }
+ ],
+ "wiring": {
+  "summary": "板子、NAS（Mosquitto，192.168.3.10）、電腦接同一台交換器或家用路由器的 LAN 口；全部 192.168.3.x，JP6 ON。",
+  "jumpers": [
+   "JP6：插著（ON）"
+  ],
+  "links": [
+   {
+    "mcu": "RJ45 CN14",
+    "to": "網路線 → 電腦網卡、交換器，或 FX5U 內建乙太網口",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA1 / PA2 / PA7 / PC1 / PC4 / PC5 / PB15 / PG11 / PG13",
+    "to": "LAN8742A（RMII，板上已接）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "（NAS LAN 口）",
+    "to": "交換器，NAS 固定 IP 192.168.3.10，Mosquitto 埠 1883",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A PHY → RJ45 CN14",
+    "note": "RMII，PHY 用 25 MHz 晶振並送 50 MHz REF_CLK 給 PA1；JP6 要 ON",
+    "caption": "UM3115 §11.7 p.24、§13.3 p.30"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA1",
+      "b": "REF_CLK 50 MHz（PHY → MCU）",
+      "note": ""
+     },
+     {
+      "a": "PA2 / PC1",
+      "b": "MDIO / MDC（讀寫 PHY 暫存器）",
+      "note": ""
+     },
+     {
+      "a": "PA7",
+      "b": "CRS_DV",
+      "note": ""
+     },
+     {
+      "a": "PC4 / PC5",
+      "b": "RXD0 / RXD1",
+      "note": ""
+     },
+     {
+      "a": "PG11",
+      "b": "TX_EN",
+      "note": ""
+     },
+     {
+      "a": "PG13 / PB15",
+      "b": "TXD0 / TXD1",
+      "note": ""
+     }
+    ],
+    "caption": "RMII 9 支腳（AF11，板上已接好，不用動）"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1（cmd/ld1）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2（cmd/ld2）"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3（cmd/ld3）"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "按一下切換運轉，status 的 run 跟著變"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "網路線",
+    "spec": "Cat5e 以上 RJ45",
+    "qty": 3,
+    "note": "板子、NAS、電腦各一條到交換器"
+   },
+   {
+    "name": "交換器",
+    "spec": "一般 5 口 10/100/1000",
+    "qty": 1,
+    "note": "家裡路由器的 LAN 口也可以，但網段要是 192.168.3.x"
+   }
+  ],
+  "operate": [
+   "板子、NAS、電腦都接同一台交換器；NAS 在 DSM 控制台 → 網路 → 網路介面 設固定 IP 192.168.3.10",
+   "電腦設固定 IP（Windows）：控制台 → 網路和共用中心 → 變更介面卡設定 → 有線的「乙太網路」按右鍵 → 內容 → 點「網際網路通訊協定第 4 版 (TCP/IPv4)」→ 內容 → 選「使用下列的 IP 位址」",
+   "IP 位址 192.168.3.20、子網路遮罩 255.255.255.0、預設閘道留空白 → 確定。（第 6 課 NAS 用 192.168.3.10、FX5U 是 192.168.3.250、板子是 192.168.3.100，電腦不要跟它們撞號）",
+   "打開「命令提示字元」打 ipconfig，確認乙太網路卡顯示 192.168.3.20；用完要上網時改回「自動取得 IP 位址」",
+   "Mosquitto：照舊教材在 Container Manager 跑 eclipse-mosquitto，mosquitto.conf 要有 listener 1883、allow_anonymous true",
+   "MQTT Explorer：Host 192.168.3.10、Port 1883 → CONNECT，左邊樹狀圖展開 h563-01 看 status、online",
+   "發指令：MQTT Explorer 右邊 Publish，Topic 填 h563-01/cmd/ld2、內容 1、格式 raw → PUBLISH",
+   "指令列（有裝 Mosquitto 的電腦）：mosquitto_sub -h 192.168.3.10 -t \"h563-01/#\" -v",
+   "Wireshark：顯示篩選 mqtt"
+  ]
+ },
+ "sources": [
+  "stm32-mw-netxduo addons/mqtt：nxd_mqtt_client.h 第 180–228 行（封包類型、CONNECT/PUBLISH 旗標）、第 484–512 行（API）、回傳碼 0x100xx；nxd_mqtt_client.c",
+  "OASIS MQTT Version 3.1.1 §2.2、§3.1、§3.3、§3.8（章節號未核對）",
+  "Eclipse Mosquitto mosquitto.conf 說明（listener、allow_anonymous）",
+  "專案 mqtt_pub.c/.h、mqtt_pub_nx.c/.h、app.c"
+ ]
+}

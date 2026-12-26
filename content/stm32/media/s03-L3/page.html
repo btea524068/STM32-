@@ -1,0 +1,271 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 3 課　乙太網入門：DHCP 拿 IP、電腦 ping 得到</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.svgbox text{font-family:"Noto Sans TC",sans-serif}.hexd span{padding:1px 2px;border-radius:3px;cursor:pointer}.hexd span.on{background:var(--y);color:#111}.lay{border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer;border:2px solid transparent}.lay.on{border-color:var(--y)}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI（STM32H563ZIT6） · 第 3 課</div><h1>第 3 課　乙太網入門：DHCP 拿 IP、電腦 ping 得到</h1><div class="goal"><span>做出：插網線自動拿 IP（拿不到改 192.168.3.100）、ping 得到、拔插偵測、燈號顯示狀態</span><span>學會：RMII／PHY／MAC／DMA 描述子、MDIO、IP／遮罩／閘道、ARP、ICMP、DHCP、Wireshark</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#use">能幹嘛</a><a href="#hw">硬體路徑</a><a href="#mdio">MDIO</a><a href="#dma">DMA</a><a href="#onion">封包洋蔥</a><a href="#arp">ARP</a><a href="#dhcp">DHCP</a><a href="#ip">網段</a><a href="#dbg">除錯</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="use"><h2><span class="n">★</span>這個乙太網口能幹嘛？</h2>
+<p>板子插上網路線，就是一台<b>工業網路設備</b>。本課先把「線通、拿到 IP、ping 得到」打底，後面每一課都蓋在這上面：</p><div class="row"><div class="col card" style="flex:1 1 300px"><b class="y">Modbus TCP 從站</b><br>PLC、人機（GOT／威綸）直接讀寫板子的暫存器，不用拉 RS485<br><span class="m">紙箱：黏箱機計數、堆疊機層數給中控；鋼鐵：沖床次數、送料長度</span><br><span class="b">→ 03 第 4 課</span></div><div class="col card" style="flex:1 1 300px"><b class="y">SLMP（三菱 MC 3E 框）</b><br>板子主動讀寫 FX5U／iQ-R 的 D、M 暫存器，PLC 程式不用改<br><span class="m">把舊機台 PLC 的 D 值抓出來做紀錄、改設定</span><br><span class="b">→ 03 第 5 課</span></div><div class="col card" style="flex:1 1 300px"><b class="y">MQTT 上雲／上 NAS</b><br>每秒丟一筆「速度、產量、異常」到伺服器 → 手機看板、OEE<br><span class="m">整廠多台印刷機、瓦楞紙機狀態一頁看完</span><br><span class="b">→ 03 第 6 課</span></div><div class="col card" style="flex:1 1 300px"><b class="y">內建網頁設定頁</b><br>手機或電腦打 IP 就能改參數，不用另外寫上位機<br><span class="m">移工操作員也看得懂的大按鈕設定頁</span><br><span class="b">→ 03 第 7 課</span></div><div class="col card" style="flex:1 1 300px"><b class="y">網路遠端更新韌體</b><br>不用到現場插 USB，遠端換新程式<br><span class="m">出差少跑一趟彰化、雲林</span><br><span class="b">→ 03 第 8 課</span></div><div class="col card" style="flex:1 1 300px"><b class="y">RS485 ↔ 乙太網閘道器</b><br>把變頻器（FR-E800 Modbus RTU）、溫控表接上網路<br><span class="m">舊設備沒有網路口也能上看板</span><br><span class="b">→ 04 大型專案</span></div><div class="col card" style="flex:1 1 300px"><b class="y">NTP 網路校時</b><br>生產紀錄有正確時間戳記（NetX 有 SNTP 用戶端，官方範例 Nx_SNTP_Client）<br><span class="m">停機、換單時間精準到秒</span><br><span class="b">→ 04</span></div><div class="col card" style="flex:1 1 300px"><b class="y">UDP 廣播找裝置／UDP 日誌</b><br>一按就找到網段裡所有板子和它們的 IP；除錯訊息用網路送，不用拉長序列埠線<br><span class="m">裝機時不知道 IP 也找得到</span><br><span class="b">→ 04</span></div></div>
+<div class="warn">做不到的：EtherCAT、CC-Link IE、PROFINET IRT 這種<b>即時工業乙太網從站</b>要專用晶片（例如 ET1100），這塊板子的一般乙太網做不了；它適合「讀資料、改設定、上看板」這一層，不適合取代伺服同步那一層。</div></section>
+
+<section id="hw"><h2><span class="n">1</span>從晶片到網路線：七層蛋糕</h2><div id="ly"></div>
+<svg viewBox="0 0 1000 300" class="svgbox"><g font-size="14">
+<rect x="20" y="20" width="250" height="260" rx="12" fill="#2b333b" stroke="#4b5a68"/><text x="145" y="46" fill="#e9ecef" text-anchor="middle">STM32H563（MAC＋DMA）</text>
+<rect x="700" y="20" width="200" height="260" rx="12" fill="#2b333b" stroke="#4b5a68"/><text x="800" y="46" fill="#e9ecef" text-anchor="middle">LAN8742A（PHY）</text><text x="800" y="270" fill="#9aa5ae" text-anchor="middle" font-size="12">25 MHz 晶振</text>
+<rect x="930" y="110" width="60" height="80" rx="6" fill="#3a4148"/><text x="960" y="155" fill="#e9ecef" text-anchor="middle" font-size="12">RJ45</text>
+<line x1="270" y1="70" x2="700" y2="70" stroke="#ffd84a" stroke-width="3"/><text x="280" y="66" fill="#ffd84a" font-size="12">PA1</text><text x="485" y="66" fill="#e9ecef" text-anchor="middle" font-size="12">REF_CLK 50 MHz</text><text x="690" y="66" fill="#9aa5ae" text-anchor="end" font-size="11">← PHY 給</text><line x1="270" y1="94" x2="700" y2="94" stroke="#4cc27a" stroke-width="3"/><text x="280" y="90" fill="#4cc27a" font-size="12">PG11</text><text x="485" y="90" fill="#e9ecef" text-anchor="middle" font-size="12">TX_EN</text><text x="690" y="90" fill="#9aa5ae" text-anchor="end" font-size="11">→</text><line x1="270" y1="118" x2="700" y2="118" stroke="#4cc27a" stroke-width="3"/><text x="280" y="114" fill="#4cc27a" font-size="12">PG13</text><text x="485" y="114" fill="#e9ecef" text-anchor="middle" font-size="12">TXD0</text><text x="690" y="114" fill="#9aa5ae" text-anchor="end" font-size="11">→</text><line x1="270" y1="142" x2="700" y2="142" stroke="#4cc27a" stroke-width="3"/><text x="280" y="138" fill="#4cc27a" font-size="12">PB15</text><text x="485" y="138" fill="#e9ecef" text-anchor="middle" font-size="12">TXD1</text><text x="690" y="138" fill="#9aa5ae" text-anchor="end" font-size="11">→</text><line x1="270" y1="166" x2="700" y2="166" stroke="#7fd0ff" stroke-width="3"/><text x="280" y="162" fill="#7fd0ff" font-size="12">PA7</text><text x="485" y="162" fill="#e9ecef" text-anchor="middle" font-size="12">CRS_DV</text><text x="690" y="162" fill="#9aa5ae" text-anchor="end" font-size="11">←</text><line x1="270" y1="190" x2="700" y2="190" stroke="#7fd0ff" stroke-width="3"/><text x="280" y="186" fill="#7fd0ff" font-size="12">PC4</text><text x="485" y="186" fill="#e9ecef" text-anchor="middle" font-size="12">RXD0</text><text x="690" y="186" fill="#9aa5ae" text-anchor="end" font-size="11">←</text><line x1="270" y1="214" x2="700" y2="214" stroke="#7fd0ff" stroke-width="3"/><text x="280" y="210" fill="#7fd0ff" font-size="12">PC5</text><text x="485" y="210" fill="#e9ecef" text-anchor="middle" font-size="12">RXD1</text><text x="690" y="210" fill="#9aa5ae" text-anchor="end" font-size="11">←</text><line x1="270" y1="238" x2="700" y2="238" stroke="#ffa94d" stroke-width="3"/><text x="280" y="234" fill="#ffa94d" font-size="12">PC1</text><text x="485" y="234" fill="#e9ecef" text-anchor="middle" font-size="12">MDC 管理時脈</text><text x="690" y="234" fill="#9aa5ae" text-anchor="end" font-size="11">→</text><line x1="270" y1="262" x2="700" y2="262" stroke="#ffa94d" stroke-width="3"/><text x="280" y="258" fill="#ffa94d" font-size="12">PA2</text><text x="485" y="258" fill="#e9ecef" text-anchor="middle" font-size="12">MDIO 管理資料</text><text x="690" y="258" fill="#9aa5ae" text-anchor="end" font-size="11">↔</text>
+</g></svg>
+<div class="tip"><b>RMII</b>：每 20 ns（50 MHz）送 2 位元 → 100 Mbps；10 Mbps 時同樣 50 MHz 但每個位元重複 10 次。<b>MAC</b> 在 STM32 裡（組框、MAC 位址過濾、檢查碼硬體算），<b>PHY</b> 是外面那顆（類比訊號、自動協商）。50 MHz REF_CLK 是 PHY 用 25 MHz 晶振倍頻給 STM32 的（UM3115 §13.3）。</div></section>
+
+<section id="mdio"><h2><span class="n">2</span>MDIO：怎麼跟 PHY「講話」</h2>
+<div class="row"><div class="col"><select id="mop" onchange="mdio()"><option value="r">讀</option><option value="w">寫</option></select>
+PHY 位址 <select id="mad" onchange="mdio()"><option>0</option><option>1</option></select>
+暫存器 <select id="mrg" onchange="mdio()"><option value="0">0 BCR</option><option value="1">1 BSR</option><option value="2">2 ID1</option><option value="3">3 ID2</option><option value="31">31 PHYSCSR</option></select>
+資料(16 進位) <input id="mval" value="782D" size="6" oninput="mdio()"><div id="mf"></div><p class="m" id="mt"></p></div>
+<div class="col"><h3>解讀 BSR（暫存器 1）：輸入讀到的值</h3><input id="bv" value="782D" size="6" oninput="bsr()"><table id="bd"></table></div></div>
+<div class="tip"><b>除錯第一步</b>：讀 ID1/ID2，得到 0x0007／0xC13x 表示 MDIO 線、PHY 位址、PHY 電源都對（本課按 <b>i</b> 會印）。讀到 0xFFFF = 沒有人回答（位址錯、PHY 沒電、JP6 沒插）。</div>
+<h3>net_app.c：讀 PHY 暫存器（HAL 做 MDIO 時序）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">uint32_t</span> phy_read(<span class="k">uint32_t</span> reg)
+{
+  lan8742_Object_t *phy = (lan8742_Object_t *)<span class="f">nx_eth_phy_get_handle</span>();
+  <span class="k">uint32_t</span> val = 0U;
+  <span class="f">HAL_ETH_ReadPHYRegister</span>(&amp;heth, phy-&gt;DevAddr, reg, &amp;val);
+  <span class="k">return</span> val;
+}</pre></section>
+
+<section id="dma"><h2><span class="n">3</span>DMA 描述子：封包自己搬進記憶體</h2>
+<canvas id="cd" width="1000" height="160"></canvas>
+<div><button class="btn" onclick="dmaRx()">網路線上來了一個封包</button> <button class="btn" onclick="dmaGive()">驅動處理完一個</button></div><p class="m" id="dl"></p>
+<div class="card">描述子 = 給 DMA 的<b>工作單</b>（每張 4 個 32 位元字：緩衝位址、長度、狀態、<b>OWN 位元</b>）。OWN=1 是 DMA 的、=0 是 CPU 的，兩邊靠這一位<b>交握</b>（像 PLC 的「要求／完成」旗標）。官方用 4 收 4 送（stm32h5xx_hal_conf.h ETH_RX_DESC_CNT），描述子陣列在 main.c。官方 H563 範例沒有設 MPU 不快取區（不像 H7），本課照做。</div>
+<h3>main.c：描述子表</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* 乙太網 DMA 描述子：DMA 照這張「工作清單」自己搬封包（每格 4 個 32 位元字，4 格收、4 格送） */</span>
+ETH_DMADescTypeDef  DMARxDscrTab[ETH_RX_DESC_CNT]; <span class="c">/* Ethernet Rx DMA Descriptors */</span>
+ETH_DMADescTypeDef  DMATxDscrTab[ETH_TX_DESC_CNT]; <span class="c">/* Ethernet Tx DMA Descriptors */</span>
+
+ETH_HandleTypeDef heth;
+TIM_HandleTypeDef htim2;</pre></section>
+
+<section id="onion"><h2><span class="n">4</span>封包洋蔥：一個 ping 一層一層剝開</h2>
+<div><button class="btn on" id="k1" onclick="onion('ping')">ping（ICMP）</button> <button class="btn" id="k2" onclick="onion('syn')">TCP 連線（到 502 埠）</button></div>
+<div class="row"><div class="col" id="ol"></div><div class="col"><div class="hexd mono" id="hd" style="line-height:1.9;font-size:14px"></div><p id="hs"></p></div></div>
+<div class="tip">這兩個封包的檢查碼都是照 RFC 791／792／793 用程式算好、驗算過的（IP 0x96BC、ICMP 0x4D3A、TCP 0xEF33）。線上還有：前面 7 B 前導＋1 B 起始符、後面 4 B FCS（CRC32），MAC 硬體自動加、自動檢查，Wireshark 通常看不到。</div></section>
+
+<section id="arp"><h2><span class="n">5</span>ARP 問答：知道 IP，怎麼找到 MAC</h2>
+<canvas id="ca" width="1000" height="340"></canvas><button class="btn" onclick="arpGo()">▶ 播放</button>
+<p id="ah" class="m"></p>
+<div class="card">交換器只認 <b>MAC</b>，程式只知道 <b>IP</b>。ARP 就是在同網段大喊「誰是 192.168.3.100？」，答案記在 ARP 表（NetX 在 ARP 快取，本課 1024 B）。<b>不同網段</b>時，問的是<b>閘道</b>的 MAC。本課按 <b>p</b>：板子先 ARP 問閘道、再 ping 它，印出閘道的 MAC。</div></section>
+
+<section id="dhcp"><h2><span class="n">6</span>DHCP：開機自動拿 IP（拿不到改固定）</h2>
+<svg viewBox="0 0 1000 250" class="svgbox"><g font-size="14"><line x1="150" y1="40" x2="150" y2="240" stroke="#4cc27a" stroke-width="3"/><line x1="850" y1="40" x2="850" y2="240" stroke="#7fd0ff" stroke-width="3"/>
+<text x="150" y="28" fill="#4cc27a" text-anchor="middle">板子（UDP 68）</text><text x="850" y="28" fill="#7fd0ff" text-anchor="middle">DHCP 伺服器（路由器，UDP 67）</text>
+<line x1="150" y1="55" x2="850" y2="75" stroke="#ffd84a" stroke-width="2.5" marker-end="url(#ar3)"/><text x="500" y="61" fill="#ffd84a" text-anchor="middle">① DISCOVER（廣播 255.255.255.255）：有沒有伺服器？</text><line x1="850" y1="100" x2="150" y2="120" stroke="#7fd0ff" stroke-width="2.5" marker-end="url(#ar3)"/><text x="500" y="106" fill="#7fd0ff" text-anchor="middle">② OFFER：給你 192.168.1.57 好不好</text><line x1="150" y1="145" x2="850" y2="165" stroke="#ffd84a" stroke-width="2.5" marker-end="url(#ar3)"/><text x="500" y="151" fill="#ffd84a" text-anchor="middle">③ REQUEST（廣播）：我要 192.168.1.57</text><line x1="850" y1="190" x2="150" y2="210" stroke="#7fd0ff" stroke-width="2.5" marker-end="url(#ar3)"/><text x="500" y="196" fill="#7fd0ff" text-anchor="middle">④ ACK：給你，租 86400 s，遮罩、閘道、DNS 一起給</text>
+<defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9aa5ae"/></marker></defs></g></svg>
+<div class="row"><div class="col"><h3>net_logic.c：狀態機（像 SFC 步進，電腦上 9 個情境測過）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>NetAction_t <span class="f">NetSm_Step</span>(<span class="f">NetSm_t</span> *sm, <span class="k">bool</span> link_up, <span class="k">bool</span> has_ip, <span class="k">uint32_t</span> now_tick)
+{
+  <span class="c">/* 任何狀態：網路線拔掉 → 回到等網路線 */</span>
+  <span class="k">if</span> ((link_up == <span class="k">false</span>) &amp;&amp; (sm-&gt;state != NET_WAIT_LINK))
+  {
+    sm-&gt;state = NET_WAIT_LINK;
+    <span class="k">return</span> NET_ACT_LINK_DOWN;
+  }
+  <span class="k">switch</span> (sm-&gt;state)
+  {
+    <span class="k">case</span> NET_WAIT_LINK:
+      <span class="k">if</span> (link_up)
+      {
+        sm-&gt;state = NET_DHCP;
+        sm-&gt;dhcp_start_tick = now_tick;
+        <span class="k">return</span> NET_ACT_START_DHCP;
+      }
+      <span class="k">break</span>;
+    <span class="k">case</span> NET_DHCP:
+      <span class="k">if</span> (has_ip)
+      {
+        sm-&gt;state = NET_ONLINE_DHCP;
+        <span class="k">return</span> NET_ACT_GOT_IP;
+      }
+      <span class="k">if</span> ((now_tick - sm-&gt;dhcp_start_tick) &gt;= NET_DHCP_TIMEOUT_TICKS)   <span class="c">/* 無號數相減，繞回也對 */</span>
+      {
+        sm-&gt;state = NET_ONLINE_STATIC;
+        <span class="k">return</span> NET_ACT_USE_STATIC;
+      }
+      <span class="k">break</span>;
+    <span class="k">case</span> NET_ONLINE_DHCP:
+    <span class="k">case</span> NET_ONLINE_STATIC:
+    <span class="k">default</span>:
+      <span class="k">break</span>;
+  }
+  <span class="k">return</span> NET_ACT_NONE;
+}</pre></div>
+<div class="col"><h3>序列埠會看到</h3><pre>[net] NetX Duo ready, waiting for cable...
+[link] cable UP, 100M full-duplex -> DHCP DISCOVER...
+[dhcp] INIT
+[dhcp] SELECTING (DISCOVER sent, waiting OFFER)
+[dhcp] REQUESTING (REQUEST sent, waiting ACK)
+[dhcp] IP     192.168.1.57
+        -> try: ping &lt;this IP&gt; on your PC
+[icmp] echo request #1 answered
+[link] cable DOWN</pre><p class="m">直接一條網線接電腦（沒有路由器）→ 10 秒後：<span class="mono">[dhcp] no answer in 10 s -&gt; STATIC 192.168.3.100/24</span></p></div></div></section>
+
+<section id="ip"><h2><span class="n">7</span>IP、遮罩、閘道：同不同網段一算就知道</h2>
+<p>板子 IP <input id="ia" value="192.168.3.100" oninput="ipc()" size="14"> 對方 IP <input id="ib" value="192.168.3.250" oninput="ipc()" size="14">（FX5U 出廠）</p>
+<label>遮罩 <b id="ilv"></b></label><input type="range" id="il" min="8" max="30" value="24" oninput="ipc()"><p id="ir" class="big" style="font-size:18px"></p>
+<div class="tip">電腦直連板子：電腦網卡設 <b>192.168.3.10</b>、遮罩 <b>255.255.255.0</b>、閘道空白（Windows：<span class="ui">設定</span> → <span class="ui">網路和網際網路</span> → <span class="ui">乙太網路</span> → <span class="ui">IP 指派</span> → <span class="ui">編輯</span> → <span class="ui">手動</span>）。</div></section>
+
+<section id="dbg"><h2><span class="n">8</span>除錯：燈號、序列埠、Wireshark</h2>
+<table><tr><th>燈</th><th>意思</th><th>下一步</th></tr>
+<tr><td class="bad">紅慢閃</td><td>PHY 說沒連線</td><td>網線、JP6、對方有沒有電；按 i 看 BSR bit2</td></tr>
+<tr><td class="ok">綠快閃</td><td>DHCP 要 IP 中</td><td>10 秒內沒變 → 沒有 DHCP 伺服器（直連就正常，會改固定 IP）</td></tr>
+<tr><td class="ok">綠恆亮</td><td>DHCP 拿到 IP</td><td>序列埠看 IP，電腦 ping 它</td></tr>
+<tr><td class="ok">綠慢閃</td><td>固定 IP 192.168.3.100</td><td>電腦設同網段再 ping</td></tr>
+<tr><td class="y">黃閃一下</td><td>回覆了一次 ping</td><td>—</td></tr><tr><td class="bad">紅恆亮</td><td>初始化失敗／當機</td><td>CubeIDE 除錯看停在哪</td></tr></table>
+<h3>Wireshark 三步</h3><ol class="steps"><li>選連到板子那張網卡（直連就是有線網卡）→ 開始擷取</li>
+<li>上方顯示篩選打 <span class="mono">arp || icmp || dhcp</span>（舊版 Wireshark 用 <span class="mono">bootp</span>），只看本課的封包</li>
+<li>點一個 ping → 下面一層層展開（跟上面的洋蔥一樣）；<span class="mono">eth.addr == 02:80:e1:xx:xx:xx</span> 只看板子</li></ol>
+<table><tr><th>Wireshark 看到</th><th>代表</th></tr><tr><td>只有電腦的 ARP 問，板子沒答</td><td>IP 不同網段／板子還沒 IP／MAC 層沒通（RMII 腳、REF_CLK）</td></tr>
+<tr><td>DHCP Discover 一直重送，沒有 Offer</td><td>沒有伺服器（直連）→ 等 10 秒改固定</td></tr><tr><td>ping 有 Request 沒 Reply</td><td>板子沒收到：電腦防火牆不影響 Request，查板子的 IP／遮罩</td></tr>
+<tr><td>「Ping 要求等候逾時」但 Wireshark 有 Reply</td><td>電腦防火牆擋了回覆（少見）或兩張網卡同網段</td></tr></table></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定（CubeMX 是英文介面，括號是中文意思）</h2><ol class="steps"><li><span class="ui">File <small>檔案</small></span> → <span class="ui">New Project <small>新專案</small></span> → <span class="ui">Board Selector <small>選板子</small></span> 打 <b>NUCLEO-H563ZI</b> → <span class="ui">Start Project</span>；問要不要預設周邊選 <span class="ui">No</span>（自己設比較清楚）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">High Speed Clock (HSE)</span> 選 <span class="ui">DIGITAL BYPASS Clock Source <small>數位旁路</small></span>（ST-LINK 給 8 MHz，UM3115 §10.1）；<span class="ui">Clock Configuration <small>時脈</small></span> 分頁 HCLK 打 <b>250</b> 按 Enter 讓它自己算（官方：÷4 ×250 ÷2）</li><li><span class="ui">System Core</span> → <span class="ui">SYS</span> → <span class="ui">Timebase Source <small>時基來源</small></span> 選 <b>TIM6</b>（SysTick 要留給 ThreadX，不改會被警告）</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> → 勾 <span class="ui">Activated</span>（預設 2 路，同官方）</li><li><span class="ui">Middleware and Software Packs <small>中介軟體</small></span> → <b>X-CUBE-AZRTOS-H5</b>（第一次要按 <span class="ui">Software Packs</span> → <span class="ui">Select Components</span> 勾 RTOS ThreadX / Core）→ 勾 <b>ThreadX</b></li><li>ThreadX 的 <span class="ui">Tx Settings</span>：<span class="ui">TX_TIMER_TICKS_PER_SECOND</span> = 100（1 tick = 10 ms，同官方）；<span class="ui">ThreadX application memory pool size</span> 依本課填</li><li>腳位圖：PB0 → <span class="ui">GPIO_Output</span> 標籤 <b>LED_GREEN</b>；PF4 → <b>LED_YELLOW</b>；PG4 → <b>LED_RED</b>；PC13 → <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">GPIO</span> 裡 PC13 設 <span class="ui">Pull-down <small>下拉</small></span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> → <span class="ui">Mode</span> <span class="ui">Asynchronous <small>非同步</small></span>，腳位要是 <b>PD8 TX / PD9 RX</b>（接 ST-LINK 虛擬 COM，UM3115 §11.5；不是的話在腳位圖點 PD8 選 USART3_TX、PD9 選 USART3_RX），115200 8N1</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> 選 STM32CubeIDE → <span class="ui">GENERATE CODE <small>產生程式</small></span>，再用 CubeIDE 匯入</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；確認 9 支腳 = PA1、PA2、PA7、PC1、PC4、PC5、PB15、PG11、PG13（UM3115 §11.7），<span class="ui">GPIO Settings</span> 速度 <span class="ui">High</span></li><li>ETH <span class="ui">Parameter Settings</span>：<span class="ui">Ethernet MAC Address</span> 00:80:E1:00:00:00（程式會用晶片序號改掉）、<span class="ui">Rx Buffers Length</span> <b>1536</b>、描述子位址用預設；<span class="ui">NVIC Settings</span> 勾 <span class="ui">Ethernet global interrupt</span>（優先權 7）</li><li>X-CUBE-AZRTOS-H5 再勾：<b>NetXDuo</b> → <span class="ui">NX Core</span>、<span class="ui">Addons DHCP Client</span>、<span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> 選 <b>LAN8742</b></li><li>NetXDuo 的 <span class="ui">NX_APP_THREAD_STACK_SIZE</span> 改 <b>4096</b>、<span class="ui">NetXDuo memory pool size</span> 30720、<span class="ui">Nx_IP_INSTANCE_THREAD_SIZE</span> 2048、<span class="ui">DEFAULT_PAYLOAD_SIZE</span> 1536（同官方）；<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 0（交給 DHCP）</li><li>板子上 <b>JP6 要插著（ON）</b>（UM3115 §11.7），網路線插 <b>CN14</b></li></ol></section>
+<section id="code"><h2><span class="n">9</span>本課程式（重點）</h2>
+<h3>app_netxduo.c（CubeMX 產生）：只在 USER CODE 呼叫本課流程</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  <span class="c">/* USER CODE BEGIN Nx_App_Thread_Entry 1 */</span>
+  <span class="c">/* 第 3 課：網路主流程（等網路線 → DHCP → 取不到改固定 IP → 監看拔插）。不會回來。 */</span>
+  <span class="f">NetApp_Run</span>(&amp;NetXDuoEthIpInstance, &amp;DHCPClient);</pre>
+<h3>net_app.c：每 0.1 秒：讀輸入 → 狀態機 → 動作</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">NetApp_Run</span>(<span class="k">NX_IP</span> *ip, NX_DHCP *dhcp)
+{
+  <span class="k">ULONG</span> last_pings = 0U;
+  <span class="k">UINT</span>  last_dhcp_state = 0xFFU;
+  <span class="f">NetSm_Init</span>(&amp;sm);
+  <span class="f">Con_Puts</span>(<span class="s">"[net] NetX Duo ready, waiting <span class="k">for</span> cable...\r\n"</span>);
+  <span class="k">while</span> (1)
+  {
+    <span class="c">/* 1. 讀輸入：網路線（問驅動 → 驅動問 PHY）、有沒有 IP */</span>
+    <span class="k">ULONG</span> st = 0U;
+    <span class="k">bool</span> link_up = (<span class="f">nx_ip_interface_status_check</span>(ip, 0U, NX_IP_LINK_ENABLED, &amp;st, LINK_CHECK_WAIT) == NX_SUCCESS);
+    <span class="k">ULONG</span> addr = 0U, mask = 0U;
+    <span class="f">nx_ip_address_get</span>(ip, &amp;addr, &amp;mask);
+    <span class="k">bool</span> has_ip = (addr != 0U);
+
+    <span class="c">/* 2. 狀態機 → 3. 動作 */</span>
+    NetAction_t act = <span class="f">NetSm_Step</span>(&amp;sm, link_up, has_ip, <span class="f">tx_time_get</span>());
+    do_action(ip, dhcp, act);</pre>
+<h3>net_app.c：DHCP 逾時 → 固定 IP</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>    <span class="k">case</span> NET_ACT_USE_STATIC:
+      <span class="f">nx_dhcp_stop</span>(dhcp);
+      <span class="f">nx_ip_address_set</span>(ip, IP_ADDRESS(NET_STATIC_IP_A, NET_STATIC_IP_B, NET_STATIC_IP_C, NET_STATIC_IP_D), NET_STATIC_MASK);
+      <span class="f">nx_ip_gateway_address_set</span>(ip, IP_ADDRESS(NET_STATIC_IP_A, NET_STATIC_IP_B, NET_STATIC_IP_C, NET_STATIC_GW_D));
+      <span class="f">Con_Puts</span>(<span class="s">"[dhcp] no answer in 10 s -&gt; STATIC 192.168.3.100/24 gw 192.168.3.1\r\n"</span>);
+      <span class="f">Con_Puts</span>(<span class="s">"        -&gt; set your PC to 192.168.3.x/24, then ping 192.168.3.100\r\n"</span>);
+      <span class="k">break</span>;</pre>
+<h3>main.c：每塊板子不同的 MAC</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  <span class="c">/* USER CODE BEGIN MACADDRESS */</span>
+  <span class="c">/* 每塊板子 MAC 要不一樣：用晶片 96 位元唯一序號算後 3 位元組，第 1 位元組設「本地管理」位（02:...） */</span>
+  <span class="f">NetLogic_MacFromUid</span>(<span class="f">HAL_GetUIDw0</span>(), <span class="f">HAL_GetUIDw1</span>(), <span class="f">HAL_GetUIDw2</span>(), MACAddr);</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">序列埠看到 [link] cable UP, 100M full-duplex</label></li><li><label><input type="checkbox">接路由器：綠燈恆亮、印出 DHCP 給的 IP；直連電腦：10 秒後綠燈慢閃、192.168.3.100</label></li><li><label><input type="checkbox">電腦 ping 板子 IP 有回覆，黃燈每次閃一下、序列埠印 [icmp]</label></li><li><label><input type="checkbox">拔網路線：紅燈慢閃、印 cable DOWN；插回：重新 DHCP</label></li><li><label><input type="checkbox">按 i 看到 PHY ID 0x0007、BSR link=UP；按 p ping 閘道並印出閘道 MAC</label></li><li><label><input type="checkbox">Wireshark 篩 arp || icmp 看到 ARP 問答和 ping</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>預設先試 DHCP（10 秒），拿不到改固定 <b>192.168.3.100/24、閘道 192.168.3.1</b>（和 FX5U 出廠 192.168.3.250 同網段，第 4～7 課跟 PLC 連都用這組）</li><li>MAC 位址：02:80:E1 ＋ 晶片 96 位元序號折成的 3 位元組（第一個位元組 02 = 自己編的本地管理位址，不會和正式廠商號碼衝突）；要用公司買的正式 MAC 就改 main.c 那幾行</li><li>乙太網驅動、PHY 介面、nx_user.h、記憶體大小照意法半導體官方範例 Nx_UDP_Echo_Server；只把網路主執行緒堆疊加大到 4 KB</li><li>開機沒插網線時，官方驅動會在初始化等 PHY 最多 5 秒（PHY_LINK_TIMEOUT），這段時間網路執行緒不動，屬正常</li><li>程式編譯 0 警告；網路邏輯（狀態機、位址、PHY 解讀）電腦上測過；封包範例檢查碼驗算過；<b>網路實際收送要上板子才驗得到，還沒在你的板子上實測</b></li><li>NetX Duo 只開 IPv4（同官方）</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>乙太網 LAN8742A、RJ45 CN14、RMII 9 支腳、JP6 要 ON</td><td>UM3115 Rev3</td><td>§11.7 p.24</td></tr><tr><td>PHY 25 MHz 晶振、50 MHz REF_CLK 由 PHY 給</td><td>UM3115</td><td>§13.3 p.30</td></tr><tr><td>ETH 腳位 AF11、ETH 中斷、時脈</td><td>STM32CubeH5 Nx_UDP_Echo_Server</td><td>stm32h5xx_hal_msp.c HAL_ETH_MspInit</td></tr><tr><td>MX_ETH_Init、描述子 4＋4、RxBuffLen 1536</td><td>官方範例</td><td>main.c、stm32h5xx_hal_conf.h</td></tr><tr><td>乙太網 MAC／DMA／描述子／MDIO</td><td>RM0481</td><td>乙太網（ETH）章（頁碼目錄讀不到，以章名＋HAL 為準）</td></tr><tr><td>MDC 分頻：HCLK ≥ 250 MHz 用 ÷124</td><td>stm32h5xx_hal_eth.c</td><td>HAL_ETH_SetMDIOClockRange</td></tr><tr><td>PHY 暫存器 BCR/BSR/ID/PHYSCSR、位元定義</td><td>stm32-lan8742</td><td>lan8742.h</td></tr><tr><td>MDIO 框格式（Clause 22）、MDC 週期 ≥ 400 ns（≤ 2.5 MHz）</td><td>IEEE 802.3</td><td>Clause 22.2.4.5、22.2.2.11</td></tr><tr><td>連線偵測、NX_LINK_ENABLE/DISABLE、DHCP 重跑</td><td>官方範例</td><td>app_netxduo.c App_Link_Thread_Entry</td></tr><tr><td>開機等連線 5 秒、檢查碼交給硬體</td><td>netxduo common/drivers/ethernet</td><td>nx_stm32_eth_driver.c（PHY_LINK_TIMEOUT、ETH_CHECKSUM_*）</td></tr><tr><td>DHCP 狀態碼 0～9</td><td>netxduo addons/dhcp</td><td>nxd_dhcp_client.h NX_DHCP_STATE_*</td></tr><tr><td>DHCP（DORA、UDP 67/68）</td><td>RFC 2131</td><td>§3.1</td></tr><tr><td>ARP</td><td>RFC 826</td><td></td></tr><tr><td>IPv4 標頭、檢查碼</td><td>RFC 791</td><td>§3.1</td></tr><tr><td>ICMP Echo 類型 8／0</td><td>RFC 792</td><td></td></tr><tr><td>TCP 標頭、SYN</td><td>RFC 793</td><td>§3.1</td></tr><tr><td>FX5U 內建乙太網出廠 IP 192.168.3.250</td><td>MELSEC iQ-F FX5 用戶手冊（乙太網通訊篇）</td><td>初始設定</td></tr><tr><td>封包範例檢查碼驗算</td><td>網頁_1-3/frames.py</td><td>全部通過</td></tr><tr><td>模擬測試</td><td>模擬測試_1-3/結果_單元測試.txt</td><td>L3 共 18 項全過</td></tr></table></section>
+<script>
+const FR={"ping": "0280e1ee22ee3c5282aabbcc08004500003c1c460000800196bcc0a8030ac0a8036408004d3a000100216162636465666768696a6b6c6d6e6f7071727374757677616263646566676869", "syn": "0280e1ee22ee3c5282aabbcc0800450000281c474000800656cac0a8030ac0a80364c3cb01f65a3c1e01000000005002faf0ef330000", "arpq": "ffffffffffff3c5282aabbcc080600010800060400013c5282aabbccc0a8030a000000000000c0a80364", "arpr": "3c5282aabbcc0280e1ee22ee080600010800060400020280e1ee22eec0a803643c5282aabbccc0a8030a", "ipc": "96BC", "icc": "4D3A", "tcc": "EF33", "ipc2": "56CA"};
+function hx(s){const a=[];for(let i=0;i<s.length;i+=2)a.push(parseInt(s.substr(i,2),16));return a}
+// ===== 分層 =====
+const LAYERS=[['你的程式','app.c、net_app.c：NetApp_Run() 狀態機','#ffd84a'],['NetX Duo','IP、ARP、ICMP、UDP、TCP、DHCP 用戶端（nx_*、nxd_dhcp_client.c）','#7fd0ff'],['NetX 乙太網驅動','nx_stm32_eth_driver.c：把 NX_PACKET 交給 HAL、收到的交給 NetX；nx_stm32_phy_driver.c 問 PHY','#c08cff'],['HAL ETH（MAC＋DMA）','stm32h5xx_hal_eth.c：DMA 描述子、MAC 位址過濾、檢查碼硬體計算','#4cc27a'],['RMII 9 條線','50 MHz、一次 2 位元 → 100 Mbps；MDIO/MDC 管理線','#ffa94d'],['PHY LAN8742A','把 0/1 變成網路線上的訊號（100BASE-TX）、自動協商速度','#ff8f6b'],['變壓器＋RJ45 CN14','隔離、接網路線','#9aa5ae']];
+function layers(){$('ly').innerHTML=LAYERS.map((l,i)=>`<div class="lay" style="background:${l[2]}22;border-left:6px solid ${l[2]}" onclick="this.classList.toggle('on')"><b>${l[0]}</b> <span class="m">— ${l[1]}</span></div>`).join('')}
+// ===== MDIO =====
+const REGS={0:'BCR 基本控制',1:'BSR 基本狀態',2:'PHY ID1',3:'PHY ID2',31:'PHYSCSR 速度/雙工'};
+function mdio(){const op=$('mop').value,ad=+$('mad').value,rg=+$('mrg').value,val=parseInt($('mval').value||'0',16)&0xffff;
+ const f=[['前導 32 個 1','1'.repeat(32),'#3a4148'],['ST 起始 01','01','#7fd0ff'],['OP '+(op=='r'?'讀 10':'寫 01'),op=='r'?'10':'01','#ffd84a'],['PHY 位址','00000'.concat(ad.toString(2)).slice(-5),'#ffa94d'],['暫存器','00000'.concat(rg.toString(2)).slice(-5),'#4cc27a'],['TA 轉向',op=='r'?'Z0':'10','#9aa5ae'],[op=='r'?'資料（PHY 回）':'資料（MCU 送）',(65536+val).toString(2).slice(1),'#c08cff']];
+ $('mf').innerHTML=f.map(x=>`<div style="display:inline-block;margin:2px;vertical-align:top"><div class="mono" style="background:${x[2]}33;border:1px solid ${x[2]};padding:2px 4px;border-radius:4px;font-size:12px;max-width:260px;word-break:break-all">${x[1]}</div><small class="m">${x[0]}</small></div>`).join('');
+ $('mt').textContent='共 64 個 MDC 時脈；MDC ≈ 250 MHz ÷ 124 = 2.02 MHz → 一次讀約 32 µs'}
+function bsr(){const v=parseInt($('bv').value||'0',16);const B=[[15,'100BASE-T4'],[14,'100BASE-TX 全雙工能力'],[13,'100BASE-TX 半雙工能力'],[12,'10BASE-T 全雙工能力'],[11,'10BASE-T 半雙工能力'],[5,'自動協商完成'],[4,'遠端故障'],[3,'可自動協商'],[2,'連線狀態 LINK（斷過線會鎖在 0，讀過一次才反映現況）'],[1,'Jabber 偵測'],[0,'延伸能力']];
+ $('bd').innerHTML=B.map(([b,n])=>`<tr><td class="mono">bit${b}</td><td class="${v>>b&1?'ok':'m'}">${v>>b&1}</td><td>${n}</td></tr>`).join('')}
+// ===== DMA 描述子 =====
+let own=[1,1,1,1],cur=0,bufs=['','','',''],npk=0,dlog=[];
+function dmaRx(){if(!own[cur]){dlog.unshift('⚠ 描述子 '+cur+' 還沒還給 DMA（OWN=0）→ 封包丟掉（RX 緩衝不夠／NetX 太慢）');dmaDraw();return}
+ npk++;bufs[cur]='封包#'+npk;own[cur]=0;dlog.unshift('DMA：封包#'+npk+' 寫進緩衝 '+cur+' → 清 OWN=0 → ETH 中斷');cur=(cur+1)%4;dmaDraw()}
+function dmaGive(){for(let k=0;k<4;k++){const i=(cur+k)%4;if(!own[i]){own[i]=1;dlog.unshift('驅動：緩衝 '+i+' 的'+bufs[i]+'交給 NetX，換一塊空緩衝，OWN=1 還給 DMA');bufs[i]='';break}}dmaDraw()}
+function dmaDraw(){const [g,W,H]=cx('cd');for(let i=0;i<4;i++){const x=30+i*170;g.fillStyle=own[i]?'#2f4a5c':'#5c3d2f';g.fillRect(x,30,150,110);
+ txt(g,'RX 描述子 '+i,x+75,52,'#e9ecef',14,'center');txt(g,'OWN = '+own[i]+(own[i]?'（DMA 的）':'（CPU 的）'),x+75,76,own[i]?'#7fd0ff':'#ffa94d',13,'center');txt(g,'緩衝 1536 B',x+75,100,'#9aa5ae',12,'center');txt(g,bufs[i],x+75,124,'#ffd84a',13,'center');
+ if(i==cur){txt(g,'▼ DMA 下一個寫這格',x+75,20,'#4cc27a',12,'center')}}
+ txt(g,'↻ 4 格繞圈（ETH_RX_DESC_CNT = 4）',720,90,'#9aa5ae',13);$('dl').innerHTML=dlog.slice(0,6).join('<br>')}
+// ===== 封包洋蔥 =====
+const PF={ping:[
+ ['乙太網框',0,14,'#ffa94d',[['目的 MAC',0,6,'板子的 MAC（ARP 問來的）'],['來源 MAC',6,6,'電腦的 MAC'],['類型 EtherType',12,2,'0x0800 = 裡面是 IPv4（0x0806 = ARP）']]],
+ ['IPv4 標頭',14,20,'#7fd0ff',[['版本＋長度',14,1,'0x45：IPv4、標頭 5×4 = 20 位元組'],['服務類型',15,1,'0'],['總長度',16,2,'標頭＋資料 = 60'],['識別碼',18,2,'每個封包不同'],['旗標/分段',20,2,'0 = 沒分段'],['TTL',22,1,'128（Windows），每過一台路由器 −1'],['協定',23,1,'1 = ICMP（6 = TCP、17 = UDP）'],['標頭檢查碼',24,2,'0x'+FR.ipc+'（NetX 驅動讓 MAC 硬體算）'],['來源 IP',26,4,'192.168.3.10'],['目的 IP',30,4,'192.168.3.100']]],
+ ['ICMP Echo',34,40,'#4cc27a',[['類型',34,1,'8 = Echo Request（回覆是 0）'],['代碼',35,1,'0'],['檢查碼',36,2,'0x'+FR.icc],['識別碼',38,2,'0x0001'],['序號',40,2,'0x0021（每 ping 一次 +1）'],['資料',42,32,'abcdefghijklmnopqrstuvwabcdefghi（Windows 預設 32 B，板子原樣送回）']]]],
+ syn:[
+ ['乙太網框',0,14,'#ffa94d',[['目的 MAC',0,6,'板子'],['來源 MAC',6,6,'電腦'],['類型',12,2,'0x0800 IPv4']]],
+ ['IPv4 標頭',14,20,'#7fd0ff',[['版本＋長度',14,1,'0x45'],['總長度',16,2,'40'],['旗標',20,2,'0x4000 = 不要分段（DF）'],['TTL',22,1,'128'],['協定',23,1,'6 = TCP'],['檢查碼',24,2,'0x'+FR.ipc2],['來源 IP',26,4,'192.168.3.10'],['目的 IP',30,4,'192.168.3.100']]],
+ ['TCP 標頭',34,20,'#c08cff',[['來源埠',34,2,'50123（電腦隨便挑）'],['目的埠',36,2,'502 = Modbus TCP（第 4 課）'],['序號',38,4,'起始序號（隨機）'],['確認號',42,4,'0（第一個封包）'],['標頭長度',46,1,'0x50：5×4 = 20 B'],['旗標',47,1,'0x02 = SYN（要求連線；三向交握第 1 步）'],['視窗',48,2,'64240：我還能收多少'],['檢查碼',50,2,'0x'+FR.tcc+'（含偽標頭：兩個 IP＋協定＋長度）'],['緊急指標',52,2,'0']]]]};
+let pk='ping',sel=null;
+function onion(k){pk=k||pk;sel=null;$('k1').classList.toggle('on',pk=='ping');$('k2').classList.toggle('on',pk=='syn');
+ $('ol').innerHTML=PF[pk].map((L,i)=>`<div class="lay" style="background:${L[3]}22;border-left:6px solid ${L[3]};margin-left:${i*22}px" onclick="layer(${i})"><b>${L[0]}</b> <span class="m">${L[2]} 位元組（第 ${L[1]}～${L[1]+L[2]-1}）</span><div id="lf${i}"></div></div>`).join('');hexdump()}
+function layer(i){const L=PF[pk][i];$('lf'+i).innerHTML=L[4].map((f,j)=>`<span class="ui" style="cursor:pointer;margin:2px" onclick="event.stopPropagation();pick(${i},${j})">${f[0]}</span>`).join('');sel=[L[1],L[2],L[0]+'：'+L[2]+' 位元組',L[3]];hexdump()}
+function pick(i,j){const f=PF[pk][i][4][j];sel=[f[1],f[2],f[0]+'：'+f[3],PF[pk][i][3]];hexdump()}
+function hexdump(){const b=hx(FR[pk]);let h='';b.forEach((v,i)=>{const on=sel&&i>=sel[0]&&i<sel[0]+sel[1];h+=(i%16==0?(i?'<br>':'')+'<span class="m">'+i.toString(16).padStart(4,'0')+'</span>  ':'')+`<span class="${on?'on':''}">${v.toString(16).padStart(2,'0').toUpperCase()}</span> `});
+ $('hd').innerHTML=h;$('hs').innerHTML=sel?'<b style="color:'+sel[3]+'">'+sel[2]+'</b>':'點上面的層，再點欄位'}
+// ===== ARP 問答動畫 =====
+const AS=[['電腦要 ping 192.168.3.100，但不知道它的 MAC（ARP 表沒有）',null],['ARP 問：目的 MAC FF:FF:FF:FF:FF:FF（廣播）「誰是 192.168.3.100？請告訴 192.168.3.10」','q'],['交換器把廣播送給每一台；PLC 看到不是問自己 → 不理','q2'],['板子：是我！ARP 答（單播）「192.168.3.100 在 02:80:E1:EE:22:EE」，順便記住電腦的 MAC','r'],['電腦把答案存進 ARP 表（arp -a 看得到），送 ICMP Echo Request','i'],['板子的 NetX 自動回 ICMP Echo Reply → 電腦顯示「回覆自 192.168.3.100: 時間<1ms」','o']];
+let ai=0,at=0,anim=null;
+function arpGo(){ai=0;at=0;if(anim)clearInterval(anim);anim=setInterval(()=>{at+=0.04;if(at>=1){at=0;ai++;if(ai>=AS.length){ai=AS.length-1;clearInterval(anim)}}arpDraw()},40)}
+function arpDraw(){const [g,W,H]=cx('ca');const P={pc:[110,170],sw:[480,170],bd:[850,90],plc:[850,260]};
+ const node=(p,n,s,c)=>{g.fillStyle='#2b333b';g.fillRect(p[0]-80,p[1]-34,160,68);g.strokeStyle=c;g.lineWidth=2;g.strokeRect(p[0]-80,p[1]-34,160,68);txt(g,n,p[0],p[1]-6,c,15,'center');txt(g,s,p[0],p[1]+16,'#9aa5ae',12,'center')};
+ ln(g,[P.pc,P.sw],'#4b5a68',3);ln(g,[P.sw,P.bd],'#4b5a68',3);ln(g,[P.sw,P.plc],'#4b5a68',3);
+ node(P.pc,'電腦','192.168.3.10','#7fd0ff');node(P.sw,'交換器（HUB）','只看 MAC 轉送','#9aa5ae');node(P.bd,'NUCLEO-H563ZI','192.168.3.100','#4cc27a');node(P.plc,'FX5U','192.168.3.250','#ffa94d');
+ const s=AS[ai];txt(g,(ai+1)+'. '+s[0],20,26,'#ffd84a',14);
+ const dot=(a,b,c,lab)=>{const x=a[0]+(b[0]-a[0])*at,y=a[1]+(b[1]-a[1])*at;g.fillStyle=c;g.fillRect(x-34,y-12,68,24);txt(g,lab,x,y+5,'#111',12,'center')};
+ if(s[1]=='q')dot(P.pc,P.sw,'#ffd84a','ARP 問');if(s[1]=='q2'){dot(P.sw,P.bd,'#ffd84a','ARP 問');dot(P.sw,P.plc,'#ffd84a','ARP 問')}
+ if(s[1]=='r'){if(at<.5)dot(P.bd,P.sw,'#4cc27a','ARP 答');else{const t0=at;at=(t0-.5)*2;dot(P.sw,P.pc,'#4cc27a','ARP 答');at=t0}}
+ if(s[1]=='i'){if(at<.5){const t0=at;at=at*2;dot(P.pc,P.sw,'#7fd0ff','ICMP 8');at=t0}else{const t0=at;at=(t0-.5)*2;dot(P.sw,P.bd,'#7fd0ff','ICMP 8');at=t0}}
+ if(s[1]=='o'){if(at<.5){const t0=at;at=at*2;dot(P.bd,P.sw,'#c08cff','ICMP 0');at=t0}else{const t0=at;at=(t0-.5)*2;dot(P.sw,P.pc,'#c08cff','ICMP 0');at=t0}}
+ txt(g,'電腦 ARP 表：'+(ai>=4?'192.168.3.100 → 02-80-e1-ee-22-ee':'（空）'),20,H-36,'#7fd0ff',13);txt(g,'板子 ARP 表：'+(ai>=3?'192.168.3.10 → 3c:52:82:aa:bb:cc':'（空）'),20,H-14,'#4cc27a',13);
+ const fr=ai<=2?FR.arpq:FR.arpr;if(ai>=1&&ai<=3){const b=hx(fr);$('ah').innerHTML='目的 MAC <b>'+b.slice(0,6).map(v=>v.toString(16).padStart(2,'0')).join(':')+'</b>　類型 <b>0806</b>　操作 <b>'+(b[21]==1?'1 = 問':'2 = 答')+'</b>　問的 IP <b>'+b.slice(38,42).join('.')+'</b>（全長 '+b.length+' B，不足 60 B 要補 0）'}}
+// ===== IP 計算 =====
+function ipn(s){const p=s.trim().split('.').map(Number);if(p.length!=4||p.some(x=>isNaN(x)||x<0||x>255))return null;return((p[0]<<24)>>>0)+(p[1]<<16)+(p[2]<<8)+p[3]}
+function ips(n){return[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.')}
+function ipc(){const a=ipn($('ia').value),b=ipn($('ib').value),len=+$('il').value;$('ilv').textContent='/'+len+'（'+ips(len?((0xFFFFFFFF<<(32-len))>>>0):0)+'）';
+ if(a===null||b===null){$('ir').innerHTML='<span class="bad">IP 格式不對</span>';return}const m=len?((0xFFFFFFFF<<(32-len))>>>0):0;const na=(a&m)>>>0,nb=(b&m)>>>0;
+ $('ir').innerHTML='網段 <b>'+ips(na)+'/'+len+'</b>　廣播 '+ips((na|~m)>>>0)+'　可用 '+(len<31?Math.pow(2,32-len)-2:0)+' 台<br>'+(na==nb?'<span class="ok">同網段 → 直接 ARP 問 MAC、直接送</span>':'<span class="bad">不同網段 → 要送給閘道（路由器）轉；沒閘道就不通</span>')}
+
+layers();mdio();bsr();dmaDraw();onion('ping');arpDraw();ipc();</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 資料對過意法半導體官方範例（STM32CubeH5）、UM3115、HAL／ThreadX／NetX Duo 原始碼</div></main>
+</body></html>

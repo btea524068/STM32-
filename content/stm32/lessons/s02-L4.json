@@ -1,0 +1,281 @@
+{
+ "id": "s02-L4",
+ "minutes": 65,
+ "goal": "看懂 SPI 是兩個移位暫存器交換位元組，能照華邦指令表自己寫 06/05/03/02/20/9F，理解只能 1→0、頁繞回、壽命與斷電保護，能把參數格式改成你要的。",
+ "deep": [
+  {
+   "h": "SPI 硬體在做什麼：一個位元組 = 8 個時脈的「交換」",
+   "body": "SPI1 的 `CR1` 決定一切：MSTR(bit2)=1 主機、BR[5:3]=010 → PCLK2 72 MHz ÷ 8 = **9 MHz**、CPOL(bit1)=0 時脈平常低、CPHA(bit0)=0 第一個邊緣（上升沿）取樣——這就是模式 0；SSM(bit9)=1＋SSI(bit8)=1 表示 NSS 由軟體管，CS 我們自己用 PC0 拉。\\n資料流：你寫 `DR`，資料進 TX 緩衝 → 移位暫存器一位一位從 MOSI 推出去，同時 MISO 一位一位推進來 → 8 個時脈後收到的位元組放進 RX 緩衝，`SR.RXNE`(bit0)=1。`SR.TXE`(bit1)=1 表示可以塞下一個，`SR.BSY`(bit7)=1 表示還在移位——**拉高 CS 之前一定要等 BSY=0**，不然最後一個位元組還沒送完就把晶片關掉了（HAL 的 Transmit 結束前有等）。\\n「只送不收」的 `HAL_SPI_Transmit` 其實也收了垃圾進來，沒人讀 → `SR.OVR`(bit6) 溢位；HAL 在 2 線模式結束時會幫你清 OVR，所以下一次 TransmitReceive 不會讀到舊垃圾。",
+   "plc": "像兩台 PLC 用一組「位移暫存器」對接：每來一個時脈脈衝，兩邊同時往外推一位、往內收一位；主機控制時脈，所以只有主機能決定什麼時候交換。",
+   "src": "RM0008 Rev21 §25.3.3 p.707、§25.3.7 p.717、§25.5 p.742～746；stm32f103xe.h SPI_CR1_*/SPI_SR_*；stm32f1xx_hal_spi.c"
+  },
+  {
+   "h": "快閃為什麼只能 1→0：浮閘、頁緩衝、WEL 這把鎖",
+   "body": "每個位元是一顆有「浮閘」的電晶體：抹除＝把浮閘的電荷清掉＝讀出 **1**；寫入（program）＝把電荷打進去＝讀出 **0**。寫入只能「打進去」，不能「拿出來」，拿出來要用高電壓一次清一整塊（4 KB 扇區），所以：**寫只能 1→0，要變回 1 只能抹整個扇區**。指令 `test` 就是讓你親眼看：寫過 00 再寫 FF，讀回還是 00。\\n頁寫 02h：晶片內部有一個 256 位元組的頁緩衝，你送進去的資料先放緩衝，CS 拉高後才真的寫進陣列（BUSY=1 約 0.8 ms）。地址低 8 位元是頁內位置，超過 255 會**繞回這一頁開頭**蓋掉前面的位元組，所以 `W25q_PageProgram` 遇到會跨頁就拒絕，`W25q_Write` 幫你切成好幾段。\\nWEL（狀態暫存器 1 的 bit1）是寫入鎖：06h 打開，**每次**頁寫或抹除完成晶片自動關回 0。所以每一個 02h/20h 前都要再送一次 06h；忘了送，晶片會默默忽略你的寫入，讀回來還是舊值。",
+   "src": "華邦 W25Q64JV Rev I p.13（狀態暫存器）、p.24（06h）、p.35（02h）、p.37（20h）；Rev G §9.6 p.62～63（時間）"
+  },
+  {
+   "h": "附加寫入的壽命帳，以及它還有一個斷電破口",
+   "body": "每個扇區約可抹寫 10 萬次。如果每存一次就抹一次，一天存 100 次 → 1000 天就用完。本課把 4 KB 扇區切成 256 格 × 16 位元組，存檔只寫到下一個全 FF 的空格（不用抹除），256 格寫滿才抹一次 → 同樣 10 萬次可以存 **2560 萬次**。\\n開機 `Param_Load` 從第 0 格往後讀，遇到第一個全 FF 就停，最後一個「記號 A55A＋檢查碼正確」的就是現在的值。寫到一半斷電的那一筆檢查碼不會對，自動用前一筆。\\n**破口**：第 257 次存檔時要先抹除整個扇區，抹除那 45 ms（最多 400 ms）如果剛好斷電，舊的 256 筆全沒了、新的還沒寫 → 開機回到出廠值 0。工業上的解法是兩個扇區輪流（ping-pong）：新的一筆先寫進另一個已抹好的扇區、確認讀回正確，**才**去抹舊扇區。這就是 mods 第 4 條。",
+   "plc": "PLC 的檔案暫存器／記憶卡也有寫入次數限制，只是 CPU 幫你做了損耗平均；這裡你要自己做。",
+   "src": "華邦 W25Q64JV Rev I p.4（10 萬次）；本課 param.c 格式為自訂"
+  },
+  {
+   "h": "速度帳：9 MHz 為什麼實際只有一半不到",
+   "body": "9 MHz 時一個位元組 8 個時脈 = 0.89 µs，讀 4 KB 理論上 3.6 ms。但 `W25q_Read` 是一個位元組呼叫一次 `HAL_SPI_TransmitReceive`，每次呼叫都要檢查參數、上鎖、清旗標、等 TXE/RXNE，位元組之間會有好幾 µs 的空檔（邏輯分析儀上看得到 CLK 一叢一叢的）。\\n`Param_Load` 掃 256 格就要呼叫 256 次 W25q_Read × 每次 4＋16 個位元組，空檔加起來比真正傳資料的時間還長。改改看第 3 題換成一次 `HAL_SPI_Receive` 收 n 個（HAL 在 2 線主機模式會自己送 n 個假位元組，W25Q 在 03h 地址之後不看 DI，所以送什麼都沒關係），開機時間可以直接量出來比較。\\n再快就要用 DMA（SPI1_RX＝DMA1 通道 2、SPI1_TX＝通道 3），CPU 不用一個一個等——那是 03 大師課的事。",
+   "src": "RM0008 Rev21 §25.3.7 p.717；stm32f1xx_hal_spi.c HAL_SPI_Receive（2 線主機時呼叫 HAL_SPI_TransmitReceive）"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "SPI1->CR1",
+   "bits": "CPHA(0)=0 CPOL(1)=0 MSTR(2)=1 BR[5:3]=010(÷8) SPE(6)=1 SSI(8)=1 SSM(9)=1",
+   "why": "模式 0、主機、9 MHz、CS 軟體控制",
+   "src": "stm32f103xe.h SPI_CR1_*_Pos；stm32f1xx_hal_spi.h SPI_BAUDRATEPRESCALER_8"
+  },
+  {
+   "reg": "SPI1->SR",
+   "bits": "RXNE(0) 收到一個、TXE(1) 可以送下一個、OVR(6) 溢位、BSY(7) 移位中",
+   "why": "CS 拉高前要等 BSY=0",
+   "src": "stm32f103xe.h SPI_SR_*_Pos"
+  },
+  {
+   "reg": "W25Q64 狀態暫存器 1（05h 讀）",
+   "bits": "BUSY (bit0)=1 正在寫/抹除；WEL (bit1)=1 已允許寫入",
+   "why": "BUSY 時除了 05h 其他指令都不要送",
+   "src": "W25Q64JV Rev I §7.1 p.13"
+  },
+  {
+   "reg": "W25Q64 指令",
+   "bits": "06h 寫入致能、05h 讀狀態、03h 讀＋3 位元組地址、02h 頁寫＋地址＋1～256 位元組、20h 扇區抹除＋地址、9Fh 讀 ID → EF 40 17",
+   "why": "所有指令都是 CS 低 → 指令 → 地址（高位元組先）→ 資料 → CS 高",
+   "src": "W25Q64JV Rev I Table 1 p.22、p.49"
+  }
+ ],
+ "why": [
+  {
+   "title": "w25q.c：讀 ID——永遠第一個測試",
+   "file": "Core/Src/w25q.c",
+   "code": "void W25q_ReadJedec(uint8_t id[3])\n{\n  cs_low();\n  xfer(CMD_JEDEC_ID);   /* ① */\n  id[0] = xfer(DUMMY);     /* 製造商 EFh = 華邦 */   /* ② */\n  id[1] = xfer(DUMMY);     /* 記憶體類型 40h */\n  id[2] = xfer(DUMMY);     /* 容量 17h：2^23 = 8 MB */\n  cs_high();   /* ③ */\n}",
+   "notes": [
+    "① 送 9Fh 的同時也收到一個位元組，但那時晶片還沒開始回答，丟掉。",
+    "② 想收就要送：送 FF 當假資料把答案換回來。讀回 FF FF FF = MISO 沒東西（晶片沒回答），00 00 00 = MISO 被拉到地。",
+    "③ CS 拉高結束這個指令；下一個指令一定要重新拉低 CS，晶片靠 CS 的下降沿認「新指令開始」。"
+   ]
+  },
+  {
+   "title": "w25q.c：等 BUSY，加超時",
+   "file": "Core/Src/w25q.c",
+   "code": "bool W25q_WaitBusy(uint32_t timeout_ms)\n{\n  uint32_t t0 = HAL_GetTick();\n  while ((W25q_ReadStatus1() & SR1_BUSY) != 0U)\n  {\n    if ((uint32_t)(HAL_GetTick() - t0) > timeout_ms)\n    {\n      return false;        /* 晶片壞了或沒接：不要卡死 */\n    }\n  }\n  return true;\n}",
+   "notes": [
+    "CS 拉高那一刻晶片才開始寫/抹除，這段期間一直送 05h 讀狀態。",
+    "用 HAL_GetTick 做超時：晶片沒焊好或壞掉時最多等 500 ms 就回 false，不會讓整台當住。",
+    "抹除最多 400 ms 會讓主迴圈卡住；如果你的機器不能卡這麼久，把它改成狀態機（送出抹除後每圈看一次 BUSY）。"
+   ]
+  },
+  {
+   "title": "param.c：開機找最後一筆有效紀錄",
+   "file": "Core/Src/param.c",
+   "code": "  for (uint32_t i = 0U; i < PARAM_SLOTS; i++)\n  {\n    W25q_Read(PARAM_SECTOR + (i * PARAM_REC_SIZE), rec, PARAM_REC_SIZE);\n    if (is_blank(rec))   /* ① */\n    {\n      next_slot = (int32_t)i;        /* 第一個空格：後面都是空的 */\n      break;\n    }\n    if (is_valid(rec))   /* ② */\n    {\n      last_slot = (int32_t)i;\n      memcpy(&p->value, &rec[4], 4U);\n      memcpy(&p->save_count, &rec[8], 4U);\n      p->slot = (int32_t)i;\n    }\n  }\n  return (last_slot >= 0);",
+   "notes": [
+    "① 附加寫入一定是從前往後寫，所以第一個全 FF 之後都是空的，直接停。",
+    "② 記號＋檢查碼都對才採用；寫到一半斷電的那筆會被略過，自動留著前一筆的值。",
+    "這個迴圈呼叫 256 次 W25q_Read，就是 deep 最後一段講的「速度帳」，改改看第 3 題可以量它。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "參數改存別的位置",
+   "how": "param.h 的 PARAM_SECTOR（預設 0x7FF000，最後一個扇區）改成任何 4 KB 對齊的地址（低 12 位元 = 0），例如 0x700000。不要跟 app.c 的 TEST_ADDR（0x7FE000）重疊。"
+  },
+  {
+   "want": "一筆要存更多東西（例如 3 個設定值）",
+   "how": "param.h 的 PARAM_REC_SIZE 改 32U（PARAM_SLOTS 自動變 128）；param.c Param_Save 裡把新值 memcpy 到 rec[12] 以後，檢查碼仍放最後兩個位元組（check16 的 14 改成 PARAM_REC_SIZE−2），Param_Load 跟著讀出來。"
+  },
+  {
+   "want": "SPI 慢一點給便宜邏輯分析儀看",
+   "how": "main.c MX_SPI1_Init 的 BaudRatePrescaler 改 SPI_BAUDRATEPRESCALER_16（4.5 MHz）或 _32；CubeMX 是 SPI1 → Parameter Settings → Prescaler。"
+  },
+  {
+   "want": "抹除時斷電也不丟資料（ping-pong 兩扇區）",
+   "how": "param.c 用兩個扇區 A=0x7FE000、B=0x7FF000：寫滿 A 時，先把最新一筆寫到 B 的第 0 格並讀回確認，再抹 A；Param_Load 兩個扇區都掃，序號（rec[2..3]）大的那筆贏。注意 app.c 的 test 指令也用 0x7FE000，要改掉。"
+  },
+  {
+   "want": "K2 長按清除改成 5 秒",
+   "how": "app.c 的 ERASE_HOLD_MS 從 2000U 改 5000U。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "SPI 時脈改成 4.5 MHz，用 K1 存檔時 OLED 顯示的存檔時間有沒有變？",
+   "hint": "時脈由 SPI1 的預除頻決定；存檔時間大部分是誰花的？",
+   "answer": "MX_SPI1_Init 改 SPI_BAUDRATEPRESCALER_16 → 72÷16 = 4.5 MHz。存檔時間幾乎不變：一筆只傳 4＋16 個位元組（約 40 µs），真正花時間的是晶片內部頁寫約 0.8 ms（等 BUSY）。這就是「先找出時間花在哪」的道理。",
+   "answer_code": "/* Core/Src/main.c  MX_SPI1_Init() */\n  hspi1.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_16;   /* 改：72 MHz ÷ 16 = 4.5 MHz */"
+  },
+  {
+   "q": "加兩個序列埠指令：sr 印出狀態暫存器 1 的 BUSY、WEL；we 只送 06h。依序打 sr → we → sr → test → sr，解釋 WEL 的變化。",
+   "hint": "write_enable() 是 static，要在 w25q.c 開一個公開的包裝函式並在 w25q.h 宣告；WEL 是 bit1。",
+   "answer": "sr 先印 WEL=0；we 之後 sr 印 WEL=1（鎖打開了）；test 做了抹除和頁寫，每次完成晶片都會自動清 WEL，所以最後 sr 又是 0。這證明每個 02h/20h 前都要重新送 06h。",
+   "answer_code": "/* Core/Src/w25q.c  write_enable() 後面加 */\n/* 改：給 app.c 用的「只送 06h」，拿來看 WEL 位元 */\nvoid W25q_WriteEnableOnly(void)\n{\n  write_enable();\n}\n\n/* Core/Inc/w25q.h */\nuint8_t  W25q_ReadStatus1(void);                                      /* 05h */\nvoid     W25q_WriteEnableOnly(void);                                  /* 改：只送 06h */\n\n/* Core/Src/app.c  指令判斷加兩段 */\n    else if (strcmp(line, \"test\") == 0)\n    {\n      one_to_zero_test();\n    }\n    else if (strcmp(line, \"sr\") == 0)\n    {\n      uint8_t sr1 = W25q_ReadStatus1();             /* 05h：狀態暫存器 1 */\n      printf(\"SR1=%02X  BUSY=%u  WEL=%u\\n\", sr1, (unsigned)(sr1 & 0x01U), (unsigned)((sr1 >> 1) & 0x01U));\n    }\n    else if (strcmp(line, \"we\") == 0)\n    {\n      W25q_WriteEnableOnly();                       /* 06h：WEL 變 1，下一個寫/抹除做完晶片自己清 0 */\n      printf(\"06h sent\\n\");\n    }"
+  },
+  {
+   "q": "量 Param_Load 開機要多久，再把 W25q_Read 改成一次 HAL_SPI_Receive 收完，比較前後時間。",
+   "hint": "Tick_Us() 可以量 µs；HAL_SPI_Receive 在 2 線主機模式會自己送假資料，W25Q 在 03h 地址之後不看 DI。",
+   "answer": "App_Init 在 Param_Load 前後讀 Tick_Us 印出差值；W25q_Read 的 for 迴圈換成 HAL_SPI_Receive(&hspi1, d, (uint16_t)n, SPI_TIMEOUT_MS)。位元組之間的空檔變小，開機掃描時間會明顯縮短（實際數字以你的板子量到為準）。注意 HAL_SPI_Receive 會拿 d 當送出資料，所以 d 原本的內容會被送出去當假資料——對 W25Q 沒影響，但別的 SPI 裝置可能在意。",
+   "answer_code": "/* Core/Src/w25q.c  W25q_Read() */\nvoid W25q_Read(uint32_t addr, uint8_t *d, uint32_t n)\n{\n  cs_low();\n  send_cmd_addr(CMD_READ_DATA, addr);\n  HAL_SPI_Receive(&hspi1, d, (uint16_t)n, SPI_TIMEOUT_MS);   /* 改：一次收 n 個（n ≤ 65535） */\n  cs_high();\n}\n\n/* Core/Src/app.c  App_Init() */\n  memset(&prm, 0, sizeof(prm));\n  uint32_t t_us = Tick_Us();\n  bool loaded = chip_ok && Param_Load(&prm);\n  printf(\"Param_Load took %lu us\\n\", (unsigned long)(Tick_Us() - t_us));   /* 改：量開機找參數花多久 */\n  if (loaded)\n  {"
+  }
+ ],
+ "checks": [
+  "開機序列埠：JEDEC ID: EF 40 17 → Winbond W25Q64",
+  "轉旋鈕改數字（OLED 出現 *），按 K1：嗶一聲、slot 加 1、* 消失，OLED 顯示存檔約 1 ms",
+  "拔 USB 再插：開機印 LOADED <剛剛的數字> from slot N",
+  "序列埠打 dump：看到一筆筆 5A A5 開頭的 16 位元組紀錄，後面是 FF",
+  "打 test：write 00 那行是 00、write FF 那行還是 00、erase again 回到 FF",
+  "K2 按住 2 秒：參數扇區抹掉，重開機回到 0（no saved value）"
+ ],
+ "faq": [
+  {
+   "q": "開機印 JEDEC ID: FF FF FF",
+   "a": "晶片沒回答：1. 自己改過 CubeMX → 確認 PC0 是 GPIO_Output（FLASH_CS）、初始 High，SPI1 是 Full-Duplex Master。2. 確認沒把 PA5/PA6/PA7 拿去做別的（例如 ADC）。3. W25Q64 是板上焊好的，若還是 FF，用邏輯分析儀看 PC0 有沒有拉低、PA5 有沒有時脈。",
+   "tags": [
+    "ID",
+    "FF",
+    "W25Q64",
+    "沒反應"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "ID 讀到 00 00 00 或亂碼",
+   "a": "00：MISO 被拉到地或模式不對；亂碼：CPOL/CPHA 錯（要模式 0：CPOL Low、CPHA 1 Edge）或時脈太快。先把 Prescaler 調到 32 再試。",
+   "tags": [
+    "ID",
+    "00",
+    "模式",
+    "CPOL"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "存檔後重開機讀回來不是我存的值",
+   "a": "多半是寫入沒成功：1. 每次 02h/20h 前要送 06h（本課驅動有）。2. 寫的位置不是 FF（沒抹除過）→ 只能 1→0，結果變成新舊值 AND 起來。3. 打 dump 看那一格的內容和檢查碼。",
+   "tags": [
+    "存檔",
+    "讀回",
+    "06h",
+    "抹除"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "按 K1 存檔偶爾要等很久（接近半秒）",
+   "a": "正常：第 257 次存檔時要先抹除整個扇區，抹除典型 45 ms、最多 400 ms。不想卡住就改成狀態機，或用 ping-pong 雙扇區提前抹好。",
+   "tags": [
+    "很慢",
+    "抹除",
+    "卡住"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "自己寫的大筆資料寫進去，前面的資料被蓋掉",
+   "a": "頁寫跨過 256 位元組頁尾會繞回頁首。用 W25q_Write（會自動切頁），不要直接用 W25q_PageProgram 寫超過剩餘空間。",
+   "tags": [
+    "繞回",
+    "頁寫",
+    "256"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "邏輯分析儀解碼出來的位元組不對",
+   "a": "解碼器設定：SPI、CPOL=0、CPHA=0（模式 0）、MSB first、CS 低有效；9 MHz 時取樣率要 ≥ 24 MHz，不夠就把 Prescaler 改 16 或 32。",
+   "tags": [
+    "邏輯分析儀",
+    "解碼"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "旋鈕轉了數字不動",
+   "a": "旋鈕 A=PA2、B=PC7、按=PA3，板上沒有上拉，CubeMX 要設 GPIO_Input＋Pull-up（同 01 第 7 課）。",
+   "tags": [
+    "旋鈕",
+    "上拉"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "不用接線：W25Q64 已焊在板上（SPI1＋PC0 片選），旋鈕、K1、K2、OLED 都是板上元件。",
+  "jumpers": [
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "PC0",
+    "to": "W25Q64 pin1 /CS（板上 10 kΩ 上拉）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA6 (SPI1_MISO)",
+    "to": "W25Q64 pin2 DO",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA5 (SPI1_SCK)",
+    "to": "W25Q64 pin6 CLK",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA7 (SPI1_MOSI)",
+    "to": "W25Q64 pin5 DI",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "3V3",
+    "to": "W25Q64 pin3 /WP、pin7 /HOLD、pin8 VCC",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA2 / PC7 / PA3",
+    "to": "旋鈕 A / B / 按",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "spi",
+    "cs": "PC0",
+    "sck": "PA5",
+    "miso": "PA6",
+    "mosi": "PA7",
+    "dev": "W25Q64JV 8 MB",
+    "caption": "模式 0、9 MHz；CS 板上 10k 上拉，上電時晶片不會被誤選"
+   },
+   {
+    "type": "encoder",
+    "a": "PA2",
+    "b": "PC7",
+    "sw": "PA3",
+    "dev": "板上旋鈕",
+    "caption": "沒有上拉，用內部上拉"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第4課.hex → 拔跳線帽 → 按 RST。",
+   "轉旋鈕改數字、按 K1（或按旋鈕）存檔；拔插 USB 看是否記得。",
+   "序列埠指令：id、dump、test；K2 長按 2 秒清除。",
+   "邏輯分析儀：PC0(CS)、PA5(CLK)、PA7(MOSI)、PA6(MISO)，SPI 模式 0、MSB first。"
+  ]
+ },
+ "sources": [
+  "華邦 W25Q64JV Rev I：p.4 組織與壽命、§3.1 p.5 腳位、§6.1 p.11 SPI 模式、§7.1 p.13 狀態暫存器、Table 1 p.22 指令表、p.24/25/28/35/37/49 各指令；Rev G §9.6 p.62～63 時間",
+  "RM0008 Rev21 §25 SPI p.702～746（§25.3.3 p.707、§25.3.7 p.717、§25.5 p.742～746）",
+  "意法 CMSIS stm32f103xe.h（SPI_CR1/SR 位元）；STM32F1 HAL stm32f1xx_hal_spi.c",
+  "白羊座原理圖 V1.2 W25Q64 區（CS=PC0 10k 上拉、WP/HOLD 接 3V3）"
+ ]
+}

@@ -1,0 +1,279 @@
+{
+  "id": "s01-L7",
+  "minutes": 55,
+  "goal": "懂正交編碼器的狀態機、取樣速度的極限、硬體編碼器模式的條件，能自己幫任何 A/B 相訊號（旋鈕、馬達編碼器）選對讀法並換算成你要的單位。",
+  "deep": [
+    {
+      "h": "四個狀態的格雷碼：為什麼一次只能變一個位元",
+      "body": "A、B 兩相差 90°，合起來只有 4 種狀態，而且順轉時固定照 `00 → 01 → 11 → 10 → 00` 走（逆轉反過來）。相鄰兩個狀態**只差 1 個位元**（格雷碼），所以：\n• 變 1 個位元 → 合法的一步，看是往哪個方向走 ±1。\n• 沒變 → 0。\n• 兩個位元同時變（例如 00 → 11）→ 物理上不可能一步跳兩格，代表**中間有一個狀態沒看到**，無法判斷方向，只能當 0（丟掉）。\n查表把這 16 種「上次→這次」組合全部列出來：index = 上次 << 2 | 這次。彈跳時 A 在 0、1 之間來回，表格給 +1、−1、+1…，加總後只剩真正的那一步，所以不用另外去彈跳。",
+      "plc": "等於 FX5U 高速計數器的「2 相 4 倍頻」，只是這裡用軟體查表做。",
+      "src": "本課 knob.c STEP_TABLE；RM0008 Rev21 §15.3.12 p.392（編碼器介面的計數方向規則）"
+    },
+    {
+      "h": "1 ms 取樣的極限：轉太快會「丟格」",
+      "body": "輪詢要看到每一個狀態，取樣間隔必須比「一個狀態停留的時間」短。每 1 ms 讀一次 → 每秒最多可靠看到約 1 000 個狀態變化；一格 4 個變化時，就是**每秒最多約 250 格**，手轉旋鈕綽綽有餘（實際上狀態停留時間不均勻，要留餘裕，當成 100 格/秒以內安全）。\n轉得比這快，就會出現兩個位元同時變 → 表格給 0 → 計數悄悄變少，不會報錯。這就是為什麼馬達編碼器（每轉幾千脈波、每秒幾千轉）一定要用硬體計數，不能輪詢。\n「改改看」第 3 題教你數這種錯誤：有錯誤次數，就知道是讀太慢還是線上有雜訊。",
+      "plc": "像 PLC 一般輸入點只能數很慢的脈波，快的一定要接高速計數器輸入。",
+      "src": "本課 knob.c；第 3 課 TIM6 1 ms 時基"
+    },
+    {
+      "h": "硬體編碼器模式：要什麼條件",
+      "body": "TIM1～5、TIM8 都有編碼器模式：`SMCR.SMS = 011`（TIM_ENCODERMODE_TI12，4 倍頻），`CCMR1` 的 CC1S、CC2S 設輸入，`CNT` 自己跟著 A/B 加減，幾 MHz 也數得到，還有輸入濾波。\n條件：A、B 要接**同一計時器的 CH1、CH2**。PA2 = TIM2_CH3／TIM5_CH3、PC7 = TIM3_CH2／TIM8_CH2，湊不成一對，所以這塊板的旋鈕不行。\n白羊座可用的：TIM4 的 PB6/PB7（被 OLED 的 I2C 佔用）、TIM2 部分重映射 PA15（CH1）/PB3（CH2），在 J8 空腳（要關 JTAG 留 SWD）——04 大型專案就用這組。",
+      "plc": "硬體編碼器模式 = 高速計數器模組；輪詢 = 用一般 X 點加梯形圖判斷。",
+      "src": "RM0008 Rev21 §15.3.12 p.392；§9.3.7 表45 p.178–179（TIM2 重映射）；stm32f1xx_hal_tim.h TIM_ENCODERMODE_TI12；CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml"
+    },
+    {
+      "h": "中斷寫、主程式只讀：不用關中斷也不會搶",
+      "body": "raw 只在 TIM6 中斷裡改，主程式只讀（32 位元一次讀完）。Knob_TakeSteps 不把 raw 歸零，而是記「已拿走多少」（taken）——主程式寫 `raw = 0` 時，若剛好在讀和寫之間進中斷 +1，那一步就消失。\nC 的整數除法**往 0 截斷**：diff 7、每格 4 → 1 格，剩 3 留下次；diff −7 → −1 格，剩 −3。taken 只加整格部分，零頭不會丟。\n以後讀硬體計數器 CNT（16 位元會溢位）也一樣：用 `(int16_t)(now - last)` 算差值就能處理繞圈。",
+      "plc": "像讀高速計數器現在值算差值，而不是每次把計數器清 0（清 0 那一刻的脈波會漏）。",
+      "src": "本課 knob.c Knob_TakeSteps；第 3 課 volatile／原子性"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "GPIOA->IDR",
+      "bits": "IDR2 bit2 = A 相（PA2）；IDR3 bit3 = 按下（PA3，0=按）",
+      "why": "旋鈕 A 與按鍵",
+      "src": "stm32f103xe.h GPIO_IDR_IDR2、GPIO_IDR_IDR3"
+    },
+    {
+      "reg": "GPIOC->IDR",
+      "bits": "IDR7 bit7 = B 相（PC7）",
+      "why": "A、B 在不同埠，所以要分兩次讀",
+      "src": "stm32f103xe.h GPIO_IDR_IDR7"
+    },
+    {
+      "reg": "TIMx->SMCR（本課沒用，對照）",
+      "bits": "SMS bit0–2 = 011：編碼器模式 3（4 倍頻）",
+      "why": "A、B 接同一計時器 CH1/CH2 才能用",
+      "src": "stm32f103xe.h TIM_SMCR_SMS_Pos；TIM_ENCODERMODE_TI12"
+    },
+    {
+      "reg": "TIMx->CCMR1（本課沒用，對照）",
+      "bits": "CC1S bit0–1 = 01、CC2S bit8–9 = 01：TI1、TI2 當輸入",
+      "why": "編碼器模式的輸入設定",
+      "src": "stm32f103xe.h TIM_CCMR1_CC1S_Pos、TIM_CCMR1_CC2S_Pos"
+    }
+  ],
+  "why": [
+    {
+      "title": "knob.c Knob_Scan1ms：查表解碼",
+      "file": "Core/Src/knob.c",
+      "code": "void Knob_Scan1ms(void)\n{\n  uint8_t ab = read_ab();\n  if (last_ab == 0xFFU)  /* ① */\n  {\n    last_ab = ab;            /* 開機第一次：只記下來 */\n    return;\n  }\n  uint8_t idx = (uint8_t)((last_ab << 2) | ab);  /* ② */\n  raw += STEP_TABLE[idx];  /* ③ */\n  last_ab = ab;\n}",
+      "notes": [
+        "① 開機第一次沒有「上次」可比，只記下來；不然開機瞬間可能多算一步。",
+        "② 上次 2 位元放高位、這次 2 位元放低位，拼成 0～15 當陣列索引——不用一堆 if。",
+        "③ 合法的一步 ±1、沒變 0、跳兩格 0。整個解碼就這一行加法。"
+      ]
+    },
+    {
+      "title": "knob.c Knob_TakeSteps：換算格數、零頭留著",
+      "file": "Core/Src/knob.c",
+      "code": "int32_t Knob_TakeSteps(void)\n{\n  int32_t now = raw;  /* ① */\n  int32_t diff = now - taken;\n  int32_t steps = diff / KNOB_COUNTS_PER_DETENT;  /* ② */\n  taken += steps * KNOB_COUNTS_PER_DETENT;  /* ③ */\n  return steps;\n}",
+      "notes": [
+        "① 讀一次 raw（中斷可能隨時在改），後面全用這個值。",
+        "② 整數除法往 0 截斷：不滿一格的零頭不算。",
+        "③ taken 只加整格的部分，零頭留到下次，轉很多圈也不會累積誤差；而且不寫 raw，不會跟中斷搶。"
+      ]
+    },
+    {
+      "title": "app.c App_Tick1ms：每 1 ms 的工作",
+      "file": "Core/Src/app.c",
+      "code": "void App_Tick1ms(void)\n{\n  Knob_Scan1ms();                       /* 每 1 ms 讀一次 A、B */  /* ① */\n  Beep_Tick1ms();  /* ② */\n}",
+      "notes": [
+        "① 每 1 ms 讀 A/B，放在 TIM6 中斷裡，所以主迴圈在送 OLED（25 ms）時也不會漏。",
+        "② 蜂鳴器計時。兩個都很短（幾 µs），符合「中斷裡只放快的事」。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "轉一格只跳 0.5 格或 2 格",
+      "how": "knob.h 的 `#define KNOB_COUNTS_PER_DETENT 4`：先慢轉一格看序列埠 raw 變幾（+4 或 +2），填那個數字。"
+    },
+    {
+      "want": "方向反了",
+      "how": "knob.c read_ab() 最後一行把 a、b 對調：`return (uint8_t)((b << 1) | a);`；或 CubeMX 把 KNOB_A、KNOB_B 標籤對調。"
+    },
+    {
+      "want": "每格不要嗶",
+      "how": "app.c App_Loop 裡 `Beep_Tone(3000U, 5U);` 刪掉或改頻率。"
+    },
+    {
+      "want": "外接一顆工業編碼器（高速）",
+      "how": "不要用輪詢：接 J8 的 PA15（A）/PB3（B），CubeMX 開 TIM2 Combined Channels → Encoder Mode、AFIO 部分重映射，讀 TIM2->CNT；24 V 開集極編碼器要經光耦或電阻分壓到 3.3 V。"
+    },
+    {
+      "want": "掃描改 0.5 ms 讀得更快",
+      "how": "要另外開一個計時器中斷（例如 TIM7 已給蜂鳴器用，可用 TIM5）每 0.5 ms 呼叫 Knob_Scan1ms，並把 App_Tick1ms 裡的 Knob_Scan1ms 拿掉（不能兩個地方同時讀）；TIM6 的 1 ms 時基不要動。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "不動 CubeMX，只改程式讓旋鈕方向反過來",
+      "hint": "方向由 A、B 誰先變決定。read_ab() 把哪兩個東西對調？",
+      "answer": "read_ab() 回傳 (b << 1) | a：A、B 角色互換，00→01→11→10 的順序就變成 00→10→11→01，查表結果正負反過來。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* knob.c read_ab() 最後一行換成 */\n  return (uint8_t)((b << 1) | a);      /* A、B 對調：方向反過來 */"
+    },
+    {
+      "q": "做「加速」：轉很快時每格當 5 格",
+      "hint": "記下上一格的時間；這一格跟上一格間隔很短就乘倍率。Tick_Ms() 有現成的。",
+      "answer": "兩格間隔 < 40 ms 時 s × 5。這是很多儀器面板的做法：慢轉微調、快轉粗調。FAST_MS、FAST_GAIN 做成常數，好調手感。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 變數區 static uint32_t t_draw 後面加 */\nstatic uint32_t t_last_step = 0U;     /* 上一格的時間 */\n#define FAST_MS   40U                   /* 兩格間隔小於 40 ms 算「轉很快」 */\n#define FAST_GAIN  5                    /* 轉很快時每格當 5 格 */\n\n/* app.c App_Loop 旋鈕那段開頭改成 */\n  int32_t s = Knob_TakeSteps();\n  if (s != 0)\n  {\n    uint32_t now = Tick_Ms();\n    if ((now - t_last_step) < FAST_MS)\n    {\n      s = s * FAST_GAIN;                /* 轉很快：加速 */\n    }\n    t_last_step = now;\n    steps += s;"
+    },
+    {
+      "q": "幫 knob.c 加錯誤計數：A、B 同時變的次數，序列埠一起印出來",
+      "hint": "上次和這次做 XOR，兩個位元都是 1 就是同時變。計數器中斷寫、主程式讀，要加什麼關鍵字？",
+      "answer": "`(last_ab ^ ab) == 0x3` 就是兩相同時變。正常手轉應該一直是 0；如果出現錯誤，代表讀太慢（轉太快）或線上有雜訊。這是現場查編碼器問題的標準方法。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* knob.h 加 */\nuint32_t Knob_Errors(void);        /* A、B 同時變的次數（讀太慢或雜訊） */\n\n/* knob.c 變數區加 */\nstatic volatile uint32_t err_cnt = 0U;    /* 不可能的跳法次數 */\n\n/* knob.c Knob_Scan1ms 裡 */\n  uint8_t idx = (uint8_t)((last_ab << 2) | ab);\n  if ((last_ab ^ ab) == 0x3U)\n  {\n    err_cnt++;               /* A、B 兩個位元同時變：中間少看了一個狀態 */\n  }\n  raw += STEP_TABLE[idx];\n\n/* knob.c 檔尾加 */\nuint32_t Knob_Errors(void)\n{\n  return err_cnt;\n}\n\n/* app.c printf 那行換成 */\n    printf(\"raw %ld (%+ld) err %lu\\n\", (long)r, (long)(r - last_raw), (unsigned long)Knob_Errors());"
+    }
+  ],
+  "checks": [
+    "序列埠開機看到 === Lesson 7 rotary encoder ===",
+    "慢慢轉一格：序列埠 raw 變 +4（或 +2），記下來對照 KNOB_COUNTS_PER_DETENT",
+    "OLED 大數字一格一格加減，每格輕輕一聲",
+    "順時針轉數字增加（相反的話照「想改」把 A、B 對調）",
+    "按下旋鈕：數字歸零、嗶一聲（raw 不歸零，這是設計）",
+    "快速來回轉 10 圈再轉回原位：格數回到差不多原來的值，不會越轉越偏"
+  ],
+  "faq": [
+    {
+      "q": "轉旋鈕完全沒反應，raw 一直是 0",
+      "a": "① CubeMX PA2（KNOB_A）、PC7（KNOB_B）、PA3（KNOB_SW）要 GPIO_Input 且 Pull-up（旋鈕共點接地，板上沒上拉）② App_Tick1ms 要呼叫 Knob_Scan1ms ③ main.h 要有 KNOB_A_Pin 等標籤。",
+      "tags": [
+        "沒反應",
+        "raw 0",
+        "上拉"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "轉一格數字跳 2 或只有一半",
+      "a": "KNOB_COUNTS_PER_DETENT 跟你的旋鈕不一樣。慢轉一格看 raw 變多少，改 knob.h。",
+      "tags": [
+        "一格",
+        "跳兩格",
+        "一半",
+        "COUNTS_PER_DETENT"
+      ],
+      "where": "mods"
+    },
+    {
+      "q": "順時針數字反而變小",
+      "a": "A、B 接法跟程式假設相反。knob.c read_ab() 把 a、b 對調，或 CubeMX 把兩個標籤對調。",
+      "tags": [
+        "方向",
+        "相反"
+      ],
+      "where": "mods"
+    },
+    {
+      "q": "轉快一點數字就不準、會少",
+      "a": "1 ms 輪詢的極限：轉太快時兩相同時變，表格只能丟掉。手轉正常不會；如果你轉得非常快，用「改改看」第 3 題的錯誤計數確認。高速編碼器要用硬體編碼器模式。",
+      "tags": [
+        "轉快",
+        "少算",
+        "丟格"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "為什麼不用 CubeMX 的 Encoder Mode？",
+      "a": "硬體編碼器模式要 A、B 接同一個計時器的 CH1、CH2。白羊座的旋鈕 PA2 是 TIM2/5 的 CH3、PC7 是 TIM3/8 的 CH2，湊不成一對，所以只能輪詢。",
+      "tags": [
+        "Encoder Mode",
+        "計時器",
+        "為什麼"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "按下旋鈕沒有歸零",
+      "a": "KNOB_SW（PA3）要在 CubeMX 設好並上拉；key.c 只有在 main.h 有 KNOB_SW_Pin 時才會讀它（#ifdef）。重新 GENERATE CODE 後確認 main.h。",
+      "tags": [
+        "按下",
+        "歸零",
+        "KNOB_SW"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "沒轉的時候數字偶爾自己跳一下",
+      "a": "旋鈕剛好停在兩個狀態中間時接點會抖。查表會把來回抖動抵銷，raw 可能 ±1 跳動但格數不會變；如果格數也跳，檢查上拉是否有開。",
+      "tags": [
+        "自己跳",
+        "抖動",
+        "雜訊"
+      ],
+      "where": "deep"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：旋鈕焊在板上，A=PA2、B=PC7、按下=PA3，共點接地、靠內部上拉。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PA2",
+        "to": "旋鈕 A（原理圖 E_L）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PC7",
+        "to": "旋鈕 B（原理圖 E_R）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA3",
+        "to": "旋鈕按下（原理圖 E_D）",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB6 / PB7",
+        "to": "OLED（顯示格數）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "encoder",
+        "a": "PA2",
+        "b": "PC7",
+        "sw": "PA3",
+        "dev": "板上旋轉編碼器（共點接地，無外部上拉）",
+        "caption": "三支腳都要開內部上拉；不能用硬體編碼器模式（不是同一計時器的 CH1/CH2）"
+      },
+      {
+        "type": "i2c",
+        "scl": "PB6",
+        "sda": "PB7",
+        "r": "5.1kΩ",
+        "dev": "SH1106 OLED",
+        "addr": "0x3C（寫入 0x78）"
+      },
+      {
+        "type": "buzzer_pnp",
+        "pin": "PC3",
+        "q": "SS8550",
+        "rb": "5.1kΩ",
+        "name": "BUZ1",
+        "caption": "每格輕輕一聲"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 6 課。CubeMX：PA2 → GPIO_Input 標籤 KNOB_A、PC7 → KNOB_B、PA3 → KNOB_SW，三支都 Pull-up → GENERATE CODE；放進 knob.c、knob.h 和新的 app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。",
+      "操作：開序列埠工具（115200、DTR/RTS 不勾），慢慢轉一格看 raw 變多少；OLED 看格數；按下旋鈕歸零。"
+    ]
+  },
+  "sources": [
+    "RM0008 Rev21 §15.3.12 p.392（編碼器介面模式）",
+    "RM0008 Rev21 §9.3.7 表45 p.178–179（TIM2 部分重映射 PA15/PB3）",
+    "意法半導體 CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml：PA2 = TIM2_CH3/TIM5_CH3、PC7 = TIM3_CH2/TIM8_CH2、PB6/PB7 = TIM4_CH1/CH2",
+    "stm32f1xx_hal_tim.h TIM_ENCODERMODE_TI12；stm32f103xe.h TIM_SMCR_SMS、GPIO_IDR_IDR2/3/7",
+    "白羊座 DRG ST-2 原理圖 V1.2：旋鈕區（E_L PA2、E_R PC7、E_D PA3）",
+    "本課 模擬測試 結果_L7.txt：3 項全過"
+  ]
+}

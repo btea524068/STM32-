@@ -1,0 +1,339 @@
+{
+ "id": "s03-L4",
+ "minutes": 80,
+ "goal": "看得懂 Modbus TCP 底下 TCP 在做什麼、斷線怎麼被發現、32 位元值怎麼拆成兩個暫存器，能自己加暫存器和功能碼並讓 FX5U 讀寫。",
+ "deep": [
+  {
+   "h": "TCP 是一條「位元組水管」，不是一包一包的信",
+   "body": "握手之後，雙方各有一個 **序號**（我送到第幾個位元組）和 **確認號**（我收到你第幾個位元組）。NetX 收到資料就回 ACK，對方在逾時內沒收到 ACK 就重送——所以 Modbus TCP 不用 CRC，掉包重送全交給 TCP。另一個數字是 **視窗**：本課 socket 建立時 `TCP_WINDOW` = 1024，意思是「我最多還能收 1024 位元組沒處理」，Modbus 最大一包 260 位元組（`MB_ADU_MAX`），夠用。\n因為 TCP 只保證「位元組順序對」，不保證「一次 receive 剛好一包」：主站連送兩個請求可能黏在一起收到，大包也可能拆兩段到。所以程式先把資料倒進 `s_rx`，用 MBAP 第 5、6 位元組的長度算出「一整包 = 6 ＋ 長度」，夠了才處理、處理完用 `memmove` 把剩下的往前搬（見下面 process_buffer）。",
+   "plc": "像 RS485 自由協定收資料：要靠長度或結束碼自己切封包，硬體只負責把位元組收進來。",
+   "src": "RFC 9293 §3.5；專案 mb_tcp_server_nx.c（TCP_WINDOW、process_buffer）、mb_tcp_server.h MB_ADU_MAX"
+  },
+  {
+   "h": "對方拔線，從站怎麼知道？四種斷線",
+   "body": "① 對方正常關閉：送 FIN，NetX 的 `nx_tcp_socket_receive` 回 `NX_NOT_CONNECTED`（0x38），本課跳出迴圈。② 對方重置：送 RST，一樣會收到錯誤。③ **網路線被拔、PLC 斷電**：什麼都沒送過來，TCP 這邊看起來連線還在（半開連線），會一直卡在等。④ 交換器重開：同 ③。\n第 ③ 種最常見也最麻煩：本課 nx_user.h 沒開 `NX_ENABLE_TCP_KEEPALIVE`，所以自己數「連續幾次 1 秒收不到」，到 `MB_NX_IDLE_TIMEOUT_S`（60 秒）就主動斷線、`unaccept` → `relisten`，502 埠才空出來給 PLC 重連。代價是：主站輪詢間隔一定要比 60 秒短。FX5U 那邊斷線後要再執行一次 SP.SOCOPEN 開連線。`LISTEN_QUEUE` = 2：一次只服務一個主站，第二個連進來的會在佇列等到前一個斷線。",
+   "plc": "像 CC-Link 斷線偵測要靠逾時：對方不見了不會通知你，只能看「多久沒回應」。",
+   "src": "stm32-mw-netxduo nx_api.h NX_NOT_CONNECTED 0x38；專案 mb_tcp_server_nx.h MB_NX_IDLE_TIMEOUT_S、mb_tcp_server_nx.c LISTEN_QUEUE"
+  },
+  {
+   "h": "32 位元和負數：Modbus 只規定 16 位元，其他都是約定",
+   "body": "Modbus 每個暫存器 16 位元、**高位元組在前**（get16/put16）。32 位元要拆兩個暫存器，哪個字在前規格沒規定，本課照 FX5U 雙字的習慣 **低字在前**：開機秒數 70000 = 0x0001_1170 → 40004 = 0x1170、40005 = 0x0001，線上 4 個位元組是 `11 70 00 01`。FX5U 讀到 D1110、D1111 後直接用 DMOV/D 運算就對。Modbus Poll 要在 Display（顯示）選 **Long CD AB**（低字在前），選 Long AB CD 會變成 0x1170_0001 的怪數字。\n溫度是 `int16_t`，負數用二補數：−5.0 ℃ = −50 = 0xFFCE，主站要當「有號數」看，不然顯示 65486。小數用 ×10 的整數傳，兩邊約定好倍率就好，Modbus 不傳小數點。",
+   "plc": "跟 FX5U 的 D0/D1 雙字一樣：D0 低字、D1 高字；負數也是二補數。",
+   "src": "專案 app.c hr_get（HR_RUN_SEC_L/H、HR_TEMP_X10）、mb_tcp_server.c get16/put16；FX5 用戶手冊(MODBUS通信篇) 附3 p.45–52（請求/回應格式）"
+  },
+  {
+   "h": "通訊執行緒和掃描執行緒搶同一張表：鎖的範圍",
+   "body": "機台資料表 `g_mc` 有兩個人在動：logic 執行緒（優先權 9，每 10 ms 掃描）和 modbus tcp 執行緒（優先權 12）。如果主站一次讀 40004、40005，讀到一半剛好秒數從 0x0000_FFFF 進位到 0x0001_0000，就可能拿到 低字 0xFFFF＋高字 0x0001 的錯誤值（撕裂）。\n所以 process_buffer 在 **處理整包 PDU 之前** `s_lock()`、算完回應才 `s_unlock()`：一包請求裡的多個暫存器是同一個瞬間的值，寫多個也是一次寫完。送出（send_bytes）放在鎖外，因為網路送出可能要等，不能讓掃描執行緒被網路拖住。logic 比網路執行緒優先，鎖也只拿很短，所以掃描週期不受通訊影響。",
+   "plc": "像 PLC 讀雙字時跨掃描被改：三菱用「通訊在 END 處理時才交換資料」避免；這裡用互斥鎖做同一件事。",
+   "src": "專案 mb_tcp_server_nx.c process_buffer、app.c LOGIC_PRIORITY、mb_tcp_server_nx.h MB_NX_PRIORITY、machine.h"
+  }
+ ],
+ "why": [
+  {
+   "title": "process_buffer：黏包、半包、鎖",
+   "file": "Core/Src/mb_tcp_server_nx.c",
+   "code": "static bool process_buffer(void)\n{\n  uint16_t flen;\n  uint16_t rlen;\n\n  while (1)\n  {\n    flen = MbTcp_FrameLen(s_rx, s_rx_len);\n    if (flen == 0U)\n    {\n      return true;                                   /* 半包：等下一段 */\n    }\n    if (flen == MB_FRAME_BAD)\n    {\n      s_stat.errors++;\n      return false;\n    }\n    if (s_lock != NULL)\n    {\n      s_lock();\n    }\n    rlen = MbTcp_Handle(s_map, s_rx, flen, s_tx, sizeof(s_tx));\n    if (s_unlock != NULL)\n    {\n      s_unlock();\n    }\n    s_stat.requests++;\n    if (rlen > 0U)\n    {\n      (void)send_bytes(s_tx, rlen);\n    }\n    memmove(s_rx, &s_rx[flen], (size_t)(s_rx_len - flen));   /* 處理完的往前丟掉 */\n    s_rx_len = (uint16_t)(s_rx_len - flen);\n  }\n}",
+   "notes": [
+    "① while(1)：緩衝裡可能有兩包黏在一起，處理完一包再看下一包，直到剩半包（flen = 0）才回去收。",
+    "② 標頭不合法（協定號不是 0）回 false，呼叫的人會斷線：不是 Modbus 的東西不要硬解。",
+    "③ 只在 MbTcp_Handle 前後上鎖：一包請求看到的是同一瞬間的資料。",
+    "④ memmove 把處理完的位元組丟掉，剩下的半包搬到最前面，下次 receive 接在後面。"
+   ]
+  },
+  {
+   "title": "MbTcp_Handle：MBAP 標頭怎麼回",
+   "file": "Core/Src/mb_tcp_server.c",
+   "code": "uint16_t MbTcp_Handle(const MbMap *map, const uint8_t *req, uint16_t req_len, uint8_t *rsp, uint16_t rsp_max)\n{\n  uint16_t pdu_len;\n\n  if ((req_len < (MB_MBAP_LEN + 1U)) || (rsp_max < (MB_MBAP_LEN + 2U)))\n  {\n    return 0U;\n  }\n  if (MbTcp_FrameLen(req, req_len) != req_len)\n  {\n    return 0U;                                     /* 不是剛好一包：不回 */\n  }\n  rsp[0] = req[0];                                 /* 交易號：照抄，主站靠它配對 */\n  rsp[1] = req[1];\n  rsp[2] = 0U;                                     /* 協定號 0 */\n  rsp[3] = 0U;\n  rsp[6] = req[6];                                 /* 單元號：照抄 */\n  pdu_len = handle_pdu(map, &req[MB_MBAP_LEN], (uint16_t)(req_len - MB_MBAP_LEN), &rsp[MB_MBAP_LEN], (uint16_t)(rsp_max - MB_MBAP_LEN));\n  put16(&rsp[4], (uint16_t)(pdu_len + 1U));        /* 長度 = 單元號 1 + PDU */\n  return (uint16_t)(MB_MBAP_LEN + pdu_len);\n}",
+   "notes": [
+    "① 交易號照抄：主站可能連送好幾個請求，靠交易號配對哪個回應是哪個請求的。",
+    "② 單元號照抄、不檢查：TCP 直連時通常是 1 或 255；本板一台就是一個站。",
+    "③ 長度最後才填：PDU 長度要等 handle_pdu 算完才知道（正常回應或 2 位元組的例外回應）。"
+   ]
+  },
+  {
+   "title": "logic_entry：PLC 式掃描（輸入 → 運算 → 輸出）",
+   "file": "Core/Src/app.c",
+   "code": "static VOID logic_entry(ULONG arg)\n{\n  uint16_t led;\n  uint8_t i;\n  (void)arg;\n\n  while (1)\n  {\n    Mc_Lock();\n    Scan_10ms(&s_scan, &g_mc, Board_ButtonRaw());   /* 輸入處理 */\n    led = g_mc.led_cmd;\n    Mc_Unlock();\n    for (i = 0U; i < BOARD_LED_COUNT; i++)          /* 輸出處理 */\n    {\n      Board_LedWrite(i, ((led >> i) & 1U) != 0U);\n    }\n    tx_thread_sleep(1);                             /* 1 tick = 10 ms（TX_TIMER_TICKS_PER_SECOND 100） */\n  }\n}",
+   "notes": [
+    "① 輸入處理和運算在鎖裡做完，只把 led 命令複製出來。",
+    "② 輸出（寫 GPIO）在鎖外：不必要的動作不要佔著鎖。",
+    "③ sleep(1) = 10 ms 週期；跟 Modbus 主站多快來讀沒關係，兩邊靠資料表交換——就像 PLC 掃描和通訊模組各自獨立。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "加一個新的保持暫存器",
+   "how": "app.c 加 #define HR_xxx 位址（8 或 9 是保留位置），hr_get 加讀、要可寫的話 hr_check 回 MB_EX_NONE＋hr_set 加寫；machine.h 的 Machine 結構加欄位"
+  },
+  {
+   "want": "自由區從 10 個字加到 50 個",
+   "how": "machine.h 的 MC_USER_WORDS 改 50U，app.c 的 HR_COUNT 改 60U（10＋50）"
+  },
+  {
+   "want": "PLC 輪詢比較慢，不要 60 秒就斷",
+   "how": "mb_tcp_server_nx.h 的 MB_NX_IDLE_TIMEOUT_S 改大（例如 300U）；但拔線後要等這麼久 502 才會空出來"
+  },
+  {
+   "want": "Modbus 換成別的埠（例如 5020）",
+   "how": "mb_tcp_server.h 的 MB_TCP_PORT 改 5020U；FX5U 對象埠號、Modbus Poll 的 Port 一起改"
+  },
+  {
+   "want": "32 位元改成高字在前",
+   "how": "app.c hr_get 裡 HR_RUN_SEC_L 回 run_sec >> 16、HR_RUN_SEC_H 回 & 0xFFFF（把兩行對調）；主站那邊顯示改 Long AB CD"
+  }
+ ],
+ "tries": [
+  {
+   "q": "把保留的 4x 8（Modbus Poll 40009）改成「網路線狀態」唯讀暫存器。",
+   "hint": "Machine 裡已經有 link_up；只要讓 hr_get 認得位址 8，寫入時 hr_check 自然回例外 02。",
+   "answer": "加 HR_LINK 常數並在 hr_get 回 g_mc.link_up。讀 40009 = 1；寫它會收到例外 02（唯讀），因為 hr_check 沒有放行。",
+   "answer_code": "/* Core/Src/app.c：常數區 HR_RUN 下面加一行；hr_get 裡 HR_RUN 那行下面加一行（順序同下） */\n#define HR_RUN         7U\n#define HR_LINK        8U        /* 新增：網路線狀態（唯讀） */\n  if (a == HR_RUN)       { return g_mc.run; }\n  if (a == HR_LINK)      { return g_mc.link_up; }"
+  },
+  {
+   "q": "有些主站（或人機）只會用功能碼 04 讀，現在會回例外 01。讓 04 讀到跟 03 一樣的表。",
+   "hint": "看 handle_pdu 的 switch：03 那個 case 呼叫 read_regs 時有把功能碼傳進去，回應會自動帶對的功能碼。",
+   "answer": "在 mb_tcp_server.h 加 MB_FC_READ_IR 0x04U，handle_pdu 讓它跟 MB_FC_READ_HR 共用同一段（case 疊在一起）。Modbus Poll 選 04 Read Input Registers 位址 0 就讀得到；回應的功能碼是 04。",
+   "answer_code": "/* Core/Inc/mb_tcp_server.h 加一行；Core/Src/mb_tcp_server.c handle_pdu 的 case 改成（順序同下） */\n#define MB_FC_READ_HR        0x03U\n#define MB_FC_READ_IR        0x04U    /* 新增：讀輸入暫存器（本板沿用同一張表） */\n    case MB_FC_READ_HR:\n    case MB_FC_READ_IR:\n      if (in_len != 5U)"
+  },
+  {
+   "q": "讓 PLC 設一個上限：PLC 寫 40011（自由區第 1 個字），B1 按下次數到達上限時紅燈亮。",
+   "hint": "自由區就是 g_mc.user[]；判斷放在 logic 執行緒的鎖裡，跟 Scan_10ms 一起做。",
+   "answer": "logic_entry 在 Scan_10ms 後面比較 btn_count 和 user[0]，到了就把 led_cmd 的 bit2 設 1。PLC 寫 40011 = 5，按 5 下紅燈亮；寫 40001 = 0 可以熄掉（下一次按又會亮）。這就是 PLC 和 STM32 用同一張表交換設定值。",
+   "answer_code": "/* Core/Src/app.c  logic_entry 裡 Scan_10ms 那行改成： */\n    Scan_10ms(&s_scan, &g_mc, Board_ButtonRaw());   /* 輸入處理 */\n    if ((g_mc.user[0] != 0U) && (g_mc.btn_count >= g_mc.user[0]))   /* 40011 = PLC 給的上限 */\n    {\n      g_mc.led_cmd |= (uint16_t)(1U << 2);          /* 到達上限 → LD3 紅燈亮 */\n    }"
+  }
+ ],
+ "checks": [
+  "序列埠印 IP 192.168.3.100 ready 與 Modbus TCP server on port 502",
+  "電腦 ping 192.168.3.100 有回",
+  "Modbus Poll（TCP/IP、192.168.3.100、502、Slave ID 1）03 讀位址 0 數量 10：40004 每秒 +1",
+  "寫 40001 = 7 三燈全亮；寫 9 回例外 03；寫 40003 回例外 02",
+  "Display 選 Long CD AB 時 40004～40005 顯示的就是開機秒數",
+  "拔掉網路線：序列埠印 cable not connected；插回印 cable connected，等 60 秒內舊連線被放掉後 Modbus Poll 能重新連上"
+ ],
+ "faq": [
+  {
+   "q": "Modbus Poll 顯示 Connection Timeout / 連不上",
+   "a": "先在命令提示字元 ping 192.168.3.100：不通就是網路層（電腦 IP 要 192.168.3.x、JP6、網路線）。ping 得到但連不上：序列埠要有 Modbus TCP server on port 502；Modbus Poll 的 Port 要 502、選 Modbus TCP/IP 不是 RTU over TCP。",
+   "tags": [
+    "連不上",
+    "Timeout",
+    "502"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "讀回例外 02（Illegal data address）",
+   "a": "位址超出 0～19，最常見是把 40001 直接填 40001：Modbus Poll/FX5U 位址要填 0（40001 減 1）。寫入時遇到唯讀或保留位址也會回 02。",
+   "tags": [
+    "例外 02",
+    "位址",
+    "40001"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "寫入回例外 03",
+   "a": "值超出範圍：40001 LED 只能 0～7、40008 運轉只能 0/1；或 16 寫多個時點數和位元組數不一致。",
+   "tags": [
+    "例外 03",
+    "Illegal data value"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "32 位元秒數看起來是很大的怪數字",
+   "a": "字序選錯：本板低字在前。Modbus Poll → Display 選 Long CD AB；FX5U 讀進 D 之後用雙字指令（DMOV）就是對的。",
+   "tags": [
+    "32 位元",
+    "字序",
+    "怪數字"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "拔掉網路線再插回，Modbus Poll 連不上要等很久",
+   "a": "舊連線還佔著（半開連線），本程式 60 秒沒收到東西才會放掉 502。等 60 秒，或按板子 RESET。要更快就改 MB_NX_IDLE_TIMEOUT_S。",
+   "tags": [
+    "拔線",
+    "重連",
+    "60 秒"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "FX5U 的 SP.SOCOPEN 一直異常",
+   "a": "檢查：GX Works3 乙太網埠參數有寫進 PLC 並重新上電；對象設備連接配置裡對象 IP 192.168.3.100、對象埠 502、通信方法「通信協議」；FX5U 自己是 192.168.3.250。指令異常碼的意義請查三菱 FX5 用戶手冊（以太網通信篇）（本課沒有核對這本）。",
+   "tags": [
+    "FX5U",
+    "SOCOPEN",
+    "GX Works3"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "Wireshark 看不到 PLC 和板子之間的封包",
+   "a": "一般交換器只把封包送到目的地那個口，電腦收不到。用有鏡像埠（Port Mirroring）的網管交換器，或先用電腦的 Modbus Poll 代替 PLC 測。",
+   "tags": [
+    "Wireshark",
+    "看不到",
+    "交換器"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "兩台主站（電腦和 PLC）同時連，有一台沒反應",
+   "a": "本程式一次只服務一個主站，第二個在佇列等（LISTEN_QUEUE 2），要等第一個斷線。測 PLC 時把 Modbus Poll 斷線。",
+   "tags": [
+    "兩個主站",
+    "沒反應"
+   ],
+   "where": "deep"
+  }
+ ],
+ "wiring": {
+  "summary": "一條網路線：板子 CN14 接電腦或交換器（有 FX5U 就三台都接同一台交換器）；JP6 ON；全部設 192.168.3.x。",
+  "jumpers": [
+   "JP6：插著（ON）"
+  ],
+  "links": [
+   {
+    "mcu": "RJ45 CN14",
+    "to": "網路線 → 電腦網卡、交換器，或 FX5U 內建乙太網口",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA1 / PA2 / PA7 / PC1 / PC4 / PC5 / PB15 / PG11 / PG13",
+    "to": "LAN8742A（RMII，板上已接）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "（FX5U 內建乙太網口）",
+    "to": "交換器，FX5U IP 192.168.3.250",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A PHY → RJ45 CN14",
+    "note": "RMII，PHY 用 25 MHz 晶振並送 50 MHz REF_CLK 給 PA1；JP6 要 ON",
+    "caption": "UM3115 §11.7 p.24、§13.3 p.30"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA1",
+      "b": "REF_CLK 50 MHz（PHY → MCU）",
+      "note": ""
+     },
+     {
+      "a": "PA2 / PC1",
+      "b": "MDIO / MDC（讀寫 PHY 暫存器）",
+      "note": ""
+     },
+     {
+      "a": "PA7",
+      "b": "CRS_DV",
+      "note": ""
+     },
+     {
+      "a": "PC4 / PC5",
+      "b": "RXD0 / RXD1",
+      "note": ""
+     },
+     {
+      "a": "PG11",
+      "b": "TX_EN",
+      "note": ""
+     },
+     {
+      "a": "PG13 / PB15",
+      "b": "TXD0 / TXD1",
+      "note": ""
+     }
+    ],
+    "caption": "RMII 9 支腳（AF11，板上已接好，不用動）"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1（40001 bit0／線圈 00001）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2（bit1／00002）"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3（bit2／00003）"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "B1 → 40002 狀態、40003 次數、按一下切換 40008 運轉"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "網路線",
+    "spec": "Cat5e 以上 RJ45",
+    "qty": 2,
+    "note": "只接電腦 1 條；加 FX5U 時用交換器要 3 條"
+   },
+   {
+    "name": "交換器（HUB）",
+    "spec": "一般 5 口 10/100 即可",
+    "qty": 1,
+    "note": "只有板子＋電腦兩台時不需要"
+   }
+  ],
+  "operate": [
+   "接法 A：板子 ↔ 電腦，一條線直連（Auto-MDIX，直通線就可以）",
+   "接法 B：板子、電腦、FX5U 都接到同一台交換器",
+   "電腦設固定 IP（Windows）：控制台 → 網路和共用中心 → 變更介面卡設定 → 有線的「乙太網路」按右鍵 → 內容 → 點「網際網路通訊協定第 4 版 (TCP/IPv4)」→ 內容 → 選「使用下列的 IP 位址」",
+   "IP 位址 192.168.3.20、子網路遮罩 255.255.255.0、預設閘道留空白 → 確定。（第 6 課 NAS 用 192.168.3.10、FX5U 是 192.168.3.250、板子是 192.168.3.100，電腦不要跟它們撞號）",
+   "打開「命令提示字元」打 ipconfig，確認乙太網路卡顯示 192.168.3.20；用完要上網時改回「自動取得 IP 位址」",
+   "先 ping 192.168.3.100，有回才往下",
+   "Modbus Poll：Connection → Connect → Modbus TCP/IP，IP 192.168.3.100、Port 502；Setup → Read/Write Definition：Slave ID 1、Function 03、Address 0、Quantity 10",
+   "QModMaster（免費）：Options → Modbus TCP 填 192.168.3.100 / 502 → Connect",
+   "FX5U：照舊教材「讓 FX5U 當主站」步驟（GX Works3 通信協議支援功能），讀回的值用 GX Works3 線上 → 監看 → 軟元件/緩衝記憶體批量監看 看 D1110～",
+   "Wireshark 顯示篩選打 mbtcp 或 tcp.port == 502"
+  ]
+ },
+ "sources": [
+  "MELSEC iQ-F FX5 用戶手冊(MODBUS通信篇) §4.1 p.16–17、附2 p.42、附3 p.45–52",
+  "iO-GRID M 與 FX5U Modbus TCP 連線操作手冊 p.11–21（GX Works3 畫面步驟）",
+  "RFC 9293 §3.5 Establishing a Connection",
+  "stm32-mw-netxduo common/inc/nx_api.h（nx_tcp_server_socket_*、回傳碼）",
+  "UM3115 Rev3 §11.1、§11.2 p.21；§11.7 p.24",
+  "MODBUS Messaging on TCP/IP Implementation Guide V1.0b §3.1.3（MBAP，未核對頁碼）"
+ ]
+}

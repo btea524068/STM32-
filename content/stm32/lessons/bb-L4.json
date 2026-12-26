@@ -1,0 +1,126 @@
+{
+ "id": "bb-L4",
+ "title": "第 4 關　印除錯訊息到電腦",
+ "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+ "minutes": 40,
+ "goal": "用板上的虛擬 COM 把變數印到電腦，之後每關除錯都靠它。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "虛擬 COM 走 USART2：PA2 送、PA15 收，板子上已經接到 ST-LINK，從 USB 線出去。所以 A7（PA2）不能再接別的東西。用 Board Selector 建專案時 USART2 已經設好，只要確認。",
+   "src": "本課程第 4 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "UART 一個字元長什麼樣",
+   "body": "8N1 的一個字元＝1 個起始位元（0）＋8 個資料位元（低位先送）＋1 個停止位元（1），共 10 位元。115200 bps 一個字元約 87 µs。\nHAL_UART_Transmit 是「送完才回來」：送 30 個字元約 2.6 ms，這段時間主迴圈停著。每秒印一行沒關係，但不要在中斷裡印、也不要印太快。newlib-nano 的 printf／sprintf 預設不含浮點，所以 %f 印不出來，用整數 ×10 最省事。",
+   "src": "本課程第 4 關"
+  },
+  {
+   "h": "這關學到",
+   "body": "序列通訊參數；字串與數字轉換；整數放大來表示小數。之後做 RS485／Modbus 也是同一套。",
+   "plc": "鮑率、資料位、同位、停止位跟 PLC 通訊參數一樣，兩邊要一致。"
+  }
+ ],
+ "regs": [],
+ "why": [],
+ "mods": [
+  {
+   "want": "換鮑率",
+   "how": "CubeMX USART2 → Parameter Settings → Baud Rate 改值，電腦序列埠視窗也要改成一樣"
+  },
+  {
+   "want": "印出 123.4 這種小數",
+   "how": "數值放大 10 倍存整數，印時用 值 / 10 和 值 % 10 兩段印，中間加小數點"
+  }
+ ],
+ "tries": [
+  {
+   "q": "115200 bps、8N1 時，一個字元要多久？送「RPM 300\\r\\n」（9 個字元）要多久？",
+   "hint": "8N1 一個字元有 10 個位元",
+   "answer": "1 個字元 10 位元 ÷ 115200 ≈ 87 µs；9 個字元約 0.78 ms。所以每秒印一行幾乎不影響程式。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "每秒印出一行「狀態＝運轉、計數＝123」",
+  "序列埠視窗每秒多一行，數字跟著變",
+  "把 115200 改成 9600 會變亂碼，改回來就正常",
+  "按板子 RESET 後重新從第一行印"
+ ],
+ "faq": [
+  {
+   "q": "選錯 COM",
+   "a": "裝置管理員看 STLink Virtual COM Port 是幾號。",
+   "tags": [
+    "COM"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "印出亂碼",
+   "a": "鮑率兩邊不一樣。",
+   "tags": [
+    "鮑率",
+    "亂碼"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "用了 %f 印出空白",
+   "a": "改用整數 ×10。",
+   "tags": [
+    "%f"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "printf 沒有東西出來",
+   "a": "這關用 HAL_UART_Transmit 直接送；要用 printf 得另外把輸出導到 UART（改 _write／__io_putchar），先用 sprintf＋Transmit 最單純。",
+   "tags": [
+    "printf",
+    "UART"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "Arduino 序列埠視窗開著時燒錄失敗",
+   "a": "一般不會衝突；若出錯，先關序列埠視窗再燒錄。",
+   "tags": [
+    "燒錄",
+    "COM"
+   ],
+   "where": "material"
+  }
+ ],
+ "wiring": {
+  "summary": "不用接線：虛擬 COM 走板上的 USART2（PA2 送、PA15 收），經 ST-LINK 從 USB 線出去。",
+  "jumpers": [],
+  "links": [],
+  "circuits": [
+   {
+    "type": "uart",
+    "tx": "PA2",
+    "rx": "PA15",
+    "dev": "ST-LINK 虛擬 COM（USB）",
+    "note": "115200 8N1，板上已接好",
+    "caption": "A7（PA2）不能再接別的東西"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "CubeMX 設定：Connectivity → USART2 → Mode（通訊 → USART2 → 模式）→ Asynchronous（非同步，預設已設）",
+   "CubeMX 設定：USART2 → Parameter Settings（參數）→ Baud Rate 115200、Word Length 8 Bits、Parity None、Stop Bits 1",
+   "用 HAL_UART_Transmit(&huart2, …) 送字串，用 sprintf 把數字變文字。",
+   "電腦開你熟的 Arduino IDE → 工具 → 序列埠監控視窗，選第 0 關記下的那個 COM、115200。",
+   "小數先不要用 %f（預設不支援），一律用整數 ×10 來表示，例：角度 1234 代表 123.4°。"
+  ]
+ },
+ "figs": [
+  "bb/P0.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 4 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對"
+ ]
+}

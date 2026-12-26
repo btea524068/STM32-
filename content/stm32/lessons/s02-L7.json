@@ -1,0 +1,294 @@
+{
+ "id": "s02-L7",
+ "minutes": 75,
+ "goal": "能把 CAN 的位元時間、過濾器、信箱、錯誤狀態都對應到暫存器，會算一幀多長、匯流排能塞多少，並知道單板迴環和兩節點實接各自能驗證什麼。",
+ "deep": [
+  {
+   "h": "BTR 一個暫存器就決定了速度與測試模式",
+   "body": "本課 `CAN_BTR`：BRP[9:0] = 預除頻−1 = **3**、TS1[19:16] = BS1−1 = **14**、TS2[22:20] = BS2−1 = **1**、SJW[25:24] = 0（1 tq），加上 LBKM(bit30)=1、SILM(bit31)=1 → **0xC01E0003**（迴環＋靜默）；正常模式就是 0x001E0003。暫存器裡存的都是「值−1」，CubeMX 填的是真正的值，HAL 幫你減。\\n計算：tq = 4 ÷ 36 MHz = 111 ns；一位元 = 1＋15＋2 = 18 tq = 2 µs → 500 kbps；取樣點 = (1+15)/18 = 88.9 %。\\nBTR 只能在**初始化模式**（`MCR.INRQ=1`、等 `MSR.INAK=1`）寫，所以 `CanDrv_Start` 先 `HAL_CAN_Stop` 再 `HAL_CAN_Init`。離開初始化模式時，bxCAN 要在 CANRX 上看到 **11 個連續隱性位元**才算同步上線；J9 沒插、收發器沒電、PA11 被拉到 0，`HAL_CAN_Start` 就會逾時失敗——這是「正常模式起不來」最常見的原因（迴環＋靜默模式不看外部腳，所以不受影響）。",
+   "plc": "像在 GX Works3 設 CC-Link 傳送速度，但 CAN 是你自己決定每一位元切成幾格、在第幾格取樣。",
+   "src": "RM0008 Rev21 §24.7.7 p.670、§24.5.1 p.658、§24.5.2 p.659；stm32f103xe.h CAN_BTR_*_Pos"
+  },
+  {
+   "h": "一幀有多長、匯流排塞得下多少",
+   "body": "標準資料幀不含填充 = SOF 1＋ID 11＋RTR 1＋IDE 1＋r0 1＋DLC 4＋資料 8n＋CRC 15＋CRC 分隔 1＋ACK 2＋EOF 7 = **44＋8n 位元**，幀與幀之間至少 3 位元間隔。從 SOF 到 CRC 這段每 5 個相同位元要插 1 個填充位元，最壞情況多約 1/4。\\n本課 0x123 帶 4 位元組：76＋3 = 79 位元 ≈ **158 µs**（最壞約 190 µs）；8 位元組：111 位元 ≈ 222 µs（最壞約 270 µs）。所以 500 kbps 滿載一秒最多約 3700～4500 幀。本課每 200 ms 送一幀，負載不到 0.1 %。\\n設計現場網路時的經驗：負載抓 30～50 % 以下，留給重送和高優先的突發訊息。ID 越小優先權越高（仲裁時 0 贏），急停、位置命令給小 ID，狀態回報給大 ID。",
+   "plc": "像算 CC-Link 的連結掃描時間：點數、站數越多，一圈越久；CAN 則是「幀數×每幀時間」不能超過頻寬。",
+   "src": "Bosch CAN 2.0 規格（幀格式與位元填充）；本課網頁第 2 節"
+  },
+  {
+   "h": "過濾器在 32 位元刻度裡長什麼樣：一次看懂 0x120/0x7F0",
+   "body": "F103 有 14 組過濾器（bank 0～13），每組兩個 32 位元暫存器 FR1、FR2。遮罩模式時 FR1 = 「要比對的 ID」、FR2 = 「哪些位元要比對」（1 = 要一樣、0 = 不管）。\\n32 位元裡的排法跟收到的幀一樣：標準 ID 在 bit31～21、IDE bit2、RTR bit1。HAL 把它拆成高低 16 位元：`FilterIdHigh = 0x120 << 5 = 0x2400`、`FilterMaskIdHigh = 0x7F0 << 5 = 0xFE00`、`FilterMaskIdLow = 0x0006`（IDE、RTR 也要比對＝只收標準資料幀）。\\n判斷：收到 0x123 → 跟 0x120 只差低 4 位元，而遮罩 0x7F0 低 4 位元是 0（不管）→ 通過；0x321 → 高位元不同 → 硬體直接丟掉，CPU 完全不知道它來過。\\n通過的幀進 FIFO0（只有 3 層）。主迴圈慢、中斷又沒開，第 4 幀進來就溢位（`RF0R.FOVR0`）；所以本課用中斷一來就拿走。需要收很多種 ID 就開好幾組過濾器（改改看第 3 題），每組都可以指定 FIFO0 或 FIFO1。",
+   "src": "RM0008 Rev21 §24.3.4 p.655、§24.7.4 p.664、§24.9.4 p.691；can_calc.c CanCalc_FilterStd"
+  },
+  {
+   "h": "錯誤計數與「為什麼停在 128」",
+   "body": "每個節點有發送錯誤計數 TEC、接收錯誤計數 REC（`CAN_ESR` bit23～16、bit31～24）。發送出錯 +8、成功 −1；REC 類似。狀態：兩個都 < 128 = 錯誤主動（正常）；任一 ≥ 128 = **錯誤被動**（`ESR.EPVF`，只能送隱性的錯誤旗標，不會干擾別人）；TEC > 255 = **離線 Bus-off**（`ESR.BOFF`，自己退出匯流排）。`ESR.LEC`[6:4] 會記最後一次錯誤的種類（填充、格式、ACK、位元、CRC…），除錯很好用。\\n按 K1 切正常模式但線上只有自己：沒人回 ACK → 每送一次 TEC +8，16 次後到 128 變錯誤被動。但它會**停在 128 不再往上**：CAN 規則裡，錯誤被動的發送者因為「沒有 ACK」而出錯時不再加 TEC——專門為「線上只有我一個」這種情況設計，避免單獨開機的節點自己把自己踢下線。接上第二個節點後，成功一次 −1，慢慢降回 0。\\n本課開了 `AutoBusOff`：真的進 Bus-off 時，硬體看到 128 次 11 個隱性位元後自動回來，不用程式介入。",
+   "plc": "像網路模組的通訊異常旗標，但 CAN 會自己判斷「我是不是壞掉的那個」，壞的節點自動退場，不拖垮整條線。",
+   "src": "RM0008 Rev21 §24.9.2 p.674（ESR）；Bosch CAN 2.0 錯誤侷限規則；stm32f103xe.h CAN_ESR_*_Pos"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "CAN->BTR",
+   "bits": "BRP[9:0]=3、TS1[19:16]=14、TS2[22:20]=1、SJW[25:24]=0、LBKM(30)、SILM(31) → 0xC01E0003",
+   "why": "存的都是「值−1」；只能在初始化模式寫",
+   "src": "stm32f103xe.h CAN_BTR_*_Pos；RM0008 §24.7.7 p.670"
+  },
+  {
+   "reg": "CAN->ESR",
+   "bits": "EWGF(0) 警告、EPVF(1) 錯誤被動、BOFF(2) 離線、LEC[6:4] 最後錯誤種類、TEC[23:16]、REC[31:24]",
+   "why": "OLED 第 4 行和序列埠 TEC/REC 就是讀這裡",
+   "src": "stm32f103xe.h CAN_ESR_*_Pos；RM0008 §24.9.2 p.674"
+  },
+  {
+   "reg": "CAN->RF0R",
+   "bits": "FMP0[1:0] FIFO0 裡有幾幀（0～3）、FOVR0(4) 溢位",
+   "why": "FIFO 只有 3 層，要用中斷馬上拿走",
+   "src": "stm32f103xe.h CAN_RF0R_*_Pos"
+  },
+  {
+   "reg": "CAN->sFilterRegister[0].FR1 / FR2",
+   "bits": "FR1 = 0x24000000（0x120 在 bit31～21）、FR2 = 0xFE000006（0x7F0 遮罩＋IDE/RTR）",
+   "why": "HAL 的 FilterIdHigh/Low、MaskIdHigh/Low 就是這兩個的上下半",
+   "src": "RM0008 §24.7.4 p.664、§24.9.4 p.691"
+  },
+  {
+   "reg": "AFIO->MAPR",
+   "bits": "CAN_REMAP[14:13]=00：CAN_RX=PA11、CAN_TX=PA12（預設）",
+   "why": "PA11/PA12 也是 USB，CAN 與 USB 不能同時用",
+   "src": "RM0008 §9.3 重映射；白羊座 J9"
+  }
+ ],
+ "why": [
+  {
+   "title": "can_calc.c：把 ID/遮罩搬到 32 位元刻度",
+   "file": "Core/Src/can_calc.c",
+   "code": "CanFilterRegs CanCalc_FilterStd(uint16_t id, uint16_t mask)\n{\n  CanFilterRegs r;\n  r.id_high   = (uint16_t)((id & STD_ID_MASK) << STID_SHIFT);   /* ① */\n  r.id_low    = 0U;                        /* IDE = 0（標準）、RTR = 0（資料幀） */\n  r.mask_high = (uint16_t)((mask & STD_ID_MASK) << STID_SHIFT);\n  r.mask_low  = IDE_RTR_MASK;              /* IDE、RTR 也要一樣 → 只收標準資料幀 */   /* ② */\n  return r;\n}",
+   "notes": [
+    "① 標準 ID 在 32 位元的 bit31～21，拆成高 16 位元就是 bit15～5 → 左移 5。",
+    "② 低 16 位元的遮罩把 IDE（bit2）、RTR（bit1）也設成「要一樣」，而 id_low = 0 → 只收標準 ID 的資料幀，遠端幀、擴展幀都擋掉。",
+    "純計算、不碰硬體，所以能在電腦上測（模擬測試有驗 0x123 通過、0x321 擋掉）。"
+   ]
+  },
+  {
+   "title": "can_drv.c：切模式一定要回初始化模式",
+   "file": "Core/Src/can_drv.c",
+   "code": "bool CanDrv_Start(bool loopback)\n{\n  (void)HAL_CAN_Stop(&hcan);                         /* 回到初始化模式才能改 BTR */\n  if (loopback)\n  {\n    hcan.Init.Mode = CAN_MODE_SILENT_LOOPBACK;\n  }\n  else\n  {\n    hcan.Init.Mode = CAN_MODE_NORMAL;\n  }\n  if (HAL_CAN_Init(&hcan) != HAL_OK)\n  {\n    return false;\n  }\n  if (!CanDrv_SetFilter(flt_id, flt_mask))\n  {\n    return false;\n  }\n  if (HAL_CAN_Start(&hcan) != HAL_OK)                /* 離開初始化模式，等 11 個隱性位元同步後上線 */\n  {\n    return false;\n  }\n  return HAL_CAN_ActivateNotification(&hcan, CAN_IT_RX_FIFO0_MSG_PENDING) == HAL_OK;\n}",
+   "notes": [
+    "HAL_CAN_Stop 讓 bxCAN 回到初始化模式，BTR（含 LBKM/SILM）才寫得進去。",
+    "過濾器設定在 HAL_CAN_Init 之後重新套一次，確保跟現在的模式一致。",
+    "HAL_CAN_Start 會等硬體同步上線；正常模式下 CANRX 一直是 0 就會失敗，序列埠印 start FAIL。"
+   ]
+  },
+  {
+   "title": "can_drv.c：中斷裡只拷貝，主迴圈再處理",
+   "file": "Core/Src/can_drv.c",
+   "code": "void CanDrv_RxISR(CAN_HandleTypeDef *h)\n{\n  CAN_RxHeaderTypeDef rh;\n  uint8_t d[8];\n  if (HAL_CAN_GetRxMessage(h, CAN_RX_FIFO0, &rh, d) != HAL_OK)\n  {\n    return;\n  }\n  last_rx.id  = (uint16_t)rh.StdId;\n  last_rx.len = (uint8_t)rh.DLC;\n  for (uint8_t i = 0U; i < 8U; i++)\n  {\n    last_rx.data[i] = d[i];\n  }\n  rx_count++;\n  rx_new = true;\n}",
+   "notes": [
+    "HAL_CAN_GetRxMessage 讀完會釋放 FIFO 的一層（RFOM0），讓下一幀可以進來。",
+    "中斷裡只拷貝到 last_rx、設旗標；印字、OLED 交給主迴圈。",
+    "主迴圈的 CanDrv_Take 關中斷拷貝整個結構，避免拷一半被下一幀蓋掉。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "改成 250 kbps（很多現場設備預設）",
+   "how": "main.c MX_CAN_Init 的 Prescaler 4 → 8（BS1 15、BS2 2 不變，取樣點仍 88.9 %）；CubeMX：Bit Timings → Prescaler 8，畫面顯示 250000。對方節點要一樣。"
+  },
+  {
+   "want": "只收一個 ID",
+   "how": "app.c 的 FILTER_ID 改成那個 ID、FILTER_MASK 改 0x7FFU（11 位元全比對）。"
+  },
+  {
+   "want": "同時收兩群 ID",
+   "how": "再開一組過濾器 bank 1（F103 單 CAN 可用 0～13），做法見改改看第 3 題。"
+  },
+  {
+   "want": "送 8 個位元組",
+   "how": "app.c send_one() 裡 f.len 改 8U，f.data[2]～[7] 填你要的；接收端 last.len 就是 8。"
+  },
+  {
+   "want": "接真的第二個節點",
+   "how": "J9 改插 1↔2、5↔6，U9 的 CANH/CANL 接對方 CANH/CANL＋GND，兩端各一顆 120 Ω；按 K1 切正常模式。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "位元率改成 250 kbps，迴環模式下還收得到嗎？算一下 4 位元組的幀現在要多久。",
+   "hint": "位元率 = 36 MHz ÷ (預除頻 × 18)。迴環時收送用同一個時脈。",
+   "answer": "Prescaler 改 8 → 250 kbps。迴環照樣收得到（自己跟自己一定同速）。4 位元組幀 79 位元 × 4 µs = 316 µs，時間加倍。真的接線時，兩邊位元率不同就會一直錯，TEC 往上加。",
+   "answer_code": "/* Core/Src/main.c  MX_CAN_Init() */\n  hcan.Init.Prescaler = 8;              /* 改：36 MHz ÷ 8 ÷ 18 tq = 250 kbps（取樣點不變 88.9 %） */"
+  },
+  {
+   "q": "過濾器改成「只收 0x321」：本課送的兩種 ID 哪一個會被收到？OLED 的 last 會顯示什麼？",
+   "hint": "遮罩 1 的位元要跟 ID 一樣；11 位元全 1 = 0x7FF。",
+   "answer": "FILTER_ID 0x321、FILTER_MASK 0x7FF。結果反過來：0x321 收得到（last=321、只有 2 位元組序號），0x123 被硬體擋掉。按 K2 關掉過濾器（遮罩 0）兩個都收。",
+   "answer_code": "/* Core/Src/app.c */\n#define FILTER_ID      0x321U        /* 改：只收 0x321 */\n#define FILTER_MASK    0x7FFU        /* 改：11 位元全部都要一樣 = 精確比對 */"
+  },
+  {
+   "q": "保留 0x120～0x12F 的過濾器，再加一組 bank 1 精確收 0x321，讓兩種都收得到（但其他 ID 仍擋掉）。",
+   "hint": "過濾器之間是「或」：任一組通過就收。HAL_CAN_ConfigFilter 的 FilterBank 指定第幾組；可以複製 CanDrv_SetFilter 改成帶 bank 參數。",
+   "answer": "can_drv.c 新增 CanDrv_AddFilter(bank, id, mask)，app.c apply_filter() 在設好 bank 0 後再設 bank 1 = 0x321/0x7FF。rx 計數變成每次送都 +1（兩種都收）。想驗證「其他 ID 仍擋掉」，可以把 ID_BLOCK 改成 0x322 看看。",
+   "answer_code": "/* Core/Src/can_drv.c  CanDrv_Start() 前面新增 */\n/* 改：再開一組過濾器（bank 1）：任何一組通過就收進 FIFO0 */\nbool CanDrv_AddFilter(uint32_t bank, uint16_t id, uint16_t mask)\n{\n  CAN_FilterTypeDef f = {0};\n  CanFilterRegs r = CanCalc_FilterStd(id, mask);\n  f.FilterBank           = bank;\n  f.FilterMode           = CAN_FILTERMODE_IDMASK;\n  f.FilterScale          = CAN_FILTERSCALE_32BIT;\n  f.FilterIdHigh         = r.id_high;\n  f.FilterIdLow          = r.id_low;\n  f.FilterMaskIdHigh     = r.mask_high;\n  f.FilterMaskIdLow      = r.mask_low;\n  f.FilterFIFOAssignment = CAN_FILTER_FIFO0;\n  f.FilterActivation     = CAN_FILTER_ENABLE;\n  f.SlaveStartFilterBank = 14U;\n  return HAL_CAN_ConfigFilter(&hcan, &f) == HAL_OK;\n}\n\n/* Core/Inc/can_drv.h */\nbool    CanDrv_SetFilter(uint16_t id, uint16_t mask); /* 標準 ID 遮罩過濾器（過濾器 0 → FIFO0） */\nbool    CanDrv_AddFilter(uint32_t bank, uint16_t id, uint16_t mask); /* 改：第二組過濾器 */\n\n/* Core/Src/app.c  apply_filter() */\n    (void)CanDrv_SetFilter(FILTER_ID, FILTER_MASK);\n    (void)CanDrv_AddFilter(1U, ID_BLOCK, 0x7FFU);   /* 改：bank 1 另外精確收 0x321 */\n  }"
+  }
+ ],
+ "checks": [
+  "開機序列埠：CAN LOOPBACK start OK；之後每秒一行 LOOP tx=… rx=… last=123 TEC=0 REC=0",
+  "tx 每秒約 +5、rx 每秒約 +2～3（只有 0x123 通過過濾器）；LED0 每送一幀翻一次、LED1 每收一幀閃一下",
+  "轉旋鈕：OLED 上收到的 0x123 第 3 個資料位元組跟著變（迴環收回自己送的）",
+  "按 K2 關過濾器：rx 增加速度變成跟 tx 一樣，last 會出現 321",
+  "（沒接第二節點）按 K1 切 NORM：TEC 往上加到 128 停住、OLED 顯示 EP、LED2 亮；再按 K1 回迴環恢復",
+  "（有第二節點、J9 插 1↔2、5↔6）NORM 模式 TEC/REC 保持 0，對方收得到 0x123"
+ ],
+ "faq": [
+  {
+   "q": "切到正常模式印 CAN NORMAL start FAIL",
+   "a": "bxCAN 要在 PA11 看到 11 個連續隱性位元才上線。依序查：1. J9 要插 1↔2（CAN_RX↔PA11）、5↔6（CAN_TX↔PA12）。2. TJA1050 要 5 V（USB 供電要有 5 V）。3. 匯流排上 CANH/CANL 有沒有短路。迴環＋靜默模式不受這些影響。",
+   "tags": [
+    "FAIL",
+    "J9",
+    "正常模式",
+    "上線"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "正常模式 TEC 一直加到 128、LED2 亮",
+   "a": "線上沒有別的節點回 ACK（只有自己）——這是對的現象，不是程式錯。接上第二個節點、位元率一樣、CANH↔CANH、CANL↔CANL 才會好。停在 128 不會繼續到 Bus-off 是 CAN 規則（見 deep 第 4 段）。",
+   "tags": [
+    "TEC",
+    "128",
+    "錯誤被動",
+    "ACK",
+    "沒有對端"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "迴環模式 rx 一直是 0",
+   "a": "1. 序列埠有沒有 start OK。2. 過濾器：bxCAN 沒設過濾器什麼都收不到；按 K2 關過濾器（全收）試試。3. 自己改 CubeMX：NVIC 要勾 USB low priority or CAN RX0 interrupts，callbacks.c 要有 HAL_CAN_RxFifo0MsgPendingCallback。",
+   "tags": [
+    "收不到",
+    "rx 0",
+    "過濾器",
+    "中斷"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "跟別的設備接起來一直錯（REC 加）",
+   "a": "1. 位元率要一樣（250k/500k 最常見）。2. 量 CANH–CANL 電阻（斷電）：約 60 Ω 正確；120 Ω 少一顆終端；40 Ω 多一顆。3. 取樣點差太多（對方 75 %、我們 88.9 %）在長線時也可能出問題，可以改 BS1/BS2 接近對方。",
+   "tags": [
+    "REC",
+    "位元率",
+    "終端電阻",
+    "取樣點"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "插了 J9 之後 USB2 不能用 / USB 插著 CAN 不動",
+   "a": "PA11/PA12 同時是 USB D−/D+，而且 F103 的 CAN 和 USB 共用晶片內同一塊 512 位元組記憶體，兩個不能同時用。J9 的另一種插法是接 USB2。",
+   "tags": [
+    "USB",
+    "PA11",
+    "PA12",
+    "J9"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "只有一塊板子，怎麼確定真的有送到線上",
+   "a": "迴環＋靜默模式 CANTX 腳一直是隱性，線上什麼都看不到——這模式只驗證程式和過濾器。要看線上波形：切正常模式，用邏輯分析儀夾 PA12（CAN_TX，邏輯準位），即使沒人 ACK 也會看到重送的幀；或買一個 USB-CAN 轉接器當第二節點。",
+   "tags": [
+    "一塊板",
+    "迴環",
+    "驗證"
+   ],
+   "where": "checks"
+  }
+ ],
+ "wiring": {
+  "summary": "單板自測不用接任何線（迴環＋靜默）；要上真的匯流排時插 J9 兩組跳線，從 U9 端子拉 CANH/CANL 到另一個節點。",
+  "jumpers": [
+   "J9 pin1（CAN_RX）↔ pin2（PA11）",
+   "J9 pin6（CAN_TX）↔ pin5（PA12）",
+   "（J9 另一種插法是接 USB2 的 D−/D+，CAN 與 USB 不能同時用）",
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "PA11 (CAN_RX)",
+    "to": "J9 → TJA1050 RXD",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "PA12 (CAN_TX)",
+    "to": "J9 → TJA1050 TXD",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "U9 CANH / CANL",
+    "to": "另一節點 CANH / CANL（CANH↔CANH、CANL↔CANL）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "GND",
+    "to": "另一節點 GND",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "can",
+    "tx": "PA12",
+    "rx": "PA11",
+    "chip": "TJA1050（5 V 供電）",
+    "term": "板上 R20 120 Ω",
+    "caption": "兩端各一顆 120 Ω，斷電量 CANH–CANL 約 60 Ω"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "迴環＋靜默",
+      "b": "不接線、J9 不用插",
+      "note": "開機預設"
+     },
+     {
+      "a": "正常模式",
+      "b": "J9 1↔2、5↔6＋第二節點",
+      "note": "按 K1 切換"
+     },
+     {
+      "a": "位元率",
+      "b": "500 kbps、取樣點 88.9 %",
+      "note": "兩節點要一樣"
+     }
+    ],
+    "caption": "兩種測法"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "USB-CAN 轉接器（或第二塊有 CAN 收發器的開發板）",
+    "spec": "支援 500 kbps、標準幀；有 CANH/CANL/GND 端子",
+    "qty": 1,
+    "note": "只有要做兩節點實接時才需要；單板迴環不用"
+   }
+  ],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第7課.hex → 拔跳線帽 → 按 RST。",
+   "開機就是迴環＋靜默：看序列埠 tx/rx、OLED；轉旋鈕改資料、K2 切過濾器。",
+   "兩節點：插 J9、接 U9 到對方、對方設 500 kbps；按 K1 切 NORM，TEC/REC 應保持 0。"
+  ]
+ },
+ "sources": [
+  "RM0008 Rev21 §24 bxCAN：§24.3.4 p.655 過濾器、§24.5.1 p.658 靜默、§24.5.2 p.659 迴環、§24.7.4 p.664 ID 過濾、§24.7.7 p.670 位元時間、§24.9.2 p.674 ESR、§24.9.4 p.691 過濾暫存器",
+  "Bosch CAN 2.0 規格（幀格式、位元填充、錯誤侷限）",
+  "意法 CMSIS stm32f103xe.h（CAN_BTR/ESR/RF0R 位元）；STM32F1 HAL stm32f1xx_hal_can.c",
+  "白羊座原理圖 V1.2 CAN 區（TJA1050、J9、R20 120 Ω、U9）"
+ ]
+}

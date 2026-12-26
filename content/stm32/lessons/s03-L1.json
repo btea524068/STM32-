@@ -1,0 +1,327 @@
+{
+ "id": "s03-L1",
+ "minutes": 60,
+ "goal": "看得懂 ThreadX 怎麼決定「現在換誰跑」，能自己訂優先權、時間片、堆疊大小，並用 tick 寫出不漂移的週期動作。",
+ "deep": [
+  {
+   "h": "排程器怎麼在一瞬間找到「最高優先權」：就緒點陣圖",
+   "body": "ThreadX 有 32 個優先權（`TX_MAX_PRIORITIES` = 32，Cortex-M33 port 的 tx_port.h），0 最高。每個優先權有一條「就緒串列」，另外用一個 32 位元的 **點陣圖** `_tx_thread_priority_maps` 記哪些優先權「有人就緒」。要找下一個跑誰，不是一個一個掃，而是用 `RBIT`＋`CLZ` 兩個指令直接算出最低的那個 1 在第幾位（tx_port.h 的 `TX_LOWEST_SET_BIT_CALCULATE`），所以不管有幾個執行緒，找人的時間都固定。\n同一個優先權的人排成一列：先就緒的先跑，跑的人如果不睡、也沒開時間片，後面的人就永遠輪不到——這就是本課 busy_a/busy_b 要設 `BUSY_TIME_SLICE` 的原因。",
+   "plc": "像 PLC 的中斷優先順序表：硬體直接查表決定先處理誰，不是掃描到才知道。",
+   "src": "stm32-mw-threadx ports/cortex_m33/gnu/inc/tx_port.h（TX_MAX_PRIORITIES、TX_LOWEST_SET_BIT_CALCULATE）；common/src/tx_thread_system_resume.c"
+  },
+  {
+   "h": "搶占門檻：本課為什麼「關掉」，關掉後傳錯值會怎樣",
+   "body": "`tx_thread_create()` 有兩個數字：priority（優先權）和 preempt_threshold（搶占門檻）。門檻的意思是「比門檻還高的人才可以打斷我」，例如優先權 20、門檻 15：優先權 16～19 的人醒來也不能搶我，只有 0～14 可以。用途是讓幾個執行緒之間互不打斷、又不用互斥鎖。\n官方範例和本課 tx_user.h 都定義了 `TX_DISABLE_PREEMPTION_THRESHOLD`（排程更快）。看 tx_thread_create.c：關掉時，如果你傳的門檻 **不等於** 優先權，ThreadX 會把門檻設成 **0**——等於「誰都不能搶我」，整個系統變成不可搶占，很難查。所以本課 make_thread 一律傳 `prio, prio`。要用門檻，先刪掉 tx_user.h 那一行。",
+   "plc": "類似把一段程式包在 DI/EI（禁止中斷）裡：保護了自己，但別人的反應時間全被拖長。",
+   "src": "stm32-mw-threadx common/src/tx_thread_create.c（#ifndef TX_DISABLE_PREEMPTION_THRESHOLD 段）"
+  },
+  {
+   "h": "SysTick 與 PendSV 的優先權：為什麼換人一定排在最後",
+   "body": "tx_initialize_low_level.S 開機時做三件事：SysTick 重載值 `SYSTICK_CYCLES = 250 MHz/100 − 1`（每 10 ms 一次）、CTRL 寫 7（開計數、開中斷、用核心時脈）、再設系統例外優先權：寫 `0x40FF0000` 到 0xE000ED20（SHPR3），也就是 **SysTick = 0x40、PendSV = 0xFF**。H563 只有 4 個優先權位元（`__NVIC_PRIO_BITS` = 4），0xFF 就是 15 = 最低。\n流程：SysTick 中斷裡 tx_timer_interrupt 減計時；有人睡醒或時間片到，就把 ICSR 的 PENDSVSET 設 1。因為 PendSV 最低，它會等所有中斷（乙太網、UART…）都做完才進來換人，硬體還會「尾鏈」直接接下一個例外，省掉一次出入堆疊。你自己的中斷優先權數字只要比 15 小，就永遠不會被換人動作打斷。",
+   "plc": "像 PLC 先把所有中斷程式跑完，END 處理時才切換下一個工作。",
+   "src": "專案 Core/Src/tx_initialize_low_level.S（SysTick、0xD20 那段）；stm32h563xx.h __NVIC_PRIO_BITS；core_cm33.h SCB_ICSR_PENDSVSET"
+  },
+  {
+   "h": "tick 的誤差：sleep(50) 不是剛好 500 ms",
+   "body": "ThreadX 的時間單位是 tick（本課 10 ms）。`tx_thread_sleep(N)` 是「從現在起數 N 個 SysTick」，但現在可能已經在兩個 tick 中間，所以第一個 tick 只差 0～10 ms 就來，實際睡的時間落在 (N−1)～N 個 tick 之間。\n另外，綠燈迴圈是「動作＋睡 50 tick」，如果動作本身或被高優先權搶走花了時間，每圈都會多一點，長時間會 **漂移**。要固定週期，就記住「下一次的絕對時刻」：`next += 週期`，每圈睡 `next − tx_time_get()`（見「改改看」第 2 題）。需要比 10 ms 更準的（例如 1 ms 取樣），不要靠 sleep，改用硬體計時器中斷或 PWM。",
+   "plc": "sleep 像 TON：計時精度看掃描/tick；要精準週期就用定時中斷程式（I28/I29 那種），不要靠 TON。",
+   "src": "stm32-mw-threadx common/src/tx_thread_sleep.c、tx_timer_interrupt；tx_api.h TX_TIMER_TICKS_PER_SECOND"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "SysTick->LOAD",
+   "bits": "= 2 499 999（250 MHz ÷ 100 − 1）",
+   "why": "決定 tick = 10 ms；改 tick 頻率要同時改 tx_initialize_low_level.S 的 SYSTICK_CYCLES 和 TX_TIMER_TICKS_PER_SECOND",
+   "src": "tx_initialize_low_level.S SYSTICK_CYCLES；core_cm33.h SysTick_Type"
+  },
+  {
+   "reg": "SysTick->CTRL",
+   "bits": "寫 0x7：ENABLE(bit0)、TICKINT(bit1)、CLKSOURCE(bit2)=核心時脈",
+   "why": "SysTick 歸 ThreadX 用，所以 HAL 時基要改 TIM6",
+   "src": "core_cm33.h SysTick_CTRL_*_Pos"
+  },
+  {
+   "reg": "SCB->SHPR[] (0xE000ED20, SHPR3)",
+   "bits": "寫 0x40FF0000：PendSV(bits 23:16)=0xFF 最低、SysTick(bits 31:24)=0x40",
+   "why": "換人永遠排在所有中斷之後",
+   "src": "tx_initialize_low_level.S；core_cm33.h SCB_Type SHPR[12]"
+  },
+  {
+   "reg": "SCB->ICSR",
+   "bits": "PENDSVSET (bit28)=1 → 要求換人",
+   "why": "ThreadX 不直接換，只『掛號』，等 PendSV 輪到再做",
+   "src": "core_cm33.h SCB_ICSR_PENDSVSET_Pos = 28"
+  },
+  {
+   "reg": "PSPLIM（核心暫存器）",
+   "bits": "PendSV 換人時 MSR PSPLIM, r12 = 新執行緒堆疊底",
+   "why": "PSP 一低於它就 UsageFault，堆疊爆當場抓到",
+   "src": "ports/cortex_m33/gnu/src/tx_thread_schedule.S"
+  },
+  {
+   "reg": "TIM2->CNT",
+   "bits": "32 位元，Prescaler 249 → 1 µs 一格",
+   "why": "WFI 時照數，用來量 CPU 睡多久",
+   "src": "main.c MX_TIM2_Init；stm32h563xx.h IS_TIM_32B_COUNTER_INSTANCE"
+  }
+ ],
+ "why": [
+  {
+   "title": "busy 執行緒：永遠不睡，靠時間片輪流",
+   "file": "Core/Src/app.c",
+   "code": "static VOID busy_a_entry(ULONG arg)\n{\n  (void)arg;\n  while (1)\n  {\n    busy_a_count++;                  /* 永遠不睡：沒有時間片的話別人（同優先權）永遠輪不到 */\n  }\n}",
+   "notes": [
+    "① 這個迴圈沒有任何 sleep 或「等」的 API，所以只要它是就緒裡最高的，CPU 就 100% 給它。",
+    "② 它的優先權 20 是全系統最低，LED（10）、按鈕（5）一醒來就搶走 CPU，所以燈的節奏完全不受影響。",
+    "③ busy_a 和 busy_b 同為 20，若建立時給 TX_NO_TIME_SLICE，先跑的那個會一直跑、另一個數字永遠 +0；給 5 tick（50 ms）才會輪流。"
+   ]
+  },
+  {
+   "title": "按鈕執行緒：resume / suspend 是「暫停」不是「刪除」",
+   "file": "Core/Src/app.c",
+   "code": "    if (ev == BTN_EV_SHORT)\n    {\n      if (busy_running == 0U)\n      {\n        busy_running = 1U;\n        tx_thread_resume(&th_busy_a);        /* 叫醒兩個忙碌執行緒 */\n        tx_thread_resume(&th_busy_b);\n        Con_Puts(\"[B1] busy demo ON  (2 x while(1) at prio 20, time slice 50 ms)\\r\\n\");\n      }\n      else\n      {\n        busy_running = 0U;\n        tx_thread_suspend(&th_busy_a);       /* 暫停（不是刪除，之後還能 resume） */\n        tx_thread_suspend(&th_busy_b);\n        Con_Puts(\"[B1] busy demo OFF\\r\\n\");\n      }\n    }",
+   "notes": [
+    "① busy 執行緒建立時用 TX_DONT_START，一開機就在「暫停」狀態，不吃 CPU。",
+    "② tx_thread_resume() 把它放回就緒串列；它優先權比 button 低，所以 button 會先把這段做完、睡覺後 busy 才開始跑。",
+    "③ tx_thread_suspend() 把它拿出就緒串列，控制區塊和堆疊都還在，下次 resume 從停的地方接著跑（變數不會歸零）。"
+   ]
+  },
+  {
+   "title": "堆疊爆了怎麼辦：登記回呼，停掉出事的執行緒",
+   "file": "Core/Src/app.c",
+   "code": "static VOID stack_error_handler(TX_THREAD *t)\n{\n  overflow_thread = t;\n  Board_LedSet(LED_RED, true);\n  tx_thread_suspend(t);              /* 停住出事的執行緒，其他照跑 */\n}",
+   "notes": [
+    "① TX_ENABLE_STACK_CHECKING 只在執行緒被 resume/relinquish 等時機檢查堆疊頭尾的 0xEF 填充有沒有被蓋掉，是「事後」抓到。",
+    "② 這個回呼在 ThreadX 內部呼叫，不能做太多事；這裡只記下是誰、點紅燈、把它停掉，印字交給 monitor 執行緒。",
+    "③ 真的寫爆時更常先撞到 PSPLIM 硬體限制 → UsageFault，這時是紅燈恆亮、整台停，要用除錯器看 Call Stack。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "綠燈改成 2 Hz 閃",
+   "how": "app.c 的 GREEN_HALF_TICKS 改 MS(250U)（半週期 250 ms）"
+  },
+  {
+   "want": "B1 長按時間改 3 秒",
+   "how": "btn_logic.h 的 BTN_LONG_SAMPLES 由 150U 改 300U（每 10 ms 取樣一次，300 次 = 3 秒）"
+  },
+  {
+   "want": "tick 改成 1 ms",
+   "how": "要改兩處而且要一致：tx_initialize_low_level.S 的 SYSTICK_CYCLES 改 ((SYSTEM_CLOCK / 1000) -1)、CubeMX ThreadX 的 TX_TIMER_TICKS_PER_SECOND 改 1000；app.c 的 MS(x) 巨集也要改成 (x)。tick 越快中斷越多，CPU% 會上升"
+  },
+  {
+   "want": "某個執行緒堆疊不夠",
+   "how": "app.c 的 STACK_LED / STACK_BUTTON / STACK_MONITOR / STACK_BUSY 加大；總和要小於 TX_APP_MEM_POOL_SIZE（app_azure_rtos_config.h，本課 16384），不夠會回 0x10 TX_NO_MEMORY"
+  },
+  {
+   "want": "加一個新的執行緒",
+   "how": "app.c 加 static TX_THREAD 變數＋入口函式（while(1) 裡一定要 sleep 或等），在 App_Create 多一行 make_thread(…)；優先權照「越要即時越小」安排"
+  }
+ ],
+ "tries": [
+  {
+   "q": "busy_a 的時間片改成 10 tick（100 ms），busy_b 維持 5 tick。按 B1 後 busyA、busyB 的數字會變怎樣？",
+   "hint": "時間片 = 每次輪到最多連續跑幾個 tick。兩個都不睡，誰一次跑得久，誰數得多。",
+   "answer": "busyA 大約是 busyB 的 2 倍（一輪 150 ms 裡 A 跑 100 ms、B 跑 50 ms）。CPU 一樣 100%，三顆燈不受影響，因為它們優先權更高。",
+   "answer_code": "/* Core/Src/app.c  App_Create() 裡 busy_a 那一行改成： */\n  ret |= make_thread(pool, &th_busy_a,  \"busy_a\",     busy_a_entry,     STACK_BUSY,    PRIO_BUSY,    10U,              TX_DONT_START);   /* 100 ms */"
+  },
+  {
+   "q": "把綠燈改成「不會漂移」的 0.5 s 週期：不管迴圈裡做了多久，第 1000 次翻轉一定在 500 秒那一刻。",
+   "hint": "用 tx_time_get() 記住「下一次該動的絕對 tick」，每圈只睡到那個時刻；ULONG 會繞回，比較時用相減再轉成有號數。",
+   "answer": "記 next，每圈 next += GREEN_HALF_TICKS，睡 next − now。被卡住超過一個週期時直接重新對時，不要連續快閃補回來。這就是 PLC 定時中斷程式的寫法。",
+   "answer_code": "/* Core/Src/app.c  整個 led_green_entry 換成： */\nstatic VOID led_green_entry(ULONG arg)\n{\n  (void)arg;\n  ULONG next = tx_time_get();                /* 下一次該動作的「絕對時刻」 */\n  while (1)\n  {\n    Board_LedToggle(LED_GREEN);\n    next += GREEN_HALF_TICKS;                /* 排程表往後推 0.5 s，不管這圈做了多久 */\n    ULONG now = tx_time_get();\n    if ((LONG)(next - now) > 0)              /* 還沒到：睡剩下的 tick */\n    {\n      tx_thread_sleep(next - now);\n    }\n    else\n    {\n      next = now;                            /* 已經遲到（被卡住太久）：重新對時，不要連發補回來 */\n    }\n  }\n}"
+  },
+  {
+   "q": "把 busy_b 的優先權改成 19（比 busy_a 高一級），按 B1 會怎樣？為什麼時間片救不了 busy_a？",
+   "hint": "時間片只管「一樣優先權」的人。不同優先權時，高的不睡，低的就……",
+   "answer": "busyB 一直加，busyA 永遠 +0（飢餓）。時間片只在同優先權之間輪流；busy_b 不睡又比 busy_a 高，busy_a 就沒機會。LED、按鈕、monitor 優先權都比 19 高，仍正常。",
+   "answer_code": "/* Core/Src/app.c  App_Create() 裡 busy_b 那一行改成： */\n  ret |= make_thread(pool, &th_busy_b,  \"busy_b\",     busy_b_entry,     STACK_BUSY,    PRIO_BUSY - 1U, BUSY_TIME_SLICE, TX_DONT_START);  /* 19：比 busy_a 高一級 */"
+  }
+ ],
+ "checks": [
+  "燒錄後三顆燈各自節奏：LD1 綠 1 Hz、LD2 黃每 0.2 s 換、LD3 紅「咚咚—」心跳",
+  "序列埠（ST-LINK 虛擬 COM，115200 8N1）先印 === Lesson 1 標題，之後每 2 秒一行 CPU %，平常在 1% 左右或以下",
+  "短按 B1：印 busy demo ON，CPU 變 100.0%，busyA 和 busyB 增加量差不多，三顆燈節奏不變",
+  "再短按 B1：印 busy demo OFF，CPU 回到很低，busyA/busyB 變 +0",
+  "長按 B1 約 1.5 秒：印出 7 個執行緒的 stack 用量，都在 75% 以下",
+  "做完「改改看」第 1 題：busyA 約是 busyB 的 2 倍"
+ ],
+ "faq": [
+  {
+   "q": "STM32CubeProgrammer 連不到板子（No ST-LINK detected）",
+   "a": "1) USB 線換一條確定能傳資料的（只能充電的線連不到）。2) 插板子上標 ST-LINK 那一側的 USB-C。3) 第一次用要裝 ST-LINK 驅動，或在 CubeProgrammer 按 Firmware upgrade 更新 STLINK-V3 韌體。4) 選 ST-LINK、Port 選 SWD 再按 Connect。",
+   "tags": [
+    "燒錄",
+    "ST-LINK",
+    "連不到"
+   ],
+   "where": "video"
+  },
+  {
+   "q": "CubeIDE 編譯出現 undefined reference to tx_low_power_enter",
+   "a": "本課 tx_user.h 開了 TX_LOW_POWER。到 CubeMX 的 ThreadX 設定把 Low Power 支援打開，或把 Middlewares/ST/threadx/utility/low_power/tx_low_power.c 加進專案再編譯。",
+   "tags": [
+    "編譯",
+    "tx_low_power",
+    "undefined reference"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "三顆燈都不動，紅燈恆亮",
+   "a": "表示進了 Error_Handler 或 HardFault/UsageFault。用 CubeIDE 除錯（蟲子按鈕）跑起來後按暫停，看 Call Stack 停在哪：停在 App_Create 回傳不是 0 → 多半是記憶體池不夠（0x10）；停在 UsageFault → 某個執行緒堆疊爆了，加大它的 STACK_xxx。",
+   "tags": [
+    "紅燈",
+    "不動",
+    "HardFault",
+    "UsageFault"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "序列埠沒有任何字",
+   "a": "1) 裝置管理員找 STMicroelectronics STLink Virtual COM Port，選那個 COM。2) 115200、8、無同位、1。3) CubeMX 的 USART3 要在 PD8(TX)/PD9(RX)，不是預設別的腳。4) main.c USER CODE 2 要有 Con_Init(&huart3);。",
+   "tags": [
+    "序列埠",
+    "沒字",
+    "COM"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "busy 示範打開後 busyB 一直是 +0",
+   "a": "兩個 busy 執行緒的時間片被設成 TX_NO_TIME_SLICE，或優先權不一樣。確認 App_Create 兩行都是 PRIO_BUSY、BUSY_TIME_SLICE（5）。",
+   "tags": [
+    "時間片",
+    "busyB",
+    "+0"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "某顆燈不閃，其他正常",
+   "a": "那個執行緒卡在等永遠不會來的東西，或被一個不睡的高優先權執行緒佔住。檢查自己加的迴圈裡有沒有 sleep 或等待 API；CubeIDE 除錯時開 ThreadX 的 Thread List 視窗看它的狀態。",
+   "tags": [
+    "燈不閃",
+    "卡住",
+    "飢餓"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "改了 tx_thread_create 的門檻參數後整台變得很怪、按鈕沒反應",
+   "a": "本課 tx_user.h 有 TX_DISABLE_PREEMPTION_THRESHOLD：門檻不等於優先權時，ThreadX 會把門檻設成 0 = 誰都不能搶它。把門檻改回跟優先權一樣，或刪掉 tx_user.h 那行再用門檻。",
+   "tags": [
+    "搶占門檻",
+    "preempt_threshold",
+    "沒反應"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "CubeMX 一直警告 SysTick 當時基",
+   "a": "SYS → Timebase Source 改 TIM6。SysTick 要留給 ThreadX 當 tick，HAL_Delay 等改用 TIM6。",
+   "tags": [
+    "CubeMX",
+    "SysTick",
+    "TIM6"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "印出 !!! STACK OVERFLOW: 某某",
+   "a": "那個執行緒的堆疊用完了。把 app.c 對應的 STACK_xxx 加大一倍（會呼叫 Con_Printf 的至少 2048），總和不能超過記憶體池 16384；重燒後長按 B1 看用量在 75% 以下。",
+   "tags": [
+    "堆疊",
+    "overflow",
+    "stack"
+   ],
+   "where": "mods"
+  }
+ ],
+ "wiring": {
+  "summary": "不用接任何線：USB-C 插板上 ST-LINK 那個 USB 口，同時供電、燒錄、虛擬序列埠。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "PB0",
+    "to": "LD1 綠燈",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PF4",
+    "to": "LD2 黃燈",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PG4",
+    "to": "LD3 紅燈",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 藍色使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1 綠",
+    "caption": "高電位亮（UM3115 §11.1）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2 黃"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3 紅"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "按下 = 接 3V3 讀到 1；程式設內部下拉"
+   },
+   {
+    "type": "uart",
+    "tx": "PD8",
+    "rx": "PD9",
+    "dev": "ST-LINK 虛擬 COM",
+    "note": "115200 8N1"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "燒錄：USB-C 接 ST-LINK 的 USB 口 → STM32CubeProgrammer 選 ST-LINK → Connect → 開啟 第1課.hex → Download（下載）→ 按黑色 RESET 鍵",
+   "序列埠：任何終端機開 STLink Virtual COM Port，115200、8、無同位、1",
+   "操作：短按 B1 開/關忙碌示範；長按 B1 約 1.5 秒印堆疊用量"
+  ]
+ },
+ "sources": [
+  "UM3115 Rev3 §11.1 LED p.21、§11.2 B1 p.21、§11.5 虛擬 COM p.22、§10.1 HSE p.20",
+  "RM0481 §10.8 低功耗模式 p.445",
+  "stm32-mw-threadx：tx_api.h、tx_port.h（Cortex-M33）、tx_thread_create.c、tx_thread_schedule.S、tx_thread.h TX_THREAD_STACK_CHECK",
+  "STM32CubeH5 官方範例 Nx_UDP_Echo_Server：tx_initialize_low_level.S（SysTick、系統例外優先權）",
+  "CMSIS core_cm33.h（SCB、SysTick）、stm32h563xx.h（__NVIC_PRIO_BITS）"
+ ]
+}

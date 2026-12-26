@@ -1,0 +1,201 @@
+{
+ "id": "bb-L7",
+ "title": "第 7 關　讀 LCD 面板的旋鈕",
+ "stage": "階段二　顯示與操作（第 5～7 關）",
+ "minutes": 60,
+ "goal": "用面板上的旋鈕加減數字、按下歸零、STOP 鍵停止（先不接 LCD 顯示）。",
+ "deep": [
+  {
+   "h": "為什麼選這些腳",
+   "body": "D9（PA8）、D1（PA9）是 TIM1 的通道 1、2，TIM1 可以設成「編碼器模式」：硬體自己數旋鈕的兩相訊號，就像 PLC 的高速計數器。D2（PA12）讀旋鈕按下、D3（PB0）讀 STOP，用一般輸入就好。四腳都是 5V 容忍腳；面板上的旋鈕和按鍵只是接到 GND 的開關，由 STM32 內部上拉到 3.3V。",
+   "src": "本課程第 7 關；腳位功能以 STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫） 核對"
+  },
+  {
+   "h": "編碼器模式怎麼判斷方向",
+   "body": "TIM1 設 Encoder Mode TI1 and TI2（SMS＝011）：A、B 兩相的每個上升緣、下降緣都數（4 倍），而且看「另一相現在是高還是低」決定加還是減，所以方向不用程式判斷。\nInput Filter 是在計時器時脈下連續取樣 N 次都一樣才算數，用來濾掉旋鈕接點的抖動；TIM1 是 16 位元，數到 65535 再加 1 會回 0，所以差值要用 int16_t。",
+   "src": "stm32l4xx_hal_tim.h TIM_ENCODERMODE_TI12；stm32l432xx.h TIM_SMCR_SMS"
+  },
+  {
+   "h": "這關學到",
+   "body": "計時器編碼器模式＝PLC 高速計數器的 2 相計數，硬體自己數；旋鈕一格通常是 4 個計數；有號數處理倒轉。",
+   "plc": "TIM1 編碼器模式＝PLC 高速計數器的 2 相計數，硬體自己數。"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "TIM1->SMCR",
+   "bits": "SMS[2:0]＝011 編碼器模式 3（兩相、4 倍）",
+   "why": "CubeMX 選 Encoder Mode TI1 and TI2 就是 TIM_ENCODERMODE_TI12",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）；stm32l4xx_hal_tim.h TIM_ENCODERMODE_TI12"
+  },
+  {
+   "reg": "TIM1->CNT",
+   "bits": "16 位元計數值",
+   "why": "程式每圈讀它，跟上次相減得到轉了幾格",
+   "src": "stm32l432xx.h（意法半導體 CMSIS）"
+  }
+ ],
+ "why": [],
+ "mods": [
+  {
+   "want": "轉一格只加 1",
+   "how": "兩次 TIM1 計數相減後除以 4"
+  },
+  {
+   "want": "方向反了",
+   "how": "程式差值加負號，或把 EN1、EN2 兩條線對調"
+  },
+  {
+   "want": "旋鈕還是會跳",
+   "how": "TIM1 Input Filter 10 再調大（最大 15）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "旋鈕一格 4 個計數，為什麼程式要用 int16_t 算差值？",
+   "hint": "從 0 往回轉會變成多少",
+   "answer": "TIM1 是 16 位元，0 往回一格變 65535。用 int16_t 存「這次 − 上次」，65535 − 0 會被當成 −1，方向就對了。",
+   "answer_code": ""
+  }
+ ],
+ "checks": [
+  "順轉一格 +1、逆轉一格 −1，快轉不掉格",
+  "按下歸零",
+  "STOP 鍵能讀到",
+  "順轉 10 格數字剛好 +10",
+  "從 0 逆轉不會跳到 65535",
+  "按 STOP 鍵序列埠或七段有反應"
+ ],
+ "faq": [
+  {
+   "q": "一格跳 4",
+   "a": "除以 4。",
+   "tags": [
+    "第7關"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "方向相反",
+   "a": "程式裡加負號。",
+   "tags": [
+    "第7關"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "從 0 往回轉變 65535",
+   "a": "差值用有號數（int16_t）算。",
+   "tags": [
+    "第7關"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "插錯排線（EXP1、EXP2 弄反）",
+   "a": "看面板背面的字。",
+   "tags": [
+    "EXP1",
+    "EXP2"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "計數只往一個方向跑",
+   "a": "EN1、EN2 有一條沒接好或沒開上拉；用 Live Expressions 看 TIM1 計數，轉一格應該變 4。",
+   "tags": [
+    "旋鈕",
+    "編碼器"
+   ],
+   "where": "wiring"
+  }
+ ],
+ "wiring": {
+  "summary": "用公對公杜邦線把面板排線的 EN1、EN2、STOP、旋鈕按下、GND 接到 D9、D1、D3、D2、GND。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "D9／PA8 ★",
+    "to": "EXP2 第 3 孔（旋鈕 EN1）（綠線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "D1／PA9 ★",
+    "to": "EXP2 第 5 孔（旋鈕 EN2）（黃線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "D3／PB0 ★",
+    "to": "EXP2 第 8 孔（STOP 鍵）（白線）：第 2 關的按鈕拔掉",
+    "kind": "wire"
+   },
+   {
+    "mcu": "D2／PA12 ★",
+    "to": "EXP1 第 2 孔（旋鈕按下）（藍線）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "左排 GND",
+    "to": "EXP1 第 9 孔（GND）（黑線）",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "encoder",
+    "a": "PA8",
+    "b": "PA9",
+    "sw": "PA12",
+    "dev": "LCD12864 面板旋鈕（EXP2 3、5 孔；EXP1 2 孔）",
+    "caption": "TIM1 編碼器模式，內部上拉"
+   },
+   {
+    "type": "button",
+    "pin": "PB0",
+    "pull": "int",
+    "name": "面板 STOP 鍵（EXP2 8 孔）"
+   }
+  ],
+  "breadboard": [
+   "1. 先量：排線插在面板上，用電錶通斷檔確認 EXP1 第 9 孔是 GND（跟面板上 GND 焊點相通）。",
+   "2. 第 2 關的按鈕拔掉，用公對公杜邦線插進排線母座的孔，照接線圖接 5 條。",
+   "3. 接線表第 1 條：D9／PA8 ★ → EXP2 第 3 孔（旋鈕 EN1），綠線",
+   "4. 接線表第 2 條：D1／PA9 ★ → EXP2 第 5 孔（旋鈕 EN2），黃線",
+   "5. 接線表第 3 條：D3／PB0 ★ → EXP2 第 8 孔（STOP 鍵），白線（第 2 關的按鈕拔掉）",
+   "6. 接線表第 4 條：D2／PA12 ★ → EXP1 第 2 孔（旋鈕按下），藍線",
+   "7. 接線表第 5 條：左排 GND → EXP1 第 9 孔（GND），黑線"
+  ],
+  "parts": [
+   {
+    "name": "LCD 面板與排線",
+    "spec": "",
+    "qty": 1,
+    "note": "準備好的工具／材料（多數人手邊已有）"
+   },
+   {
+    "name": "公對公杜邦線",
+    "spec": "",
+    "qty": 1,
+    "note": "準備好的工具／材料（多數人手邊已有）"
+   }
+  ],
+  "operate": [
+   "CubeMX 設定：Timers → TIM1 → Combined Channels（計時器 → TIM1 → 組合通道）→ Encoder Mode（編碼器模式）",
+   "CubeMX 設定：TIM1 Parameter → Encoder Mode（編碼器模式）→ Encoder Mode TI1 and TI2（兩相都數）",
+   "CubeMX 設定：TIM1 Parameter → Counter Period（計數上限）→ 65535",
+   "CubeMX 設定：TIM1 Parameter → Input Filter（兩通道）（輸入濾波）→ 10（濾掉接點抖動）",
+   "CubeMX 設定：System Core → GPIO → PA8、PA9（腳位上拉）→ Pull-up",
+   "CubeMX 設定：PA12（旋鈕按下）→ GPIO_Input＋Pull-up，User Label：KNOB_SW",
+   "main 裡呼叫 HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL)。",
+   "程式每圈讀 TIM1 計數，跟上一次相減，算出轉了幾格，加到數字上，顯示在七段。"
+  ]
+ },
+ "figs": [
+  "bb/L7.svg"
+ ],
+ "sources": [
+  "本專案《STM32 主軸編碼器模擬器 麵包板分階段課程》NUCLEO-L432KC 版 第 7 關（01_麵包板分階段課程.pdf）",
+  "STM32L432K_B-C_Ux.xml（STM32CubeMX 腳位資料庫）：腳位替代功能核對",
+  "stm32l432xx.h、stm32l4xx_hal_gpio.h／stm32l4xx_hal_tim.h（意法半導體官方原始碼）：暫存器位元核對"
+ ]
+}

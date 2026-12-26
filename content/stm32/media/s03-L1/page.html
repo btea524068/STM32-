@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 1 課　ThreadX 多工：一次跑好幾件事</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.svgbox text{font-family:"Noto Sans TC",sans-serif}.hexd span{padding:1px 2px;border-radius:3px;cursor:pointer}.hexd span.on{background:var(--y);color:#111}.lay{border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer;border:2px solid transparent}.lay.on{border-color:var(--y)}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大師 · NUCLEO-H563ZI（STM32H563ZIT6） · 第 1 課</div><h1>第 1 課　ThreadX 多工：一次跑好幾件事</h1><div class="goal"><span>做出：三顆燈三種節奏各跑各的、按鈕即時反應、CPU 使用率</span><span>學會：執行緒、優先權、搶占、時間片、sleep、堆疊水位與溢位、WFI 省電</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">掃描vs多工</a><a href="#sw">怎麼換人</a><a href="#state">狀態</a><a href="#stack">堆疊</a><a href="#lp">低功耗</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#dbg">除錯</a><a href="#pass">過關</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>PLC 一條掃描 vs RTOS 很多個「小 PLC」</h2>
+<div class="row"><div class="col"><div class="card"><b class="y">PLC</b>：一條程式從頭掃到尾，再從頭。某一段要等（例如等 500 ms），只能用 TON 記時間、下一圈再看。<br>
+<b class="b">ThreadX</b>：每件事寫成<b>自己的無窮迴圈</b>（執行緒），要等就 <span class="mono">tx_thread_sleep()</span> 睡覺、CPU 讓給別人。誰先跑由<b>優先權</b>決定（0 最高）。</div></div>
+<div class="col"><table><tr><th>PLC</th><th>ThreadX</th></tr><tr><td>主程式掃描</td><td>好幾個執行緒，各自 <span class="mono">while(1)</span></td></tr><tr><td>TON 計時</td><td><span class="mono">tx_thread_sleep(tick)</span>（1 tick = 10 ms）</td></tr>
+<tr><td>中斷程式 I0</td><td>中斷（照舊），裡面只叫醒執行緒</td></tr><tr><td>固定週期程式（定時中斷）</td><td>高優先權執行緒＋sleep</td></tr><tr><td>掃描時間</td><td>反應時間 = 比你高的人做多久</td></tr></table></div></div>
+<canvas id="c1" width="1040" height="240"></canvas>
+<div><button class="btn" id="bb" onclick="setBusy()">B1 短按：忙碌示範</button> <button class="btn on" id="bs" onclick="setSlice()">時間片 50 ms</button> <span class="big" style="margin-left:20px">CPU <span id="ld" class="y"></span></span></div>
+<p id="st"></p>
+<div class="tip"><b>搶占</b>：高優先權的一醒來（例如時間到），就算低的在跑也立刻換它（不用等掃描結束）。<b>時間片</b>只管「一樣優先權」的人輪流。</div></section>
+
+<section id="sw"><h2><span class="n">2</span>它到底怎麼「換人」？（Cortex-M33 環境切換）</h2>
+<canvas id="c2" width="760" height="380"></canvas>
+<div><button class="btn" onclick="csStep(-1)">◀ 上一步</button> <button class="btn" onclick="csStep(1)">下一步 ▶</button></div>
+<div class="tip">每個執行緒有<b>自己的堆疊</b>，暫存器全部存在裡面；換人 = 換 PSP 指標。這段在 <span class="mono">tx_thread_schedule.S</span> 的 <span class="mono">PendSV_Handler</span>（官方原始碼）。PendSV 優先權最低，所以永遠等其他中斷做完才換人。</div></section>
+
+<section id="state"><h2><span class="n">3</span>執行緒的 4 種狀態</h2>
+<svg viewBox="0 0 1000 170" class="svgbox"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9aa5ae"/></marker></defs>
+<g font-size="15"><rect x="20" y="55" width="170" height="56" rx="10" fill="#2f4a5c"/><text x="105" y="88" fill="#e9ecef" text-anchor="middle">就緒 Ready</text>
+<rect x="400" y="55" width="170" height="56" rx="10" fill="#3d5c2f"/><text x="485" y="88" fill="#e9ecef" text-anchor="middle">執行 Running</text>
+<rect x="780" y="10" width="200" height="56" rx="10" fill="#5c3d2f"/><text x="880" y="35" fill="#e9ecef" text-anchor="middle">睡覺/等待 Suspended</text><text x="880" y="55" fill="#9aa5ae" text-anchor="middle" font-size="12">sleep、等佇列、等鎖…</text>
+<rect x="780" y="105" width="200" height="56" rx="10" fill="#3a4148"/><text x="880" y="138" fill="#e9ecef" text-anchor="middle">暫停 tx_thread_suspend</text>
+<path d="M190 75 L398 75" stroke="#9aa5ae" stroke-width="2" marker-end="url(#ar)"/><text x="295" y="68" fill="#4cc27a" text-anchor="middle" font-size="13">輪到它（最高優先權）</text>
+<path d="M400 98 L192 98" stroke="#9aa5ae" stroke-width="2" marker-end="url(#ar)"/><text x="295" y="118" fill="#ffa94d" text-anchor="middle" font-size="13">被更高的搶走／時間片到</text>
+<path d="M570 70 L778 40" stroke="#9aa5ae" stroke-width="2" marker-end="url(#ar)"/><path d="M780 52 L120 52" stroke="#9aa5ae" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ar)"/><text x="450" y="46" fill="#7fd0ff" font-size="13" text-anchor="middle">時間到／等到了 → 回就緒</text>
+<path d="M570 100 L778 128" stroke="#9aa5ae" stroke-width="2" marker-end="url(#ar)"/></g></svg>
+<p class="m">本課 busy_a/busy_b 用 <span class="mono">TX_DONT_START</span> 建立（一開始是暫停），按 B1 才 <span class="mono">tx_thread_resume()</span>。</p></section>
+
+<section id="stack"><h2><span class="n">4</span>堆疊：多大才夠？爆了會怎樣？</h2>
+<div class="row"><div class="col"><canvas id="c3" width="560" height="300"></canvas></div>
+<div class="col"><label>堆疊大小：<b id="sv"></b> B</label><input type="range" id="ss" min="256" max="4096" step="256" value="1024" oninput="drawStack()">
+<label>最深那次用到：<b id="uv"></b> B（函式一層層呼叫＋區域變數）</label><input type="range" id="su" min="64" max="4600" step="32" value="640" oninput="drawStack()">
+<p id="sm" class="big" style="font-size:18px"></p>
+<div class="card">建立執行緒時 ThreadX 把堆疊<b>全部填 0xEFEFEFEF</b>。之後從最低位址往上數，還是 0xEF 的就是從沒被用過 → 這就是「水位」。本課<b>長按 B1</b> 印出每個執行緒的水位。<br><br>
+<b>吃堆疊的東西</b>：區域陣列（Con_Printf 的 160 B 緩衝）、vsnprintf（約數百 B）、每層函式呼叫、浮點運算時 S16～S31（64 B）、中斷進來的 8 個字（32 B）。</div></div></div>
+<h3>stack_info.c：算水位（邏輯層，電腦上測過）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">uint32_t</span> <span class="f">Stack_UsedBytes</span>(<span class="k">const</span> <span class="k">uint32_t</span> *stack_lowest, <span class="k">uint32_t</span> size_bytes)
+{
+  <span class="k">uint32_t</span> words = size_bytes / 4U;
+  <span class="k">uint32_t</span> unused_words = 0U;
+  <span class="c">/* 從最低位址往上數，連續還是填充值的字 = 從來沒用到 */</span>
+  <span class="k">while</span> ((unused_words &lt; words) &amp;&amp; (stack_lowest[unused_words] == STACK_FILL_PATTERN))
+  {
+    unused_words++;
+  }
+  <span class="k">return</span> (words - unused_words) * 4U;
+}</pre>
+<div class="tip"><b>兩道保險</b>：① Cortex-M33 硬體 <b>PSPLIM</b>：ThreadX 每次換人把它設成該執行緒堆疊底，一超過就 UsageFault（本課紅燈恆亮）。② <span class="mono">TX_ENABLE_STACK_CHECKING</span>：換人時檢查，發現被寫爆呼叫你用 <span class="mono">tx_thread_stack_error_notify()</span> 登記的函式。</div></section>
+
+<section id="lp"><h2><span class="n">5</span>沒事做時：WFI 睡覺、順便量 CPU 使用率</h2>
+<svg viewBox="0 0 1000 120" class="svgbox"><g font-size="14">
+<rect x="10" y="30" width="170" height="50" rx="8" fill="#2f4a5c"/><text x="95" y="60" fill="#e9ecef" text-anchor="middle">沒有執行緒就緒</text>
+<rect x="215" y="30" width="190" height="50" rx="8" fill="#3d3a2f"/><text x="310" y="52" fill="#ffd84a" text-anchor="middle">CpuLoad_IdleEnter</text><text x="310" y="70" fill="#9aa5ae" text-anchor="middle" font-size="12">記下 TIM2 微秒</text>
+<rect x="440" y="30" width="150" height="50" rx="8" fill="#3a4148"/><text x="515" y="60" fill="#e9ecef" text-anchor="middle">WFI 💤</text>
+<rect x="625" y="30" width="160" height="50" rx="8" fill="#3d3a2f"/><text x="705" y="52" fill="#ffd84a" text-anchor="middle">CpuLoad_IdleExit</text><text x="705" y="70" fill="#9aa5ae" text-anchor="middle" font-size="12">累加睡了多久</text>
+<rect x="820" y="30" width="170" height="50" rx="8" fill="#3d5c2f"/><text x="905" y="60" fill="#e9ecef" text-anchor="middle">中斷 → 執行緒</text>
+<text x="515" y="105" fill="#9aa5ae" text-anchor="middle" font-size="12">任何中斷（SysTick 10 ms、TIM6 1 ms、按鍵…）都會叫醒</text></g></svg>
+<h3>tx_user.h：官方兩行＋本課加的</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="c">/* USER CODE BEGIN Header */</span>
+<span class="c">/**</span>
+  ******************************************************************************
+  * <span class="f">tx_user</span>.h：ThreadX 使用者設定（CubeMX：Middleware → THREADX → ThreadX 參數）
+  * 前兩項和意法半導體官方範例（NUCLEO-H563ZI Tx_Thread_MsgQueue / Nx_UDP_Echo_Server）一樣，
+  * 後面標「課程加」的是本課程打開的功能。
+  ******************************************************************************
+  */
+<span class="c">/* USER CODE END Header */</span>
+#ifndef TX_USER_H
+#define TX_USER_H
+
+<span class="c">/* ---- 官方範例同樣的設定 ---- */</span>
+#define TX_DISABLE_PREEMPTION_THRESHOLD      <span class="c">/* 不用「搶占門檻」功能，排程更快 */</span>
+#define TX_DISABLE_NOTIFY_CALLBACKS          <span class="c">/* 不用進出通知回呼 */</span>
+
+<span class="c">/* ---- 課程加：堆疊溢位檢查 ---- */</span>
+#define TX_ENABLE_STACK_CHECKING             <span class="c">/* 每次切換執行緒時檢查堆疊是否用爆，爆了呼叫我們登記的函式 */</span>
+
+<span class="c">/* ---- 課程加：沒事做時讓 CPU 睡（低功耗）＋量 CPU 使用率 ---- */</span>
+#define TX_LOW_POWER                         <span class="c">/* 空閒時呼叫 tx_low_power_enter/exit（utility/low_power） */</span>
+#define TX_ENABLE_WFI                        <span class="c">/* 空閒迴圈執行 WFI：CPU 停下來等中斷，時脈停在核心 */</span>
+#define TX_LOW_POWER_USER_ENTER   <span class="f">CpuLoad_IdleEnter</span>()   <span class="c">/* 要睡之前：記下時間 */</span>
+#define TX_LOW_POWER_USER_EXIT    <span class="f">CpuLoad_IdleExit</span>()    <span class="c">/* 被中斷叫醒：累加睡了多久 */</span>
+
+#ifndef __ASSEMBLER__                        <span class="c">/* 組合語言檔也會引用本檔，C 宣告要包起來 */</span>
+<span class="k">void</span> <span class="f">CpuLoad_IdleEnter</span>(<span class="k">void</span>);
+<span class="k">void</span> <span class="f">CpuLoad_IdleExit</span>(<span class="k">void</span>);
+#endif
+
+#endif <span class="c">/* TX_USER_H */</span>
+</pre>
+<div class="card">CPU 使用率 = 1 − 睡覺時間 ÷ 總時間。<b>為什麼用 TIM2 不用 DWT 週期計數器</b>：WFI 時 CPU 時脈停了，週期計數器可能也停；TIM2 在 APB1 匯流排，睡覺照數。這是 Sleep 模式（只停 CPU），省電還有 Stop／Standby 更深（RM0481 §10.8），之後 04 再用。</div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定（CubeMX 是英文介面，括號是中文意思）</h2><ol class="steps"><li><span class="ui">File <small>檔案</small></span> → <span class="ui">New Project <small>新專案</small></span> → <span class="ui">Board Selector <small>選板子</small></span> 打 <b>NUCLEO-H563ZI</b> → <span class="ui">Start Project</span>；問要不要預設周邊選 <span class="ui">No</span>（自己設比較清楚）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">High Speed Clock (HSE)</span> 選 <span class="ui">DIGITAL BYPASS Clock Source <small>數位旁路</small></span>（ST-LINK 給 8 MHz，UM3115 §10.1）；<span class="ui">Clock Configuration <small>時脈</small></span> 分頁 HCLK 打 <b>250</b> 按 Enter 讓它自己算（官方：÷4 ×250 ÷2）</li><li><span class="ui">System Core</span> → <span class="ui">SYS</span> → <span class="ui">Timebase Source <small>時基來源</small></span> 選 <b>TIM6</b>（SysTick 要留給 ThreadX，不改會被警告）</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> → 勾 <span class="ui">Activated</span>（預設 2 路，同官方）</li><li><span class="ui">Middleware and Software Packs <small>中介軟體</small></span> → <b>X-CUBE-AZRTOS-H5</b>（第一次要按 <span class="ui">Software Packs</span> → <span class="ui">Select Components</span> 勾 RTOS ThreadX / Core）→ 勾 <b>ThreadX</b></li><li>ThreadX 的 <span class="ui">Tx Settings</span>：<span class="ui">TX_TIMER_TICKS_PER_SECOND</span> = 100（1 tick = 10 ms，同官方）；<span class="ui">ThreadX application memory pool size</span> 依本課填</li><li>腳位圖：PB0 → <span class="ui">GPIO_Output</span> 標籤 <b>LED_GREEN</b>；PF4 → <b>LED_YELLOW</b>；PG4 → <b>LED_RED</b>；PC13 → <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">GPIO</span> 裡 PC13 設 <span class="ui">Pull-down <small>下拉</small></span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> → <span class="ui">Mode</span> <span class="ui">Asynchronous <small>非同步</small></span>，腳位要是 <b>PD8 TX / PD9 RX</b>（接 ST-LINK 虛擬 COM，UM3115 §11.5；不是的話在腳位圖點 PD8 選 USART3_TX、PD9 選 USART3_RX），115200 8N1</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> 選 STM32CubeIDE → <span class="ui">GENERATE CODE <small>產生程式</small></span>，再用 CubeIDE 匯入</li><li>本課多一個：<span class="ui">Timers</span> → <span class="ui">TIM2</span> → <span class="ui">Clock Source</span> <span class="ui">Internal Clock</span>、<span class="ui">Prescaler</span> <b>249</b>、<span class="ui">Counter Period</span> <b>4294967295</b>（1 µs 碼錶，量 CPU 睡多久）</li><li>ThreadX 進階：<span class="ui">TX_ENABLE_STACK_CHECKING</span> 勾、<span class="ui">TX_LOW_POWER</span> 勾、<span class="ui">TX_ENABLE_WFI</span> 勾（或直接用本課 <b>tx_user.h</b> 蓋掉）；記憶體池 16384</li></ol></section>
+<section id="code"><h2><span class="n">6</span>本課程式（重點）</h2>
+<h3>app.c：一個 LED 一個執行緒，只管自己</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">VOID</span> led_green_entry(<span class="k">ULONG</span> arg)
+{
+  (<span class="k">void</span>)arg;
+  <span class="k">while</span> (1)
+  {
+    <span class="f">Board_LedToggle</span>(LED_GREEN);
+    <span class="f">tx_thread_sleep</span>(GREEN_HALF_TICKS);       <span class="c">/* 睡 0.5 s：這段時間 CPU 讓給別人 */</span>
+  }
+}</pre>
+<h3>app.c：從記憶體池切堆疊 → 建立執行緒</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">UINT</span> make_thread(TX_BYTE_POOL *pool, <span class="k">TX_THREAD</span> *t, <span class="k">CHAR</span> *name, <span class="k">VOID</span> (*entry)(<span class="k">ULONG</span>),
+                        <span class="k">ULONG</span> stack_size, <span class="k">UINT</span> prio, <span class="k">ULONG</span> time_slice, <span class="k">UINT</span> auto_start)
+{
+  <span class="k">VOID</span> *stack;
+  <span class="k">UINT</span> ret = <span class="f">tx_byte_allocate</span>(pool, &amp;stack, stack_size, TX_NO_WAIT);
+  <span class="k">if</span> (ret != TX_SUCCESS)
+  {
+    <span class="k">return</span> ret;                      <span class="c">/* 記憶體池不夠：加大 app_azure_rtos_config.h 的 TX_APP_MEM_POOL_SIZE */</span>
+  }
+  <span class="k">return</span> <span class="f">tx_thread_create</span>(t, name, entry, 0, stack, stack_size,
+                          prio, prio, time_slice, auto_start);
+}</pre>
+<h3>app.c：7 個執行緒（名字、入口、堆疊、優先權、時間片、要不要馬上跑）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>  ret |= make_thread(pool, &amp;th_green,   <span class="s">"led_green"</span>,  led_green_entry,  STACK_LED,     PRIO_LED,     TX_NO_TIME_SLICE, TX_AUTO_START);
+  ret |= make_thread(pool, &amp;th_yellow,  <span class="s">"led_yellow"</span>, led_yellow_entry, STACK_LED,     PRIO_LED,     TX_NO_TIME_SLICE, TX_AUTO_START);
+  ret |= make_thread(pool, &amp;th_red,     <span class="s">"led_red"</span>,    led_red_entry,    STACK_LED,     PRIO_LED,     TX_NO_TIME_SLICE, TX_AUTO_START);
+  ret |= make_thread(pool, &amp;th_button,  <span class="s">"button"</span>,     button_entry,     STACK_BUTTON,  PRIO_BUTTON,  TX_NO_TIME_SLICE, TX_AUTO_START);
+  ret |= make_thread(pool, &amp;th_monitor, <span class="s">"monitor"</span>,    monitor_entry,    STACK_MONITOR, PRIO_MONITOR, TX_NO_TIME_SLICE, TX_AUTO_START);
+  ret |= make_thread(pool, &amp;th_busy_a,  <span class="s">"busy_a"</span>,     busy_a_entry,     STACK_BUSY,    PRIO_BUSY,    BUSY_TIME_SLICE,  TX_DONT_START);
+  ret |= make_thread(pool, &amp;th_busy_b,  <span class="s">"busy_b"</span>,     busy_b_entry,     STACK_BUSY,    PRIO_BUSY,    BUSY_TIME_SLICE,  TX_DONT_START);</pre>
+<h3>cpu_load.c：睡前記時間、醒來累加</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">CpuLoad_IdleEnter</span>(<span class="k">void</span>)
+{
+  idle_start_us = __HAL_TIM_GET_COUNTER(load_tim);
+}
+
+<span class="k">void</span> <span class="f">CpuLoad_IdleExit</span>(<span class="k">void</span>)
+{
+  <span class="k">uint32_t</span> now = __HAL_TIM_GET_COUNTER(load_tim);
+  idle_sum_us += now - idle_start_us;       <span class="c">/* 無號數相減：計數器繞回也算對 */</span>
+}</pre></section>
+
+<section id="dbg"><h2><span class="n">7</span>除錯訣竅</h2><table>
+<tr><th>看到</th><th>意思</th><th>怎麼查</th></tr>
+<tr><td>三燈都不動、紅燈恆亮</td><td>Error_Handler（初始化失敗）、HardFault 或 UsageFault（堆疊爆）</td><td>CubeIDE 除錯 → 停下來看 Call Stack；<span class="ui">Window</span> → <span class="ui">Show View</span> → ThreadX 的 Thread List 看每個執行緒狀態與堆疊</td></tr>
+<tr><td>序列埠沒字</td><td>COM 選錯、鮑率不是 115200、USART3 腳位不是 PD8/PD9</td><td>裝置管理員找「STMicroelectronics STLink Virtual COM Port」</td></tr>
+<tr><td>某顆燈不閃、其他正常</td><td>那個執行緒卡住（在等永遠不會來的東西），或被更高的一直佔著</td><td>busy 示範：看 monitor 的 CPU % 是不是 100</td></tr>
+<tr><td>建立執行緒回傳 0x10</td><td>TX_NO_MEMORY：記憶體池不夠</td><td>加大 TX_APP_MEM_POOL_SIZE</td></tr>
+<tr><td>CPU 一直 100%</td><td>有人 while(1) 不睡</td><td>每個迴圈一定要有 sleep 或「等」的 API</td></tr></table>
+<div class="tip">預期序列埠：<span class="mono">[     2.00 s] CPU   0.4%  busyA +0  busyB +0</span> → 按 B1 後 <span class="mono">CPU 100.0%  busyA +3xxxxxxx  busyB +3xxxxxxx</span>（兩個差不多 = 時間片在輪）。</div></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">三顆燈：綠 1 Hz、黃 2.5 Hz、紅「咚咚—」心跳，各走各的</label></li><li><label><input type="checkbox">序列埠每 2 秒印一行，CPU 不到 1%</label></li><li><label><input type="checkbox">短按 B1：CPU 變 100%，busyA、busyB 數字差不多，三顆燈節奏完全不變</label></li><li><label><input type="checkbox">長按 B1 1.5 秒：印出 7 個執行緒的堆疊水位，都在 75% 以下</label></li><li><label><input type="checkbox">說得出：優先權管「誰先」、時間片管「同級輪流」、sleep 讓出 CPU</label></li></ul></section>
+<section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>板子：NUCLEO-H563ZI，用板上 ST-LINK（USB-C）供電＋燒錄＋虛擬 COM，不用接任何線</li><li>時脈照意法半導體官方範例：HSE 8 MHz 由 ST-LINK 提供（數位旁路）→ 250 MHz；ThreadX tick 100 Hz</li><li>本課 tx_user.h 在官方兩行之外，另開堆疊檢查與低功耗掛勾；CPU 使用率包含中斷時間</li><li>程式已用 arm-none-eabi-gcc 13.2 編譯 0 警告；排程行為在電腦上用 ThreadX 官方 Linux 版實際跑過（LED 節奏、時間片、按鈕、堆疊報告 10 項通過）；<b>還沒在你的板子上實測</b>，WFI 省電與 CPU % 數字要上板子才看得到</li><li>用 CubeIDE 建置若出現 undefined reference to tx_low_power_enter：在 CubeMX 的 ThreadX 設定打開低功耗支援（Low Power），或把 Middlewares/ST/threadx/utility/low_power/tx_low_power.c 加進專案</li><li>序列埠只印英文（中文在不同終端機會亂碼）</li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>LD1 綠 PB0、LD2 黃 PF4、LD3 紅 PG4，高電位亮</td><td>UM3115 Rev3</td><td>§11.1 p.21</td></tr><tr><td>B1 使用者按鈕 PC13</td><td>UM3115</td><td>§11.2 p.21；按下=1、下拉：stm32h5xx_nucleo.c BSP_PB_Init</td></tr><tr><td>虛擬 COM = USART3 PD8/PD9</td><td>UM3115</td><td>§11.5 p.22</td></tr><tr><td>HSE 8 MHz 來自 ST-LINK MCO</td><td>UM3115</td><td>§10.1 p.20</td></tr><tr><td>時脈 250 MHz、PLL 參數、TIM6 當 HAL 時基</td><td>STM32CubeH5 官方範例 Nx_UDP_Echo_Server</td><td>main.c SystemClock_Config、stm32h5xx_hal_timebase_tim.c</td></tr><tr><td>ThreadX tick 100 Hz（SYSTICK_CYCLES = 250 MHz/100 − 1）</td><td>官方範例</td><td>tx_initialize_low_level.S</td></tr><tr><td>環境切換：推 R4–R11、S16–S31、EXC_RETURN；PSPLIM = 堆疊起點</td><td>stm32-mw-threadx ports/cortex_m33/gnu/src</td><td>tx_thread_schedule.S PendSV_Handler</td></tr><tr><td>時間片到 → 設 PENDSVSET 0x10000000</td><td>同上</td><td>tx_timer_interrupt.S</td></tr><tr><td>堆疊填充 0xEFEFEFEF</td><td>threadx common/inc</td><td>tx_api.h TX_STACK_FILL</td></tr><tr><td>空閒 WFI、低功耗掛勾</td><td>threadx</td><td>tx_thread_schedule.S（TX_ENABLE_WFI／TX_LOW_POWER）、utility/low_power/tx_low_power.c</td></tr><tr><td>低功耗模式（Sleep／Stop／Standby）</td><td>RM0481</td><td>§10.8 p.445</td></tr><tr><td>TIM2 是 32 位元計時器</td><td>stm32h563xx.h</td><td>IS_TIM_32B_COUNTER_INSTANCE</td></tr><tr><td>USART ISR.TXE、TDR（自己寫送字）</td><td>stm32h563xx.h／RM0481 USART 章</td><td>USART_ISR_TXE_TXFNF</td></tr><tr><td>模擬測試</td><td>模擬測試_1-3/結果_L1.txt、結果_單元測試.txt</td><td>10 項＋9 項全過</td></tr></table></section>
+<script>
+// ===== 1. 排程模擬：PLC 掃描 vs ThreadX =====
+const TH=[{n:'button',p:5,c:'#ffa94d'},{n:'led_green',p:10,c:'#4cc27a'},{n:'led_yellow',p:10,c:'#ffd84a'},{n:'led_red',p:10,c:'#ff5a4e'},{n:'monitor',p:15,c:'#7fd0ff'},{n:'busy_a',p:20,c:'#c08cff'},{n:'busy_b',p:20,c:'#e39be0'},{n:'idle(WFI)',p:99,c:'#3a4148'}];
+let busy=false,slice=true,schedT=0;
+function setBusy(){busy=!busy;$('bb').classList.toggle('on',busy);drawSched()}
+function setSlice(){slice=!slice;$('bs').classList.toggle('on',slice);drawSched()}
+function drawSched(){const [g,W,H]=cx('c1');const L=110,R=W-10,ms=1000,X=t=>L+(R-L)*t/ms,lh=26;
+ TH.forEach((t,i)=>{txt(g,t.n+' ('+(t.p<99?t.p:'—')+')',4,30+i*lh,t.c,12)});
+ for(let k=0;k<=10;k++){txt(g,(k*100)+' ms',X(k*100),16,'#9aa5ae',11,'center');g.fillStyle='#2a3138';g.fillRect(X(k*100),20,1,lh*TH.length)}
+ let idle=0,run={},sliceOwner=5,sliceLeft=5;
+ for(let t=0;t<ms;t++){ // 每 1 ms 看誰在跑
+  const tick=t%10==0; let who=[];
+  if(tick)who.push(0); // button 每 tick
+  if(t%500==0)who.push(1); if(t%200==0)who.push(2); if([0,100,200,300].includes(t%1000)||(t%1000)==1000)who.push(3);
+  if(t%2000==0&&t>0)who.push(4);
+  who.forEach(i=>{g.fillStyle=TH[i].c;g.fillRect(X(t),22+i*lh,Math.max(2,X(t+0.3)-X(t)),lh-6)});
+  // 剩下的時間給最低的
+  if(busy){ if(tick){sliceLeft--; if(sliceLeft<=0&&slice){sliceOwner=sliceOwner==5?6:5;sliceLeft=5}}
+    g.fillStyle=TH[sliceOwner].c;g.globalAlpha=.75;g.fillRect(X(t+0.3),22+sliceOwner*lh,X(t+1)-X(t+0.3),lh-6);g.globalAlpha=1;run[sliceOwner]=(run[sliceOwner]||0)+1}
+  else{idle++;g.fillStyle='#3a4148';g.fillRect(X(t+0.3),22+7*lh,X(t+1)-X(t+0.3),lh-6)}
+ }
+ const load=busy?100:0.4;$('ld').textContent=load+' %';
+ $('st').innerHTML=busy?(slice?'busy_a、busy_b 一樣是 20，<b>時間片 50 ms</b> 到就換人：兩個都有進度。上面優先權高的照樣準時插隊。':'<span class="bad">時間片關掉：busy_a 永遠不讓位，busy_b 餓死</span>（LED 還是準，因為優先權比較高）'):'沒事做的時間全部進 <b>WFI 睡覺</b>（灰色）。實測 CPU 約 0.x %。';
+}
+// ===== 2. 環境切換步進 =====
+const CS=[
+ ['busy_a 在跑，SP 用 PSP（執行緒堆疊）',[],[]],
+ ['SysTick 中斷（每 10 ms）：硬體自動把 8 個暫存器推進 busy_a 的堆疊',['xPSR','PC','LR','R12','R3','R2','R1','R0'],[]],
+ ['tx_timer_interrupt：時間片用完 → 寫 ICSR 的 PENDSVSET 位（0x10000000）',['xPSR','PC','LR','R12','R3','R2','R1','R0'],[]],
+ ['PendSV_Handler：軟體再推 R4～R11（＋用過浮點時 S16～S31）＋EXC_RETURN，把 PSP 存進 busy_a 的 TX_THREAD',['xPSR','PC','LR','R12','R3','R2','R1','R0','R11','R10','R9','R8','R7','R6','R5','R4','EXC_RET'],[]],
+ ['拿出 busy_b 的堆疊指標：PSPLIM = 它的堆疊底（硬體溢位保護），彈出 EXC_RETURN、R4～R11',['xPSR','PC','LR','R12','R3','R2','R1','R0','R11','R10','R9','R8','R7','R6','R5','R4','EXC_RET'],['xPSR','PC','LR','R12','R3','R2','R1','R0']],
+ ['例外返回：硬體彈出 8 個暫存器 → busy_b 從上次停下的那一行接著跑',['xPSR','PC','LR','R12','R3','R2','R1','R0','R11','R10','R9','R8','R7','R6','R5','R4','EXC_RET'],[]]];
+let cs=0;function csStep(d){cs=Math.max(0,Math.min(CS.length-1,cs+d));const [g,W,H]=cx('c2');const s=CS[cs];
+ txt(g,'步驟 '+(cs+1)+'/'+CS.length+'：'+s[0],10,22,'#ffd84a',14);
+ [['busy_a 的堆疊',s[1],180,'#c08cff'],['busy_b 的堆疊',s[2],560,'#e39be0']].forEach(([nm,regs,x,col])=>{txt(g,nm,x,48,col,13,'center');g.strokeStyle='#4b5a68';g.strokeRect(x-80,56,160,17*18+6);
+  regs.forEach((r,i)=>{g.fillStyle=i<8?'#2f4a5c':(r=='EXC_RET'?'#5a4a1c':'#3d2f5c');g.fillRect(x-76,60+i*18,152,16);txt(g,r,x,72+i*18,'#e9ecef',12,'center')});
+  if(regs.length)txt(g,'← PSP',x+90,60+regs.length*18,'#7fd0ff',12)});
+ txt(g,'淺藍 = 硬體自動推（例外進入）　紫 = PendSV 軟體推　黃 = EXC_RETURN',10,H-8,'#9aa5ae',12)}
+// ===== 3. 堆疊水桶 =====
+function drawStack(){const [g,W,H]=cx('c3');const size=+$('ss').value,use=+$('su').value;$('sv').textContent=size;$('uv').textContent=use;
+ const x=60,y=20,h=H-50,w=150;g.fillStyle='#2b333b';g.fillRect(x,y,w,h);
+ const k=Math.min(use/size,1.15);const uh=h*Math.min(k,1);
+ // 未用 = 0xEF
+ g.fillStyle='#1f2a1f';g.fillRect(x,y,w,h-uh);for(let yy=y+8;yy<y+h-uh;yy+=16)txt(g,'EF EF EF EF',x+w/2,yy+4,'#4c6a4c',11,'center');
+ g.fillStyle=k>1?'#ff5a4e':(k>0.75?'#ffa94d':'#4cc27a');g.fillRect(x,y+h-uh,w,uh);
+ txt(g,'高位址（堆疊從這裡往下長）',x+w+10,y+h-4,'#9aa5ae',12);txt(g,'tx_thread_stack_start（最低位址）= PSPLIM',x+w+10,y+12,'#9aa5ae',12);
+ g.strokeStyle='#ffd84a';g.setLineDash([5,4]);g.beginPath();g.moveTo(x-10,y+h-uh);g.lineTo(x+w+10,y+h-uh);g.stroke();g.setLineDash([]);
+ txt(g,'水位：用了 '+use+' B（'+Math.round(use/size*100)+'%）',x+w+10,y+h-uh+4,'#ffd84a',13);
+ $('sm').innerHTML=k>1?'<span class="bad">爆了！</span>寫到堆疊底下的別人記憶體 → M33 硬體 PSPLIM 立刻 UsageFault（紅燈恆亮）；ThreadX 切換時也會檢查到，呼叫 stack_error_handler':(k>0.75?'<span class="y">太滿（>75%）</span>：再加一層函式或一個大陣列就爆，加大堆疊':'<span class="ok">安全</span>：建議留 25% 以上餘裕')}
+
+drawSched();csStep(0);drawStack();</script>
+<div class="foot">STM32 自學課程 · 03 大師 · 資料對過意法半導體官方範例（STM32CubeH5）、UM3115、HAL／ThreadX／NetX Duo 原始碼</div></main>
+</body></html>

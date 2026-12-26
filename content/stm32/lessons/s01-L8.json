@@ -1,0 +1,311 @@
+{
+  "id": "s01-L8",
+  "minutes": 50,
+  "goal": "學會把程式切成硬體層和邏輯層、用「編輯值／設定值」和非阻塞的步序寫人機操作，能把這個設定器改成你自己的參數設定畫面。",
+  "deep": [
+    {
+      "h": "兩層架構：換板子時哪些檔要改",
+      "body": "app.c 只呼叫 Knob_TakeSteps、Key_TakePress/HeldMs、PwmLed_Set、Led_Set、Beep_Tone、Oled_*、Tick_*、printf——**沒有一個腳位或 HAL 結構**。\n換到 NUCLEO-L432KC：CubeMX 重新產生 main/msp/it；led.c、key.c、knob.c 只看 main.h 標籤，標籤取一樣就不用改；pwm_led.c、beep.c、oled.c 把 htim3／htim7／hi2c1 換成新板的周邊；tick.c 換計時器。**app.c 一行不動**。\n判斷放哪層：需要知道腳位、暫存器、HAL 的是硬體層；只管數值、狀態、流程的是邏輯層。",
+      "plc": "等於 PLC 程式用標籤（全域標籤），I/O 分配表換了，程式本體不改；硬體層 = 各模組的 FB。",
+      "src": "本課 app.c、各驅動 .h；第 1～7 課專案"
+    },
+    {
+      "h": "編輯值 vs 設定值：為什麼要按確認",
+      "body": "edit_val 是「正在轉的數字」，set_val 是「真正生效的數字」。旋鈕只改 edit_val，按確認才 set_val = edit_val 並輸出到 PWM。兩者不同時右上角顯示 *、確認框是空心。\n為什麼不轉了就直接生效？旋鈕從 100 轉到 300 的途中會經過 101、102…299，如果這是馬達速度或溫度設定，機器會跟著一路變；先在畫面上調好、確認後一次生效才安全。\n畫面也照這個原則：draw() 只「讀」狀態變數畫出來，不改任何狀態；狀態變了就設 dirty，由主迴圈決定什麼時候畫（最快 50 ms 一次）。邏輯和顯示分開，之後換成 LCD12864 或 HMI，只重寫 draw()。",
+      "plc": "就是人機的「設定值輸入＋確定鍵」，再由 PLC 程式把確定後的值 MOV 進實際使用的 D 暫存器。",
+      "src": "本課 app.c confirm()、draw()"
+    },
+    {
+      "h": "不用 HAL_Delay 的步序：嗶嗶兩聲怎麼做",
+      "body": "「嗶 60 ms、停 60 ms、再嗶、LED1 亮 200 ms」用 HAL_Delay 寫，主迴圈會停 300 多 ms，旋鈕、畫面全卡。本課把每一步變成「條件＋時間」：confirm() 開第一聲、記 t_beep、beep_left = 2；之後每圈檢查「beep_left == 2 且過 120 ms」→ 第二聲。LED1 用 t_flash 記時間，過 200 ms 熄掉。\n注意 t_flash 用 0 當「沒在閃」：若確認剛好在 Tick_Ms() == 0 那一毫秒（開機或 49.7 天繞回），LED1 會一直亮。長時間運轉的設備，**用獨立 bool 旗標比用特殊值當記號安全**。",
+      "plc": "等於步進（SFC）：每一步有轉移條件（時間到），掃描照跑，不會停在某一步等。",
+      "src": "本課 app.c 第 5 段；第 3 課 Tick_Every"
+    },
+    {
+      "h": "同一顆鍵又要短按又要長按：要在「放開」時決定",
+      "body": "本課 K1 在**按下**（去彈跳後）就確認，按滿 2 秒再歸零編輯值，所以長按一定先確認一次（模擬測試也記錄了：先 SAVED、設定值保留、編輯值歸零）。\n要短按、長按互斥，只能在**放開**時決定：按住 < 2 秒 = 短按（確認）；≥ 2 秒 = 長按（已歸零）。代價是要放開才生效（改改看第 2 題）。\n另外 `Key_TakePress(KEY_KNOB) || Key_TakePress(KEY_K1)`：左邊成立時右邊**不執行**，同一圈兩顆都按，K1 旗標留到下一圈會再確認一次。讀「拿一次就清」的函式時要小心 && 和 || 的短路。",
+      "plc": "像操作面板的短按／長按功能鍵，要用 OFF 延遲判斷，不能在 ON 那一刻就動作。",
+      "src": "本課 app.c 第 2、3 段；驗證紀錄 第8課「K1 長按：先確認一次」"
+    }
+  ],
+  "regs": [
+    {
+      "reg": "TIM3->CCR3",
+      "bits": "= set_val（0～999），ARR 999 → 佔空比 set_val/1000",
+      "why": "設定值真正生效的地方（confirm → PwmLed_Set）",
+      "src": "第 5 課 pwm_led.c __HAL_TIM_SET_COMPARE；RM0008 §15.4.15 p.420"
+    }
+  ],
+  "why": [
+    {
+      "title": "app.c confirm()：確認時做的所有事",
+      "file": "Core/Src/app.c",
+      "code": "static void confirm(void)\n{\n  set_val = edit_val;  /* ① */\n  PwmLed_Set((uint16_t)set_val);       /* 設定值生效：LED0 亮度 */  /* ② */\n  printf(\"SAVED=%ld\\n\", (long)set_val);\n  beep_left = 2U;                       /* 嗶嗶兩聲 */  /* ③ */\n  t_beep = Tick_Ms();\n  Beep_Tone(2500U, 60U);\n  Led_Set(LED_1, true);\n  t_flash = Tick_Ms();\n  dirty = true;  /* ④ */\n}\n",
+      "notes": [
+        "① 編輯值存成設定值——整個設定器最重要的一行。",
+        "② 設定值馬上生效（LED0 亮度）。以後換成「送給 PLC」「存 Flash」都加在這裡。",
+        "③ 只開第一聲並記時間，第二聲交給主迴圈第 5 段：不用 HAL_Delay。",
+        "④ 狀態變了就標記重畫，畫面由第 6 段統一處理。"
+      ]
+    },
+    {
+      "title": "app.c 第 5 段：時間到才做下一步",
+      "file": "Core/Src/app.c",
+      "code": "  /* 5. 確認音第二聲、LED1 閃 200 ms */\n  if ((beep_left == 2U) && ((Tick_Ms() - t_beep) >= 120U))  /* ① */\n  {\n    beep_left = 0U;\n    Beep_Tone(2500U, 60U);\n  }\n  if ((t_flash != 0U) && ((Tick_Ms() - t_flash) >= 200U))  /* ② */\n  {\n    t_flash = 0U;\n    Led_Set(LED_1, false);\n  }",
+      "notes": [
+        "① 兩個條件：還有第二聲要嗶，而且離第一聲 120 ms（60 ms 響 + 60 ms 停）。",
+        "② t_flash 不是 0 代表正在閃，到 200 ms 熄燈並歸 0。用 0 當記號有邊界風險，見深入原理第 3 段。"
+      ]
+    },
+    {
+      "title": "app.c 第 2、3 段：確認與長按",
+      "file": "Core/Src/app.c",
+      "code": "  /* 2. 確認：旋鈕按下或 K1 */\n  if (Key_TakePress(KEY_KNOB) || Key_TakePress(KEY_K1))  /* ① */\n  {\n    confirm();\n  }\n\n  /* 3. K1 長按 2 秒：歸零（只做一次） */\n  if (Key_HeldMs(KEY_K1) >= RESET_MS)  /* ② */\n  {\n    if (!reset_done)\n    {\n      reset_done = true;\n      edit_val = 0;\n      Beep_Tone(800U, 300U);\n      dirty = true;\n    }\n  }\n  else\n  {\n    reset_done = false;  /* ③ */",
+      "notes": [
+        "① || 短路：旋鈕按下成立時，K1 那個 Key_TakePress 不會被呼叫，旗標留到下一圈。",
+        "② Key_HeldMs 在按住期間一直增加，超過 2 秒後每一圈都成立……",
+        "③ ……所以用 reset_done 做單發，放開（held 回 0）才解鎖——跟第 2 課 long_done 一樣的寫法。"
+      ]
+    }
+  ],
+  "mods": [
+    {
+      "want": "數值範圍改 0～500",
+      "how": "app.c `#define VALUE_MAX 999` 改 500；LED0 亮度只會到 500/1000（一半）。"
+    },
+    {
+      "want": "長按歸零時間改 3 秒",
+      "how": "app.c `#define RESET_MS 2000U` 改 3000U。"
+    },
+    {
+      "want": "設定值拿去控制蜂鳴器音高",
+      "how": "confirm() 裡 `PwmLed_Set(...)` 下面加 `Beep_Tone((uint32_t)set_val * 5U + 100U, 200U);`（0～999 → 100～5095 Hz，beep.c 會擋掉超過 5000 的）。"
+    },
+    {
+      "want": "斷電後設定值還在",
+      "how": "要寫進內部 Flash：02 進階第 8 課（狀態機＋Flash＋看門狗）教，在 confirm() 加存檔、App_Init 加讀回。"
+    },
+    {
+      "want": "顯示小數（例如 0.0～99.9）",
+      "how": "內部仍用整數 0～999，只改 draw()：`snprintf(buf, sizeof(buf), \"%2ld.%1ld\", (long)(edit_val / 10), (long)(edit_val % 10));`，大字型有 '.'。"
+    }
+  ],
+  "tries": [
+    {
+      "q": "上限改 500，K2 改成 ×1 → ×10 → ×100 循環",
+      "hint": "一個常數；K2 那段的 if/else 多一層。畫面 step x%ld 不用改。",
+      "answer": "VALUE_MAX 500；K2 用 if / else if / else 三段循環。×100 時轉一格跳 100，clamp 會擋在 0～500。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c */\n#define VALUE_MAX   500\n\n/* app.c 第 4 段 K2 裡面換成 */\n    if (step_size == 1)\n    {\n      step_size = 10;\n    }\n    else if (step_size == 10)\n    {\n      step_size = 100;\n    }\n    else\n    {\n      step_size = 1;\n    }"
+    },
+    {
+      "q": "讓 K1 短按確認、長按只歸零（長按不要先確認）",
+      "hint": "要等放開才知道是短按還是長按。用 Key_HeldMs：上一圈 > 0、這一圈 == 0 就是剛放開，看上一圈按了多久。",
+      "answer": "記住上一圈的按住時間；剛放開時如果 < 2 秒才確認。長按滿 2 秒時第 3 段已經歸零，放開時不再確認。代價：確認要放開才生效。K1 的 press 旗標不用了，順手 Key_TakePress 清掉。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 變數區 static uint32_t t_beep 後面加 */\nstatic uint32_t k1_prev_held = 0U;     /* 上一圈 K1 按住多久 */\n\n/* app.c 第 2 段整段換成 */\n  if (Key_TakePress(KEY_KNOB))\n  {\n    confirm();\n  }\n  /* K1：放開的那一刻才判斷；按住不到 2 秒 = 短按 = 確認，超過 = 長按（已歸零，不確認） */\n  uint32_t k1_held = Key_HeldMs(KEY_K1);\n  if ((k1_held == 0U) && (k1_prev_held > 0U) && (k1_prev_held < RESET_MS))\n  {\n    confirm();\n  }\n  k1_prev_held = k1_held;\n  (void)Key_TakePress(KEY_K1);          /* K1 的「剛按下」旗標不用了，順手清掉 */"
+    },
+    {
+      "q": "加序列埠指令 `set 123`：從電腦設定並確認（像上位機寫參數）",
+      "hint": "第 4 課的 Con_GetLine + sscanf；這課 App_Init 已經 Con_Init 了。設完要跟按鍵確認走同一條路。",
+      "answer": "收到一行就 sscanf \"set %ld\"，clamp 後放進 edit_val，再呼叫 confirm()——旋鈕確認、K1 確認、序列埠確認都走同一個函式，畫面、LED、嗶聲、SAVED 訊息全部一致。這就是邏輯集中在一處的好處。編譯 0 錯誤 0 警告。",
+      "answer_code": "/* app.c 變數區 static uint32_t t_beep 後面加 */\nstatic char     line[24];               /* 序列埠收到的一行 */\n\n/* app.c App_Loop 第 6 段前面加 */\n  /* 7. 序列埠指令 set N：遠端設定並確認（像上位機寫設定值） */\n  if (Con_GetLine(line, sizeof(line)))\n  {\n    long v = 0;\n    if (sscanf(line, \"set %ld\", &v) == 1)\n    {\n      edit_val = clamp((int32_t)v);\n      confirm();\n    }\n    else\n    {\n      printf(\"cmd: set <0-%d>\\n\", VALUE_MAX);\n    }\n  }"
+    }
+  ],
+  "checks": [
+    "開機 OLED：SET   0、大字 0、step x1、確認框實心",
+    "轉旋鈕：大字跟著變、右上角出現 *、確認框變空心",
+    "按旋鈕或 K1：嗶嗶兩聲、LED1 閃一下、序列埠印 SAVED=n、LED0 亮度改變、* 消失",
+    "按 K2：step x10，轉一格跳 10；一直轉到底停在 999",
+    "按住 K1 2 秒：編輯值歸零（低音一聲），設定值不變，再確認才變 0",
+    "按 RST：設定值回 0（存在 RAM，斷電就沒了——02 進階會存 Flash）"
+  ],
+  "faq": [
+    {
+      "q": "轉旋鈕數字不動",
+      "a": "① 已經到 999 或 0（clamp 擋住）② K2 切到 ×10 時看起來跳很多 ③ 第 7 課的旋鈕設定（PA2、PC7 上拉、App_Tick1ms 呼叫 Knob_Scan1ms）要沿用。",
+      "tags": [
+        "不動",
+        "旋鈕",
+        "clamp"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "按確認後 LED0 亮度幾乎沒變",
+      "a": "0～999 直接當 PWM，數字小（例如 5）時很暗看不出差別；試 500、999。眼睛對亮度是對數感覺，可參考第 5 課 gamma 的做法。",
+      "tags": [
+        "LED0",
+        "亮度",
+        "沒變"
+      ],
+      "where": "deep"
+    },
+    {
+      "q": "長按 K1 會先嗶嗶兩聲（先確認了）",
+      "a": "這是本課的設計：K1 一按下就確認，按滿 2 秒再歸零編輯值。要長按不確認，照「改改看」第 2 題改成放開才判斷。",
+      "tags": [
+        "長按",
+        "先確認",
+        "K1"
+      ],
+      "where": "tries"
+    },
+    {
+      "q": "關電再開設定值不見了",
+      "a": "set_val 存在 RAM，斷電就沒了。要保存要寫內部 Flash（02 進階第 8 課）。",
+      "tags": [
+        "斷電",
+        "不見",
+        "Flash"
+      ],
+      "where": "mods"
+    },
+    {
+      "q": "OLED 沒畫面但序列埠有 SAVED",
+      "a": "oled_ok 是 false 就不會畫：看第 6 課的 I2C 掃描與 OLED init。這課 App_Init 沒有印 init 結果，可以加一行 printf 看 oled_ok。",
+      "tags": [
+        "OLED",
+        "沒畫面"
+      ],
+      "where": "material"
+    },
+    {
+      "q": "確認只嗶一聲",
+      "a": "第二聲在主迴圈第 5 段：beep_left 要是 2、過 120 ms。如果你在 App_Loop 裡加了 HAL_Delay 或很慢的事，時間會延後；如果改了 confirm() 沒設 beep_left = 2U，就只有一聲。",
+      "tags": [
+        "一聲",
+        "嗶嗶"
+      ],
+      "where": "why"
+    },
+    {
+      "q": "想換板子（L432KC）要從哪裡開始？",
+      "a": "先在新板子的 CubeMX 用一樣的標籤（LED1、K1、KNOB_A…）建專案，把硬體層 .c/.h 搬過去，只改用到 htim3／htim7／hi2c1 和計時器的地方；app.c 原封不動。一層一層驗證：先 LED、再按鍵、再序列埠。",
+      "tags": [
+        "換板子",
+        "L432KC",
+        "移植"
+      ],
+      "where": "deep"
+    }
+  ],
+  "wiring": {
+    "summary": "不用另外接線：用到板上全部元件（旋鈕、K1、K2、OLED、LED0/1、蜂鳴器、USB 序列埠）。",
+    "jumpers": [
+      "燒錄時才接：J8 pin3（3V3）↔ pin5（BOOT0）；燒完拔掉"
+    ],
+    "links": [
+      {
+        "mcu": "PA2 / PC7 / PA3",
+        "to": "旋鈕 A / B / 按下",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA0 / PC13",
+        "to": "K1 確認（長按歸零）/ K2 ×1↔×10",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB0 (TIM3_CH3)",
+        "to": "LED0 亮度 = 設定值",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB1",
+        "to": "LED1 確認閃一下",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PB6 / PB7",
+        "to": "OLED SH1106",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PC3",
+        "to": "蜂鳴器",
+        "kind": "onboard"
+      },
+      {
+        "mcu": "PA9 / PA10",
+        "to": "CH340K → USB1（SAVED 訊息）",
+        "kind": "onboard"
+      }
+    ],
+    "circuits": [
+      {
+        "type": "encoder",
+        "a": "PA2",
+        "b": "PC7",
+        "sw": "PA3",
+        "dev": "板上旋鈕",
+        "caption": "調編輯值；按下 = 確認"
+      },
+      {
+        "type": "button",
+        "pin": "PA0",
+        "pull": "ext",
+        "r": "10kΩ",
+        "name": "K1",
+        "caption": "確認；按住 2 秒歸零"
+      },
+      {
+        "type": "button",
+        "pin": "PC13",
+        "pull": "int",
+        "name": "K2",
+        "caption": "每格 ×1 ↔ ×10"
+      },
+      {
+        "type": "led",
+        "pin": "PB0",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED0 (PWM)",
+        "caption": "亮度 = 設定值"
+      },
+      {
+        "type": "led",
+        "pin": "PB1",
+        "active": "low",
+        "r": "620Ω",
+        "vcc": "3.3V",
+        "name": "LED1",
+        "caption": "確認閃 200 ms"
+      },
+      {
+        "type": "i2c",
+        "scl": "PB6",
+        "sda": "PB7",
+        "r": "5.1kΩ",
+        "dev": "SH1106 OLED",
+        "addr": "0x3C（寫入 0x78）"
+      },
+      {
+        "type": "buzzer_pnp",
+        "pin": "PC3",
+        "q": "SS8550",
+        "rb": "5.1kΩ",
+        "name": "BUZ1"
+      },
+      {
+        "type": "uart",
+        "tx": "PA9",
+        "rx": "PA10",
+        "dev": "CH340K（USB1）",
+        "note": "115200 8N1，DTR/RTS 不勾"
+      }
+    ],
+    "breadboard": [],
+    "parts": [],
+    "operate": [
+      "專案：沿用第 7 課，CubeMX 完全不用改，只換 app.c → 建置。",
+      "燒錄：同第 1 課（J8 跳線 + RST + STM32CubeProgrammer UART）。",
+      "操作：轉旋鈕調數字 → 按旋鈕或 K1 確認（嗶嗶、LED0 亮度變、序列埠 SAVED=）；K2 切 ×1/×10；K1 按住 2 秒編輯值歸零。"
+    ]
+  },
+  "sources": [
+    "本課 app.c；第 1～7 課驅動（led、key、tick、console、pwm_led、beep、oled、knob）",
+    "本課 模擬測試 結果_L8.txt：6 項全過（含「K1 長按：先確認一次，設定值不變」）",
+    "其他出處同第 1～7 課"
+  ]
+}

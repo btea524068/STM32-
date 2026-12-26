@@ -1,0 +1,295 @@
+{
+ "id": "s03-L2",
+ "minutes": 60,
+ "goal": "知道佇列、事件旗標、互斥鎖、號誌在 ThreadX 裡面怎麼排隊、怎麼叫醒人，能判斷該用哪一個，並看得出優先權反轉。",
+ "deep": [
+  {
+   "h": "優先權繼承在 ThreadX 裡實際做了什麼",
+   "body": "互斥鎖記三樣東西：擁有者 `tx_mutex_owner`、擁有次數 `tx_mutex_ownership_count`（同一個執行緒可以重複拿，拿幾次就要還幾次）、拿鎖當時的原始優先權 `tx_mutex_original_priority`。\n用本課數字走一次：talker_lo（14）拿著鎖在印長行，talker_hi（12）醒來 `tx_mutex_get` 拿不到 → 因為建鎖時給了 `TX_INHERIT`，tx_mutex_get.c 呼叫 `_tx_mutex_priority_change()` 把 lo **暫時拉到 12**。這時就算有一個優先權 13 的執行緒在忙，也搶不走 lo，lo 很快印完、`tx_mutex_put` 時優先權 **還原成 14**，hi 拿到鎖。沒有繼承的話，13 那個人會把 lo 卡住，hi 跟著等——高優先權反而被中優先權拖住，這就是「優先權反轉」（改改看第 3 題）。只有擁有者能還鎖，別人 put 會回 `TX_NOT_OWNED`（0x1E）。",
+   "plc": "像兩台機台搶同一台搬運車：低速那台正在用時，急件來了就讓低速那台「臨時升級」趕快用完還車。",
+   "src": "stm32-mw-threadx common/src/tx_mutex_get.c、tx_mutex_put.c；tx_api.h TX_NOT_OWNED 0x1E"
+  },
+  {
+   "h": "排隊順序：預設先來先等，不是照優先權",
+   "body": "好幾個執行緒在同一個佇列／號誌上等時，ThreadX 把它們掛在「暫停串列」，**預設照先來後到**（FIFO），不是誰優先權高誰先。要讓高優先權先拿，等人的那邊呼叫 `tx_queue_prioritize()`、`tx_semaphore_prioritize()`，ThreadX 會把最高優先權的移到最前面（只移一個，所以每次有新的人來等要再叫一次）。\n互斥鎖比較特別：tx_mutex_put.c 裡，鎖有 `TX_INHERIT` 時還鎖前會自動 `_tx_mutex_prioritize()`，所以本課 console 鎖一定是高優先權的先拿到。\n佇列本身也有插隊：`tx_queue_front_send()` 把訊息放到最前面，適合「急停」這種要先處理的訊息。",
+   "plc": "像 FIFO 指令（SFWR/SFRD）只照寫入順序；要插隊得另外寫一段把急件移到最前面。",
+   "src": "stm32-mw-threadx common/src/tx_queue_prioritize.c、tx_semaphore_prioritize.c、tx_mutex_put.c、tx_queue_front_send.c"
+  },
+  {
+   "h": "中斷裡叫錯 API 會怎樣：錯誤檢查與回傳碼",
+   "body": "ThreadX 預設開錯誤檢查（tx_api.h 甚至規定 `TX_DISABLE_ERROR_CHECKING` 不准定義），所以 `tx_xxx()` 其實先進 `_txe_xxx()` 檢查呼叫者。看 txe_mutex_get.c：在中斷裡帶等待時間呼叫 → 回 `TX_WAIT_ERROR`（0x04）；在中斷裡用 `TX_NO_WAIT` 拿鎖 → 回 `TX_CALLER_ERROR`（0x13）。不會當機，但事情沒做，所以**每個回傳值都要檢查或印出來**。\n另外，ThreadX 進出核心時用 PRIMASK 關掉全部中斷一小段時間，所以你自己的中斷越短越好：本課 HAL_UART_RxCpltCallback 只放一個字、號誌 +1、再開下一次接收，真正處理交給 console 執行緒。",
+   "plc": "像在中斷程式裡不能用要等待的指令（例如 TON、通訊完成等待），只能設旗標讓主程式處理。",
+   "src": "stm32-mw-threadx common/src/txe_mutex_get.c；tx_api.h TX_WAIT_ERROR 0x04、TX_CALLER_ERROR 0x13"
+  },
+  {
+   "h": "會不會漏：事件旗標不計數、號誌會計數、佇列會複製",
+   "body": "同一個位元在被讀走之前設兩次，事件旗標還是只有「1」——它記「狀態」不記「次數」。所以收字不能用旗標：連打 3 個字只會醒 1 次。號誌是計數器，中斷每收一字 +1，console 每拿一次 −1，3 個字就醒 3 次，一個都不漏（前提是環形緩衝 32 格沒滿）。\n佇列是把訊息 **複製** 進去：本課訊息 `TX_2_ULONG` = 8 位元組，緩衝 `btn_queue_buf` 要 深度 × 2 × 4 = 64 位元組。訊息要大（例如一整包 Modbus 資料）就不要整包複製，改成從記憶體池 `tx_block_allocate` 拿一塊、佇列只送指標，收的人用完再 `tx_block_release`。\n環形緩衝為什麼不用鎖：rx_head 只有中斷寫、rx_tail 只有執行緒寫，32 位元對齊的讀寫在 M33 上一次完成，兩邊各管各的指標就不會打架。",
+   "plc": "旗標 = M 位元（SET 兩次還是 ON）；號誌 = 計數器 C（每次 +1）；佇列 = FIFO 表格（整筆資料複製進去）。",
+   "src": "stm32-mw-threadx tx_api.h（TX_2_ULONG、tx_block_allocate）；專案 app.c、console.c"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "USART3->ISR",
+   "bits": "TXE (bit7，USART_ISR_TXE_TXFNF) = 1：TDR 空了可寫下一個字；RXNE (bit5) = 1：RDR 有字",
+   "why": "本課 put_char 自己輪詢 TXE 送字，讓兩個執行緒的字能真的交錯",
+   "src": "stm32h563xx.h USART_ISR_TXE_Pos 7、USART_ISR_RXNE_Pos 5"
+  },
+  {
+   "reg": "USART3->TDR",
+   "bits": "寫一個位元組 = 送出",
+   "why": "不用 HAL_UART_Transmit（同時只准一人用，會回 HAL_BUSY）",
+   "src": "console.c put_char"
+  },
+  {
+   "reg": "USART3->CR1",
+   "bits": "RXNEIE (bit5) = 1：收到字產生中斷（HAL_UART_Receive_IT 會設）",
+   "why": "收字靠中斷＋號誌，console 執行緒平常睡著",
+   "src": "stm32h563xx.h USART_CR1_RXNEIE_Pos 5"
+  },
+  {
+   "reg": "NVIC USART3_IRQn",
+   "bits": "優先權 7（HAL_NVIC_SetPriority(USART3_IRQn, 7, 0)）",
+   "why": "比 PendSV（15）高，收字中斷不會被換人打斷",
+   "src": "專案 stm32h5xx_hal_msp.c"
+  }
+ ],
+ "why": [
+  {
+   "title": "長按：先「看」再決定設或清（不清掉別人在等的位元）",
+   "file": "Core/Src/app.c",
+   "code": "    if (ev == BTN_EV_LONG)\n    {\n      ULONG now;\n      tx_event_flags_get(&machine, EV_ALARM, TX_OR, &now, TX_NO_WAIT);   /* 只看不清 */\n      if ((now & EV_ALARM) != 0U)\n      {\n        tx_event_flags_set(&machine, ~EV_ALARM, TX_AND);   /* AND 反碼 = 清除這一位 */\n      }\n      else\n      {\n        tx_event_flags_set(&machine, EV_ALARM, TX_OR);     /* OR = 設定這一位 */\n      }\n    }",
+   "notes": [
+    "① 用 TX_NO_WAIT＋TX_OR 讀目前的值：拿不到也不會睡，等於「讀 M 位元」。",
+    "② 清一個位元要用 AND 反碼：~EV_ALARM = 除了 bit0 全是 1，AND 下去只有 bit0 變 0，其他 31 個位元不受影響。",
+    "③ alarm 執行緒等的時候沒加 _CLEAR，所以設一次就一直閃到有人清掉；要「一次性」就改 TX_OR_CLEAR（改改看第 2 題）。"
+   ]
+  },
+  {
+   "title": "console 執行緒：睡著等號誌，一字一醒",
+   "file": "Core/Src/app.c",
+   "code": "static VOID console_entry(ULONG arg)\n{\n  (void)arg;\n  print_help();\n  while (1)\n  {\n    char c;\n    if (Con_GetChar(&c, TX_WAIT_FOREVER) == false)     /* 睡到中斷 put 號誌 */\n    {\n      continue;\n    }\n    Board_LedSet(LED_YELLOW, true);                    /* 黃燈閃一下 = 收到一個字 */",
+   "notes": [
+    "① Con_GetChar 裡是 tx_semaphore_get(&rx_sem, TX_WAIT_FOREVER)：號誌 0 就睡著，不吃 CPU。",
+    "② console 優先權 6，只比 button 低，打字幾乎立刻有反應；talker_lo 狂印時也搶得到 CPU。",
+    "③ 一次只處理一個字，處理完再回去等：連打 5 個字號誌是 5，會連醒 5 次。"
+   ]
+  },
+  {
+   "title": "建立順序：先建溝通物件，再建執行緒",
+   "file": "Core/Src/app.c",
+   "code": "UINT App_Create(TX_BYTE_POOL *pool)\n{\n  UINT ret = TX_SUCCESS;              /* TX_SUCCESS = 0；任何一個失敗，OR 起來就不是 0 */\n  ret |= Con_OsInit();\n  ret |= tx_queue_create(&btn_queue, \"btn_queue\", BTN_MSG_WORDS, btn_queue_buf, sizeof(btn_queue_buf));\n  ret |= tx_event_flags_create(&machine, \"machine\");\n  ret |= make_thread(pool, &th_button,  \"button\",    button_entry,   STACK_SMALL, PRIO_BUTTON);\n  ret |= make_thread(pool, &th_console, \"console\",   console_entry,  STACK_PRINT, PRIO_CONSOLE);\n  ret |= make_thread(pool, &th_led,     \"led_ctrl\",  led_ctrl_entry, STACK_PRINT, PRIO_LED_CTRL);\n  ret |= make_thread(pool, &th_alarm,   \"alarm\",     alarm_entry,    STACK_SMALL, PRIO_ALARM);\n  ret |= make_thread(pool, &th_talk_hi, \"talker_hi\", talk_hi_entry,  STACK_SMALL, PRIO_TALK_HI);\n  ret |= make_thread(pool, &th_talk_lo, \"talker_lo\", talk_lo_entry,  STACK_SMALL, PRIO_TALK_LO);\n  return ret;\n}",
+   "notes": [
+    "① 執行緒一建立（TX_AUTO_START）就可能馬上被排去跑，如果它要用的佇列還沒建，第一次 send/receive 會回錯誤碼。",
+    "② Con_OsInit 建互斥鎖和號誌並開始收字，要比任何會印字的執行緒先做。",
+    "③ 所有回傳值 OR 在一起：0 才代表全部成功；不是 0 時 App_ThreadX_Init 會回錯，main 進 Error_Handler。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "綠燈三種速度改成 1 s / 0.3 s / 0.1 s",
+   "how": "app_msg.c 的 HALF_PERIOD[] 改成 { 50U, 15U, 5U }（半週期，單位 tick = 10 ms）"
+  },
+  {
+   "want": "加一個指令鍵，例如 r 讓黃燈亮 1 秒",
+   "how": "app_msg.h 的 Cmd_t 加 CMD_xxx；app_msg.c 的 AppMsg_ParseKey 加 case 'r'；app.c console_entry 的 switch 加對應的 case"
+  },
+  {
+   "want": "事件旗標多一個條件（例如 bit1 = 門開）",
+   "how": "app.c 加 #define EV_DOOR ((ULONG)0x00000002U)；設用 tx_event_flags_set(&machine, EV_DOOR, TX_OR)；alarm 要「兩個都成立才動作」就用 EV_ALARM | EV_DOOR 加 TX_AND"
+  },
+  {
+   "want": "佇列訊息多帶一個數值",
+   "how": "app_msg.h 的 BtnMsg_t 加一個 uint32_t，BTN_MSG_WORDS 改 TX_4_ULONG（訊息大小只能 1/2/4/8/16 個 ULONG，3 個要湊 4），結構補一個保留欄位湊滿 16 位元組"
+  },
+  {
+   "want": "收字緩衝加大",
+   "how": "console.c 的 CON_RX_SIZE 改 64U 或 128U（程式用 % 取餘數，2 的次方最快）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "把按鈕佇列深度改成 2，快速連按 B1 十下，打 s 看 dropped。",
+   "hint": "button 用 TX_NO_WAIT 送；led_ctrl 每收一則還要 Con_Printf 一行。",
+   "answer": "dropped 會增加：led_ctrl 處理（印一行約 6 ms 以上）比你連按慢時，佇列 2 格滿了，button 不等就丟。要不掉：加深佇列，或 button 改等一小段時間（例如 MS(50U)）。",
+   "answer_code": "/* Core/Src/app.c 上方常數改成： */\n#define BTN_QUEUE_DEPTH      2U       /* 只能排 2 則：連按就會滿 */"
+  },
+  {
+   "q": "讓長按變成「一次性警報」：紅燈閃 5 下就自己停，不用再按一次清除。",
+   "hint": "等旗標時加 _CLEAR，醒來的同時把位元清掉；之後用固定次數的迴圈閃燈。",
+   "answer": "alarm 用 TX_OR_CLEAR 等，醒來位元已清，閃 10 次（亮滅各 5）就回去等下一次。因為 button 長按會先讀位元：已被清掉 → 下次長按又是「設定」，每長按一次閃 5 下。",
+   "answer_code": "/* Core/Src/app.c  alarm_entry 的 while(1) 裡，前 7 行換成： */\n    tx_event_flags_get(&machine, EV_ALARM, TX_OR_CLEAR, &got, TX_WAIT_FOREVER);   /* 醒來順便清掉 = 一次性事件 */\n    Con_Puts(\"[event] ALARM pulse -> red LED 5 blinks\\r\\n\");\n    for (uint32_t i = 0U; i < 10U; i++)        /* 亮滅 10 次 = 閃 5 下 */\n    {\n      Board_LedToggle(LED_RED);\n      tx_thread_sleep(ALARM_BLINK_TICKS);\n    }"
+  },
+  {
+   "q": "親眼看優先權反轉：加一個優先權 13 的執行緒每 2 秒空轉 0.5 秒，並把互斥鎖改成 TX_NO_INHERIT。打 t 開說話示範，看 HIGH 行印的間隔。再改回 TX_INHERIT 比較。",
+   "hint": "13 夾在 hi(12) 和 lo(14) 中間；它不碰鎖，卻會卡住拿著鎖的 lo。",
+   "answer": "TX_NO_INHERIT 時，每 2 秒會出現一行 gap 500 多 ms：hi 在等 lo 的鎖，lo 被 13 搶走跑不了。改回 TX_INHERIT，lo 被暫時拉到 12，搶贏 13 把行印完，gap 一直維持 70～80 ms。",
+   "answer_code": "/* console.c Con_OsInit 改 TX_NO_INHERIT；app.c 依序：加常數、加 th_mid、換 talk_hi_entry 並新增 mid_entry、App_Create 改 talker_hi 那行並加 mid */\n  ret |= tx_mutex_create(&con_mutex, \"con_mutex\", TX_NO_INHERIT);   /* 實驗：關掉優先權繼承 */\n#define PRIO_TALK_HI         12U\n#define PRIO_MID             13U              /* 實驗：夾在 hi(12) 和 lo(14) 中間的忙碌者 */\n#define MID_PERIOD           MS(2000U)\n#define MID_BURN_TICKS       MS(500U)\nstatic TX_THREAD th_button, th_console, th_led, th_alarm, th_talk_hi, th_talk_lo, th_mid;\nstatic VOID talk_hi_entry(ULONG arg)\n{\n  (void)arg;\n  ULONG last = tx_time_get();\n  while (1)\n  {\n    if (talk_on != 0U)\n    {\n      ULONG now = tx_time_get();\n      Con_Printf(\"<<HIGH gap %lu ms>>\\r\\n\", (unsigned long)((now - last) * 10U));   /* 兩次印字隔多久 */\n      last = now;\n    }\n    tx_thread_sleep(TALK_HI_PERIOD);\n  }\n}\n\n/* 中間優先權的忙碌者：每 2 秒霸佔 CPU 0.5 秒（不碰鎖） */\nstatic VOID mid_entry(ULONG arg)\n{\n  (void)arg;\n  while (1)\n  {\n    tx_thread_sleep(MID_PERIOD);\n    if (talk_on != 0U)\n    {\n      ULONG end = tx_time_get() + MID_BURN_TICKS;\n      while ((LONG)(end - tx_time_get()) > 0)\n      {\n        /* 空轉：tick 由 SysTick 中斷照樣加 */\n      }\n    }\n  }\n}\n  ret |= make_thread(pool, &th_talk_hi, \"talker_hi\", talk_hi_entry,  STACK_PRINT, PRIO_TALK_HI);   /* 改用 Con_Printf，堆疊給大 */\n  ret |= make_thread(pool, &th_mid,     \"mid\",       mid_entry,      STACK_SMALL, PRIO_MID);"
+  }
+ ],
+ "checks": [
+  "開機印 === Lesson 2 說明；打 h 會再印一次（打字不用按 Enter）",
+  "短按 B1：印 [queue] got msg，綠燈半週期依序 500 → 200 → 50 ms 循環",
+  "長按 B1：印 [event] ALARM set，紅燈快閃；再長按或打 c：印 ALARM cleared、紅燈熄",
+  "打 t 開說話示範：每行完整；打 m 關鎖：看到 <<HIGH… 插在 low-priority 那行中間；再打 m 恢復完整",
+  "打 s：印 [status] 一行，平常 dropped 0、rx_sem 0",
+  "每打一個字黃燈閃一下"
+ ],
+ "faq": [
+  {
+   "q": "打字完全沒反應（黃燈也不閃）",
+   "a": "USART3 中斷沒開：CubeMX → USART3 → NVIC Settings 勾 USART3 global interrupt，重新 GENERATE；確認 stm32h5xx_hal_msp.c 有 HAL_NVIC_EnableIRQ(USART3_IRQn)，stm32h5xx_it.c 有 USART3_IRQHandler 呼叫 HAL_UART_IRQHandler。序列埠工具要設「打字就送」，不是按 Enter 才送整行。",
+   "tags": [
+    "序列埠",
+    "打字",
+    "沒反應",
+    "中斷"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "某個執行緒永遠不動",
+   "a": "多半在等永遠不會來的東西：位元寫錯（EV_ALARM 是 0x1 不是 1<<1）、佇列沒建立就先收、旗標用 TX_AND 等了兩個位元但只設一個。打 s 看 flags 值和佇列用量；CubeIDE 除錯時 ThreadX 視窗會顯示它在等哪個物件。",
+   "tags": [
+    "卡住",
+    "等待",
+    "旗標"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "兩個執行緒一起卡死",
+   "a": "死結：A 拿鎖 1 等鎖 2，B 拿鎖 2 等鎖 1。規定全專案拿鎖順序一致（先 1 後 2），或拿第二把鎖時給等待時間，拿不到就把第一把還掉重來。",
+   "tags": [
+    "死結",
+    "deadlock",
+    "互斥鎖"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "API 回傳 0x04 或 0x13",
+   "a": "在中斷裡叫了會等待的 API：0x04 TX_WAIT_ERROR（中斷裡帶等待時間）、0x13 TX_CALLER_ERROR（中斷裡拿鎖）。中斷裡只用 tx_semaphore_put、tx_event_flags_set、tx_queue_send(…, TX_NO_WAIT)。",
+   "tags": [
+    "回傳值",
+    "0x04",
+    "0x13",
+    "中斷"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "dropped 一直增加",
+   "a": "收的人太慢或卡住，佇列滿了。加深 BTN_QUEUE_DEPTH，或把 led_ctrl 優先權調高一點，或 button 送的時候給一點等待時間。",
+   "tags": [
+    "佇列",
+    "dropped",
+    "滿了"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "關掉互斥鎖後字不是交錯而是整段不見",
+   "a": "你用的是 HAL_UART_Transmit 送字：它同時只准一個人用，第二個人直接回 HAL_BUSY，字就不見。本課 console.c 是自己寫 TDR 暫存器送字，才看得到交錯。",
+   "tags": [
+    "互斥鎖",
+    "字不見",
+    "HAL_BUSY"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "說話示範打開後 CPU 100%",
+   "a": "正常：talker_lo 開著時不睡、一直印。打 t 關掉就恢復。",
+   "tags": [
+    "CPU",
+    "100%",
+    "說話示範"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "互斥鎖還鎖回傳 0x1E",
+   "a": "TX_NOT_OWNED：還鎖的人不是拿鎖的人。鎖要由同一個執行緒拿和還；也不能在中斷裡還。",
+   "tags": [
+    "互斥鎖",
+    "0x1E",
+    "TX_NOT_OWNED"
+   ],
+   "where": "deep"
+  }
+ ],
+ "wiring": {
+  "summary": "跟第 1 課一樣，不用接線：USB-C 接 ST-LINK，序列埠工具要設成「打一個字就送」。",
+  "jumpers": [],
+  "links": [
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM（收字用中斷）",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1 綠（佇列換速度）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2 黃（收到字閃）"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3 紅（ALARM）"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "按下讀到 1；內部下拉"
+   },
+   {
+    "type": "uart",
+    "tx": "PD8",
+    "rx": "PD9",
+    "dev": "ST-LINK 虛擬 COM",
+    "note": "115200 8N1，USART3 中斷優先權 7"
+   }
+  ],
+  "breadboard": [],
+  "parts": [],
+  "operate": [
+   "燒錄：STM32CubeProgrammer → ST-LINK → Connect → 第2課.hex → Download → 按 RESET",
+   "序列埠：115200 8N1，關掉「按 Enter 才送」（例如 Tera Term 預設就是一字一送）",
+   "操作：短按 B1 換綠燈速度；長按 B1 開/關警報；鍵盤 h s t m a c"
+  ]
+ },
+ "sources": [
+  "stm32-mw-threadx common/inc/tx_api.h（回傳碼、TX_INHERIT、TX_OR_CLEAR、TX_2_ULONG）",
+  "stm32-mw-threadx common/src：tx_mutex_get.c、tx_mutex_put.c、txe_mutex_get.c、tx_queue_prioritize.c、tx_queue_front_send.c",
+  "STM32CubeH5 官方範例 Tx_Thread_MsgQueue、Tx_Thread_Sync",
+  "stm32h563xx.h USART_ISR / USART_CR1 位元定義；stm32h5xx_hal_uart.c",
+  "UM3115 Rev3 §11.1 p.21、§11.2 p.21、§11.5 p.22"
+ ]
+}

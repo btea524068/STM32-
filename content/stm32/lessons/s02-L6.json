@@ -1,0 +1,337 @@
+{
+ "id": "s02-L6",
+ "minutes": 90,
+ "goal": "能從位元、字元、封包、時序四個層次說清楚 Modbus RTU，會算一次輪詢要多久，能自己改站號、加暫存器、加功能碼，並接上電腦或 FX5U 實測。",
+ "deep": [
+  {
+   "h": "USART3 暫存器裡的 8E1：為什麼字長要選 9",
+   "body": "F1 的 `USART_CR1.M`(bit12) 選字長 8 或 9 位元，**這個字長包含同位位元**。`PCE`(bit10)=1 開同位、`PS`(bit9)=0 偶同位。8 資料＋偶同位 = 9 位元 → M=1。如果選 8 位元＋偶同位，硬體會把第 8 個位元當同位 → 只剩 7 位元資料，大於 127 的值全錯。\\n鮑率：USART3 在 APB1（36 MHz），16 倍超取樣 → USARTDIV = 36,000,000 ÷ (16×9600) = 234.375 → 整數 234（0xEA）、小數 0.375×16 = 6 → `BRR = 0xEA6`，誤差 0 %。\\n收的時候硬體每個位元取樣 16 次、取中間 3 次多數決：三次不一致舉 `SR.NE`（雜訊）、停止位不是 1 舉 `FE`（框架錯，常見於鮑率不對）、同位不對舉 `PE`、上一個字還沒被拿走又來新的舉 `ORE`。HAL 收到這些錯誤會呼叫 `HAL_UART_ErrorCallback`，本課在 `MbPort_ErrorISR` 把這包作廢、重新收，OLED 的 CRC 計數會加。",
+   "plc": "就是 GX Works3「485 序列埠」裡的資料長、同位、停止位元、鮑率；兩邊一個不一樣就全部收壞。",
+   "src": "RM0008 Rev21 §27.3.7 p.802、§27.3.3 p.794、§27.6.1 p.818、§27.6.3 p.820；stm32f103xe.h USART_CR1_M_Pos=12、PCE=10、PS=9"
+  },
+  {
+   "h": "一次輪詢要多久：先算時間再決定掃描怎麼排",
+   "body": "9600 8E1 一個字 = 11 位元 = **1.146 ms**。主站讀 10 個暫存器：請求 8 位元組（站號、03、位址 2、數量 2、CRC 2）= 9.2 ms；白羊座收完後 IDLE（再 1 字 1.15 ms）觸發，程式再等足 T3.5（4.01 ms，程式取整數 ms 後約 6 ms 才回）；回應 = 站號＋03＋位元組數＋20＋CRC 2 = 25 位元組 = 28.6 ms。\\n合計約 9.2＋1.2＋6＋28.6 ≈ **45 ms**，主站自己還要隔 3.5 字才能送下一包 → 一秒大約 20 次。要讀更多點或更多台從站，時間成正比增加；改 19200 時間約減半。所以在 PLC 端別期待「每次掃描都更新」，ADPRW 一次只跑一個、做完再換下一個。\\n反過來看：如果你的應用需要 10 ms 更新，Modbus RTU 9600 根本不可能，要換更高鮑率或第 03 大師課的 Modbus TCP。",
+   "plc": "跟 CC-Link 那種每個連結掃描自動更新不同，Modbus RTU 是「一問一答」，主站程式要自己排隊輪詢。",
+   "src": "FX5 MODBUS 通信篇 §4.1 p.16～17、§3.2 p.13（T3.5 公式）；mb_port.c MbPort_T35us"
+  },
+  {
+   "h": "CRC16 0xA001 在做什麼：為什麼能抓到錯",
+   "body": "CRC 是把整包資料當成一個很長的二進位數，除以生成多項式 0x8005，取餘數。Modbus 先送最低位元，所以程式用「反轉後」的多項式 **0xA001**、往右移：每個位元組先 XOR 進低 8 位元，再做 8 次「最低位是 1 → 右移後 XOR 0xA001，是 0 → 只右移」。初值 0xFFFF（避免開頭一串 0 算不出差別）。\\n結果低位元組先送、高位元組後送——是整包唯一低位元組在前的欄位。驗證已知答案：`01 03 00 00 00 0A` → CRC 0xCDC5，線上送 `C5 CD`。\\n它能保證抓到所有單一位元錯、所有奇數個位元錯、所有長度 ≤16 的連續錯誤（叢發），所以收到 CRC 對的封包幾乎可以確定是完整的。這也是為什麼我們敢用「IDLE（1 字靜默）」當封包結束：就算主站中途停頓被切成兩半，兩半的 CRC 都不會對，直接丟掉。",
+   "src": "FX5 MODBUS 通信篇 附3 p.43（CRC 步驟）；crc16.c"
+  },
+  {
+   "h": "RS485 方向腳與偏壓：最後一個字為什麼會被砍",
+   "body": "SP3485 是半雙工：RE#/DE 接在一起由 PB13 控制，高 = 送（接收器同時關掉，所以不會聽到自己的回音）、低 = 收。\\n傳送用 DMA：DMA 把最後一個位元組搬進 `USART_DR` 就說「完成」，但這時移位暫存器裡還有上一個字在送、DR 裡還有最後一個字 → 線上還有約 2 個字（2.3 ms）沒送完。這時就把 PB13 拉低，主站會收到少 1～2 個字、CRC 錯。正確時機是 `SR.TC`(bit6)：最後一個停止位真的離開腳位才會舉。HAL 的 DMA 傳送就是 DMA 完成後打開 TCIE，TC 到了才呼叫 `HAL_UART_TxCpltCallback`，本課在那裡切回收。\\n沒人送的時候線是浮的，雜訊可能被當成起始位。板上 A 端上拉、B 端下拉各一顆 360 Ω（偏壓），中間 120 Ω（R9）終端：沒人驅動時 A 比 B 高約 3.3×120÷840 ≈ 0.47 V，穩穩是「1（閒置）」。接上 FX5U 那端也有終端時，兩端並聯變約 57 Ω，差壓會降到約 0.24 V——一般接收器門檻是 ±0.2 V，還在範圍內但餘量變小，線很長或很多台時要注意。",
+   "src": "mb_port.c 說明；RM0008 Rev21 §27.6.1 p.818（TC）；白羊座原理圖 V1.2 RS485 區（360 Ω×2、R9 120 Ω）"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "USART3->CR1",
+   "bits": "M(12)=1 九位元字長、PCE(10)=1、PS(9)=0 偶、TCIE(6)、IDLEIE(4)、TE(3)、RE(2)、UE(13)",
+   "why": "F1 字長含同位：8E1 一定要 M=1",
+   "src": "stm32f103xe.h USART_CR1_*_Pos"
+  },
+  {
+   "reg": "USART3->BRR",
+   "bits": "0xEA6（36 MHz ÷ 16 ÷ 9600 = 234.375）",
+   "why": "改鮑率時 CubeMX/HAL 會重算",
+   "src": "RM0008 §27.6.3 p.820"
+  },
+  {
+   "reg": "USART3->SR",
+   "bits": "PE(0) FE(1) NE(2) ORE(3) IDLE(4) TC(6)",
+   "why": "IDLE = 一包結束；TC = 最後位元送完才能切方向",
+   "src": "stm32f103xe.h USART_SR_*_Pos；RM0008 §27.6.1 p.818"
+  },
+  {
+   "reg": "USART3->CR3",
+   "bits": "DMAR(6)=1 收用 DMA、DMAT(7)=1 送用 DMA",
+   "why": "DMA1 通道 3 = USART3_RX、通道 2 = USART3_TX",
+   "src": "stm32f103xe.h；RM0008 §13.3.7 p.281"
+  },
+  {
+   "reg": "GPIOB ODR13（PB13）",
+   "bits": "1 = SP3485 送、0 = 收",
+   "why": "送之前拉高、TC 之後才拉低",
+   "src": "mb_port.c de_send/de_receive"
+  }
+ ],
+ "why": [
+  {
+   "title": "mb_port.c：開始收——DMA＋IDLE，關掉半滿",
+   "file": "Core/Src/mb_port.c",
+   "code": "static void start_rx(void)\n{\n  de_receive();   /* ① */\n  if (HAL_UARTEx_ReceiveToIdle_DMA(&huart3, rx_buf, MB_FRAME_MAX) == HAL_OK)   /* ② */\n  {\n    __HAL_DMA_DISABLE_IT(&hdma_usart3_rx, DMA_IT_HT);   /* 關掉「收到一半」中斷：不然收到 128 字會誤報一包 */   /* ③ */\n  }\n}",
+   "notes": [
+    "① 每次開始收之前先確保方向腳在「收」。",
+    "② DMA 把每個位元組搬進 rx_buf，線上安靜 1 個字元 → IDLE 中斷 → HAL 停 DMA、呼叫 RxEvent 回呼並告訴你收了幾個。",
+    "③ HAL 預設也會開「收到一半」中斷，收到 128 個位元組會被誤當一包，所以關掉。"
+   ]
+  },
+  {
+   "title": "mb_port.c：等足 3.5 字元才回",
+   "file": "Core/Src/mb_port.c",
+   "code": "  /* 2. 等足 3.5 字元（從 IDLE 算起再等 T3.5，保守） */\n  if (tx_wait)\n  {\n    uint32_t wait_ms = (MbPort_T35us() + 999UL) / 1000UL;   /* ① */\n    if ((HAL_GetTick() - rx_ms) > wait_ms)\n    {\n      tx_wait = false;\n      de_send();   /* ② */\n      if (HAL_UART_Transmit_DMA(&huart3, tx_buf, tx_len) != HAL_OK)   /* ③ */\n      {\n        start_rx();                      /* 送不出去：回到收 */\n      }\n    }\n  }",
+   "notes": [
+    "① 4011 µs 無條件進位成 5 ms；再用「>」比較，實際約 6 ms 才回，保證 ≥ 3.5 字。",
+    "② 先切方向再送；SP3485 切換很快，不需要額外等待。",
+    "③ DMA 送完不是終點，要等 TC 中斷（HAL_UART_TxCpltCallback → MbPort_TxDoneISR）才切回收。"
+   ]
+  },
+  {
+   "title": "modbus_rtu.c：處理順序決定例外碼",
+   "file": "Core/Src/modbus_rtu.c",
+   "code": "static MbErr fc03(const MbSlave *s, const uint8_t *pdu, uint16_t n, uint8_t *out, uint16_t *out_len)\n{\n  if (n != 4U)\n  {\n    return MB_EX_ILLEGAL_VALUE;\n  }\n  uint16_t start = Mb_Get16(&pdu[0]);\n  uint16_t qty   = Mb_Get16(&pdu[2]);\n  if ((qty == 0U) || (qty > MB_MAX_READ_REGS))\n  {\n    return MB_EX_ILLEGAL_VALUE;          /* 先查數量（例外 03） */\n  }\n  if (!range_ok(start, qty, s->hreg_count))\n  {\n    return MB_EX_ILLEGAL_ADDRESS;        /* 再查位址（例外 02） */\n  }\n  out[0] = (uint8_t)(qty * 2U);          /* 位元組數 */\n  for (uint16_t i = 0U; i < qty; i++)\n  {\n    Mb_Put16(&out[1U + (i * 2U)], s->hreg_read((uint16_t)(start + i)));\n  }\n  *out_len = (uint16_t)(1U + (qty * 2U));\n  return MB_OK;\n}",
+   "notes": [
+    "先查 PDU 長度，再查數量（0 或 >125 → 例外 03），最後才查位址範圍（例外 02）——順序照手冊，主站的錯誤訊息才會對。",
+    "資料區 16 位元一律高位元組先（Mb_Put16），只有 CRC 是低位元組先。",
+    "暫存器內容由 app.c 的 hreg_read 回呼提供：協定層不知道 LED、蜂鳴器是什麼，04 大型專案可以直接重用。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "換站號",
+   "how": "app.c 的 SLAVE_ID（預設 1U）；主站（ADPRW 的 s1、Modbus Poll 的 Slave ID）要一起改。同一條線上每台從站站號不能重複。"
+  },
+  {
+   "want": "換鮑率（例如 19200）",
+   "how": "main.c 的 huart3.Init.BaudRate 和 mb_port.h 的 MB_BAUD 兩個都要改（T3.5 用 MB_BAUD 算；超過 19200 自動用固定 1750 µs）。FX5U 的 485 序列埠參數也改成一樣。"
+  },
+  {
+   "want": "加一個自己的暫存器",
+   "how": "app.c：加 #define REG_xxx、REG_COUNT 加 1，在 hreg_write 的 switch 加 case（要不要可寫、範圍多少），唯讀的就在 refresh_inputs() 更新 regs[]。改改看第 2 題是完整範例。"
+  },
+  {
+   "want": "改成無同位 8N1（有些設備預設）",
+   "how": "main.c：WordLength 改 UART_WORDLENGTH_8B、Parity 改 UART_PARITY_NONE；StopBits 照對方設備設定（1 或 2）。mb_port.h 的 MB_BITS_PER_CHAR 要改成實際位元數：8N1 = 10、8N2 = 11。"
+  },
+  {
+   "want": "支援 04 讀輸入暫存器（有些 HMI 只會用 04 讀）",
+   "how": "modbus_rtu.h 加 MB_FC_READ_INPUT 0x04U，modbus_rtu.c 的 switch 加一個 case 借用 fc03（改改看第 3 題）。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "站號改成 2，主站仍用站號 1 讀，OLED 的哪個計數會加？再把主站也改 2。",
+   "hint": "Mb_Process 的第 3 步；站號不是我就安靜。",
+   "answer": "SLAVE_ID 改 2U。主站用 1 讀 → 白羊座完全不回，OLED 的 OTH（not_mine）每次加 1，主站顯示逾時。主站改 2 後恢復正常。這就是一條 RS485 線上掛多台從站的方式。",
+   "answer_code": "/* Core/Src/app.c */\n#define SLAVE_ID      2U          /* 改：站號 2（主站 ADPRW 的 s1 也要改 2） */"
+  },
+  {
+   "q": "加一個位址 10（Modbus Poll 顯示 40011）＝蜂鳴器頻率，可寫 100～5000，超出回例外 03；寫位址 1 響的時候用這個頻率。",
+   "hint": "REG_COUNT 要加 1，modbus_rtu.c 的範圍檢查才會放行位址 10；hreg_write 加 case；開機給預設值。",
+   "answer": "用 Modbus Poll 先寫位址 10 = 500，再寫位址 1 = 300 → 響低音 0.3 秒；寫位址 10 = 9000 → 回例外 86 03。協定層（modbus_rtu.c）完全不用改，只改 app.c 的暫存器表。",
+   "answer_code": "/* Core/Src/app.c  define 區（取代原本 REG_COUNT 那行） */\n#define REG_FREQ      10U          /* 改：位址 10 = 蜂鳴器頻率 Hz（40011） */\n#define REG_COUNT     11U          /* 改：位址 0～10 */\n#define FREQ_MIN_HZ   100U\n#define FREQ_MAX_HZ   5000U\n\n/* hreg_write() 裡 REG_BEEP 那段改成 */\n      regs[REG_BEEP] = v;\n      Beep_Tone(regs[REG_FREQ], v);      /* 改：頻率由位址 10 決定 */\n      return MB_OK;\n    case REG_FREQ:\n      if ((v < FREQ_MIN_HZ) || (v > FREQ_MAX_HZ))\n      {\n        return MB_EX_ILLEGAL_VALUE;      /* 超出 100～5000 → 例外 03 */\n      }\n      regs[REG_FREQ] = v;\n      return MB_OK;\n\n/* App_Init() */\n  apply_leds();\n  regs[REG_FREQ] = BEEP_HZ;              /* 改：開機預設 2000 Hz */\n  MbPort_Init(&SLAVE, &stats);"
+  },
+  {
+   "q": "讓白羊座也支援功能碼 04（讀輸入暫存器），回應格式跟 03 一樣。用電腦送 01 04 00 00 00 0A + CRC 驗證。",
+   "hint": "04 和 03 的請求、回應格式相同，只是功能碼不同；回應的 resp[1] 用的是收到的 fc。",
+   "answer": "modbus_rtu.h 加 MB_FC_READ_INPUT 0x04U，switch 加 case 呼叫 fc03。回應第 2 個位元組會是 04。原本模擬測試「04 → 例外 84 01」這一項會變成不成立——這是預期的，代表你真的改了行為。04 是唯讀，不用改 is_write_fc。",
+   "answer_code": "/* Core/Inc/modbus_rtu.h */\n#define MB_FC_READ_HOLDING    0x03U\n#define MB_FC_READ_INPUT      0x04U  /* 改：讀輸入暫存器 */\n\n/* Core/Src/modbus_rtu.c  Mb_Process() 的 switch */\n    case MB_FC_READ_HOLDING: err = fc03(s, pdu, pdu_len, &resp[MB_HEADER_LEN], &out_len); break;\n    case MB_FC_READ_INPUT:   err = fc03(s, pdu, pdu_len, &resp[MB_HEADER_LEN], &out_len); break;   /* 改：格式跟 03 一樣，借用 */"
+  }
+ ],
+ "checks": [
+  "J5 三組跳線插好，開機序列埠印 Lesson 6 Modbus RTU slave ID=1 9600 8E1 和 T3.5 = 4011 us",
+  "Modbus Poll（9600、8、Even、1、RTU）讀 Slave 1、03、位址 0、數量 10：位址 3 隨可變電阻變（約 0～3100）、位址 4 每秒加 1",
+  "寫位址 0 = 5：LED0、LED2 亮；寫位址 1 = 500：蜂鳴器響 0.5 秒",
+  "寫位址 0 = 8：主站顯示例外 03（Illegal data value）；寫位址 3：例外 02",
+  "按住 K1 讀位址 2：bit0 = 1；OLED 的 OK 計數一直加、CRC 計數不動",
+  "（有 FX5U）ADPRW 讀 D100～D109 與 Modbus Poll 讀到的一樣，M11 正常結束 ON"
+ ],
+ "faq": [
+  {
+   "q": "Modbus Poll 一直 Timeout，OLED 的 OK/CRC/OTH 三個數字都不動",
+   "a": "白羊座根本沒收到：1. J5 三組跳線帽都要插（RO→PB11、DI←PB10、DE/RE→PB13）。2. 轉接頭 A 接 U2 pin1、B 接 pin2，GND 接 GND。3. WIFI 排母 J1 不要插 ESP8266（PB10/PB11 共用）。4. COM 埠選對（轉接頭的，不是 CH340 的）。",
+   "tags": [
+    "Timeout",
+    "J5",
+    "跳線",
+    "沒反應"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "OLED 的 CRC 計數一直加",
+   "a": "有收到但收壞了：1. 同位不對：主站要 Even；2. 鮑率不對：要 9600；3. A/B 接反（接反不會壞，對調就好）；4. 自己改 CubeMX 時 Word Length 沒選 9 Bits（including Parity）。",
+   "tags": [
+    "CRC",
+    "同位",
+    "鮑率",
+    "A/B"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "OLED 的 OTH 計數一直加、主站 Timeout",
+   "a": "站號不對：白羊座是站號 1（app.c SLAVE_ID）。Modbus Poll 的 Slave ID、FX5U ADPRW 的 s1 都要是 1。站號 0 是廣播，從站只執行不回，所以主站一定 Timeout。",
+   "tags": [
+    "站號",
+    "OTH",
+    "廣播"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "主站偶爾說回應 CRC 錯或少字",
+   "a": "方向腳太早切回收。用本課程式不會（等 TC）；如果你自己改成在 DMA 完成或 HAL_UART_Transmit 回來就拉低 PB13，最後 1～2 個字會被砍。",
+   "tags": [
+    "少字",
+    "方向腳",
+    "TC"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "Modbus Poll 位址要填 0 還是 40001",
+   "a": "協定裡位址從 0 開始。Modbus Poll 的 Address 欄位填 0（PLC Addresses 選項沒勾時）；有些軟體/HMI 顯示成 40001，那是「4 開頭 = 保持暫存器、從 1 開始數」的習慣寫法，實際送出的還是 0。FX5U ADPRW 的 s3 填 0。",
+   "tags": [
+    "位址",
+    "40001",
+    "偏移"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "FX5U 的 ADPRW 一直異常結束（M12）",
+   "a": "1. GX Works3 [模組參數]→[485 序列埠] 通訊協定要選 MODBUS_RTU、偶數、1 bit、9600，本站號 0（主站），參數改完要寫入並重新上電。2. SDA-RDA、SDB-RDB 要短接成 2 線式。3. 異常碼看 SD 特殊暫存器（照 FX5 MODBUS 通信篇的錯誤碼表）。4. 用 Modbus Poll 先確認白羊座本身是好的。",
+   "tags": [
+    "FX5U",
+    "ADPRW",
+    "M12",
+    "異常"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "寫 06 到位址 3 回例外 02，是程式錯嗎",
+   "a": "不是。位址 2～6 是唯讀（按鍵、可變電阻、秒數、計數），寫入照規範回例外 02（非法資料位址）。可寫的是 0、1、7、8、9。",
+   "tags": [
+    "例外",
+    "02",
+    "唯讀"
+   ],
+   "where": "checks"
+  }
+ ],
+ "wiring": {
+  "summary": "插 J5 三組跳線把 SP3485 接到 USART3＋PB13，再從 U2 端子拉一對線到電腦的 USB-RS485 轉接器或 FX5U 的內建 RS-485。另外插 J3 pin1↔pin2 讓位址 3 讀得到可變電阻。",
+  "jumpers": [
+   "J5 三組全插：RO → PB11（USART3_RX）、DI ← PB10（USART3_TX）、RE#/DE → PB13（高 = 送）",
+   "J3 pin1↔pin2：PC1 接可變電阻（暫存器位址 3）",
+   "WIFI 排母 J1 不要插 ESP8266（PB10/PB11 共用）",
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "PB10 (USART3_TX)",
+    "to": "J5 → SP3485 DI",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "PB11 (USART3_RX)",
+    "to": "J5 → SP3485 RO",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "PB13",
+    "to": "J5 → SP3485 RE#/DE",
+    "kind": "jumper"
+   },
+   {
+    "mcu": "U2 pin1（A）",
+    "to": "USB-RS485 轉接器 A（或 D+ / 485+）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "U2 pin2（B）",
+    "to": "USB-RS485 轉接器 B（或 D− / 485−）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "GND",
+    "to": "轉接器 GND（有的話接上，減少共模問題）",
+    "kind": "wire"
+   },
+   {
+    "mcu": "U2 pin1（A）",
+    "to": "（建議接法）FX5U 內建 RS-485：SDA＋RDA 短接",
+    "kind": "wire"
+   },
+   {
+    "mcu": "U2 pin2（B）",
+    "to": "（建議接法）FX5U 內建 RS-485：SDB＋RDB 短接",
+    "kind": "wire"
+   },
+   {
+    "mcu": "GND",
+    "to": "（建議接法）FX5U SG",
+    "kind": "wire"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "rs485",
+    "tx": "PB10",
+    "rx": "PB11",
+    "de": "PB13",
+    "chip": "SP3485（3.3 V）",
+    "term": "板上 R9 120 Ω 固定＋360 Ω 偏壓×2",
+    "caption": "RE#/DE 接在一起：高 = 送、低 = 收；端子 U2 pin1 = A、pin2 = B"
+   },
+   {
+    "type": "pot",
+    "pin": "PC1",
+    "desc": "J3 pin1↔pin2：可變電阻 0～2.5 V → 暫存器位址 3（0～約 3100）"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "U2 pin1 A",
+      "b": "轉接器 A / D+ ／ FX5U SDA+RDA",
+      "note": "A↔A"
+     },
+     {
+      "a": "U2 pin2 B",
+      "b": "轉接器 B / D− ／ FX5U SDB+RDB",
+      "note": "B↔B"
+     },
+     {
+      "a": "GND",
+      "b": "轉接器 GND ／ FX5U SG",
+      "note": ""
+     },
+     {
+      "a": "通訊參數",
+      "b": "9600、8 資料、偶同位、1 停止、RTU",
+      "note": "站號 1"
+     }
+    ],
+    "caption": "對外接法（FX5U 為建議接法：依 FX5 MODBUS 通信篇 §5.3 p.21，FX5U 端也要終端電阻）"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "USB 轉 RS485 轉接器",
+    "spec": "有 A/B（或 D+/D−）端子、最好有 GND 端子，Windows 免驅或附驅動",
+    "qty": 1,
+    "note": "沒有 FX5U 時用電腦當主站才需要"
+   }
+  ],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第6課.hex → 拔跳線帽 → 按 RST。",
+   "電腦當主站：Modbus Poll 或 QModMaster → Serial、轉接器的 COM、9600、8 Data bits、Even、1 Stop bit、RTU → Slave ID 1、03、Address 0、Quantity 10。",
+   "FX5U 當主站（建議做法）：GX Works3 [參數]→[FX5UCPU]→[模組參數]→[485 序列埠]：MODBUS_RTU、偶數、1bit、9600、本站號 0；程式 ADPRW(M0, 1, 16#03, 0, 10, D100, M10)。",
+   "看 OLED 的 OK / CRC / OTH 三個計數判斷是哪一層出問題。"
+  ]
+ },
+ "sources": [
+  "FX5 MODBUS 通信篇（簡中）：§3.2 p.13 T3.5、§4.1 p.16～17 RTU 格式與間隔、§5.3 p.21 接線、§6.1 p.23 參數、§7.1 p.28～30 ADPRW、附2 p.41～42、附3 p.43～52 CRC 與各功能碼格式",
+  "RM0008 Rev21 §27.3.3 p.794 接收器（IDLE）、§27.3.7 p.802 同位、§27.6.1 p.818 SR、§27.6.3 p.820 BRR、§13.3.7 p.281 DMA 通道",
+  "意法 CMSIS stm32f103xe.h（USART 位元）；STM32F1 HAL stm32f1xx_hal_uart.c / _uart_ex（ReceiveToIdle_DMA、TxCplt）",
+  "白羊座原理圖 V1.2 RS485 區（SP3485、J5、R9 120 Ω、360 Ω×2、U2）"
+ ]
+}

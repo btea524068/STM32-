@@ -1,0 +1,9 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='900' height='260' viewBox='0 0 900 260'><rect width='100%' height='100%' fill='white'/><rect x='60' y='60' width='220' height='70' rx='6' fill='#eee' stroke='#555' stroke-width='1.5'/>
+<text x='170.0' y='52' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='middle' fill='#222' font-weight="bold">U2 74HC595（第 6 關那顆）</text>
+<circle cx='280' cy='90' r='4' fill='#333'/>
+<text x='270' y='95' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='end' fill='#222' >第 6 腳 Q6</text>
+<rect x='560' y='60' width='240' height='70' rx='6' fill='#e6efff' stroke='#555' stroke-width='1.5'/>
+<text x='680.0' y='52' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='13' text-anchor='middle' fill='#222' font-weight="bold">EXP1 排線</text>
+<circle cx='560' cy='90' r='4' fill='#333'/>
+<text x='570' y='95' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='start' fill='#222' >1 號孔：蜂鳴器</text>
+<text x='60' y='200' font-family="'WenQuanYi Zen Hei','Noto Sans CJK TC','Noto Sans TC','Microsoft JhengHei','PingFang TC','Heiti TC',sans-serif" font-size='12' text-anchor='start' fill='#555' >面板的 5V、GND 在第 12 關已經接好；蜂鳴器只多這一條線。</text><polyline points='280,90 420,90 420,90 560,90' fill='none' stroke='white' stroke-width='8' stroke-linejoin='round'/><polyline points='280,90 420,90 420,90 560,90' fill='none' stroke='#8b5a2b' stroke-width='4' stroke-linejoin='round'/></svg>

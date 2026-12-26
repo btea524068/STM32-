@@ -1,0 +1,755 @@
+{
+ "subject": "stm32",
+ "name": "STM32",
+ "series": [
+  {
+   "id": "s01",
+   "name": "01 入門",
+   "board": "白羊座 F103",
+   "lessons": [
+    {
+     "id": "s01-L1",
+     "label": "第 1 課",
+     "title": "點亮 LED",
+     "learn": "GPIO 輸出、推挽、灌電流、RCC／CRL／BSRR、建專案、燒錄",
+     "make": "LED0→1→2 跑馬燈",
+     "pins": "PB0、PB1、PB5",
+     "srcs": "RM0008 §9.1、§9.2.1、§9.2.5、§7.3.7",
+     "video": "media/s01-L1/video.mp4",
+     "videoLen": "1:17",
+     "page": "media/s01-L1/page.html",
+     "zip": "media/s01-L1/code.zip",
+     "zipName": "第1課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 50,
+     "goal": "看懂一支 GPIO 腳從「開時脈→設模式→輸出」在暫存器裡每一個位元發生什麼事，能自己用暫存器或 HAL 控制任何一支輸出腳。",
+     "data": "lessons/s01-L1.json"
+    },
+    {
+     "id": "s01-L2",
+     "label": "第 2 課",
+     "title": "按鍵控制",
+     "learn": "GPIO 輸入、上拉、彈跳與去彈跳、上升沿、長按、IDR",
+     "make": "K1/K2 切燈，長按全滅",
+     "pins": "PA0、PC13",
+     "srcs": "RM0008 §9.1.7、§9.2.3",
+     "video": "media/s01-L2/video.mp4",
+     "videoLen": "1:10",
+     "page": "media/s01-L2/page.html",
+     "zip": "media/s01-L2/code.zip",
+     "zipName": "第2課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 50,
+     "goal": "懂輸入腳從電路、上拉、IDR 到去彈跳與上升沿的每一層，能自己幫任何按鍵／接點寫出可靠的輸入判斷。",
+     "data": "lessons/s01-L2.json"
+    },
+    {
+     "id": "s01-L3",
+     "label": "第 3 課",
+     "title": "計時器不卡住",
+     "learn": "PSC/ARR、更新事件、中斷路徑、volatile、軟體 TON",
+     "make": "兩燈不同速閃，按鍵即時",
+     "pins": "TIM6",
+     "srcs": "RM0008 §15.3.1、§17、§10.1",
+     "video": "media/s01-L3/video.mp4",
+     "videoLen": "1:05",
+     "page": "media/s01-L3/page.html",
+     "zip": "media/s01-L3/code.zip",
+     "zipName": "第3課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 55,
+     "goal": "看懂計時器從時脈、PSC/ARR、UIF 旗標、NVIC 優先權到回呼函式的整條路，能自己開一個任意週期的計時中斷，並用軟體寫出 TON。",
+     "data": "lessons/s01-L3.json"
+    },
+    {
+     "id": "s01-L4",
+     "label": "第 4 課",
+     "title": "序列埠除錯",
+     "learn": "UART 時序、鮑率與 BRR、printf 轉向、中斷收字",
+     "make": "電腦打指令控制 LED",
+     "pins": "USART1 PA9/PA10",
+     "srcs": "RM0008 §27.3.1、§27.3.4、§27.6",
+     "video": "media/s01-L4/video.mp4",
+     "videoLen": "1:09",
+     "page": "media/s01-L4/page.html",
+     "zip": "media/s01-L4/code.zip",
+     "zipName": "第4課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 55,
+     "goal": "懂 USART 在暫存器層怎麼收、怎麼送、錯誤怎麼來，能自己算任何鮑率的 BRR、設計指令格式，並用序列埠當主要除錯工具。",
+     "data": "lessons/s01-L4.json"
+    },
+    {
+     "id": "s01-L5",
+     "label": "第 5 課",
+     "title": "PWM 與蜂鳴器",
+     "learn": "PWM、CCR 與極性、查腳位功能、中斷產生方波",
+     "make": "呼吸燈、彈音階",
+     "pins": "TIM3_CH3 PB0、TIM7、PC3",
+     "srcs": "RM0008 §15.3.9、§15.4.9",
+     "video": "media/s01-L5/video.mp4",
+     "videoLen": "1:06",
+     "page": "media/s01-L5/page.html",
+     "zip": "media/s01-L5/code.zip",
+     "zipName": "第5課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 55,
+     "goal": "懂計時器輸出比較單元（CCMR/CCER/CCR）怎麼把數字變成波形，能自己算任何 PWM 頻率與解析度，並在沒有硬體通道時用中斷產生方波。",
+     "data": "lessons/s01-L5.json"
+    },
+    {
+     "id": "s01-L6",
+     "label": "第 6 課",
+     "title": "OLED 顯示",
+     "learn": "I2C 開漏／START／ACK／地址、SH1106 指令與記憶體、掃描",
+     "make": "OLED 顯示秒數與按鍵次數",
+     "pins": "I2C1 PB6/PB7",
+     "srcs": "UM10204 §3.1；SH1106 V2.2 p.13–31",
+     "video": "media/s01-L6/video.mp4",
+     "videoLen": "1:08",
+     "page": "media/s01-L6/page.html",
+     "zip": "media/s01-L6/code.zip",
+     "zipName": "第6課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 60,
+     "goal": "懂 STM32 I2C 主機在暫存器層一步步怎麼送 START/地址/資料，能算 I2C 時脈與畫面更新時間，並能照資料表替任何 I2C 模組寫驅動。",
+     "data": "lessons/s01-L6.json"
+    },
+    {
+     "id": "s01-L7",
+     "label": "第 7 課",
+     "title": "讀旋鈕",
+     "learn": "正交訊號、方向、查表解碼、先量原始值再換算",
+     "make": "OLED 顯示旋鈕格數",
+     "pins": "PA2、PC7、PA3",
+     "srcs": "RM0008 §15.3.12",
+     "video": "media/s01-L7/video.mp4",
+     "videoLen": "1:09",
+     "page": "media/s01-L7/page.html",
+     "zip": "media/s01-L7/code.zip",
+     "zipName": "第7課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 55,
+     "goal": "懂正交編碼器的狀態機、取樣速度的極限、硬體編碼器模式的條件，能自己幫任何 A/B 相訊號（旋鈕、馬達編碼器）選對讀法並換算成你要的單位。",
+     "data": "lessons/s01-L7.json"
+    },
+    {
+     "id": "s01-L8",
+     "label": "第 8 課",
+     "title": "總整理：數值設定器",
+     "learn": "硬體層／邏輯層、確認流程",
+     "make": "旋鈕調數字、確認後 LED 亮度生效",
+     "pins": "全部",
+     "srcs": "—",
+     "video": "media/s01-L8/video.mp4",
+     "videoLen": "1:09",
+     "page": "media/s01-L8/page.html",
+     "zip": "media/s01-L8/code.zip",
+     "zipName": "第8課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 50,
+     "goal": "學會把程式切成硬體層和邏輯層、用「編輯值／設定值」和非阻塞的步序寫人機操作，能把這個設定器改成你自己的參數設定畫面。",
+     "data": "lessons/s01-L8.json"
+    }
+   ]
+  },
+  {
+   "id": "s02",
+   "name": "02 進階",
+   "board": "白羊座 F103",
+   "lessons": [
+    {
+     "id": "s02-L1",
+     "label": "第 1 課",
+     "title": "外部中斷與優先權",
+     "learn": "EXTI 線與 AFIO 選腳、下降沿、PR 旗標；NVIC 分組、搶占/子優先、巢狀中斷；中斷 vs 1 ms 計時器；彈跳過濾；中斷裡不能等",
+     "make": "K2 做 500 ms 時按 K1 插隊，序列埠印出 µs 時間戳與巢狀深度；指令 prio/same",
+     "pins": "PA0 K1→EXTI0、PC13 K2→EXTI15_10、TIM6、TIM7 蜂鳴器 PC3、USART1、I2C1 OLED、LED PB0/PB1/PB5",
+     "srcs": "PM0056 Rev7 §2.3.6 p.36、§4.4.5 p.134；RM0008 Rev21 §10.1.2 p.198、§10.2 p.208～213、§9.4.3 p.191",
+     "video": "media/s02-L1/video.mp4",
+     "videoLen": "1:21",
+     "page": "media/s02-L1/page.html",
+     "zip": "media/s02-L1/code.zip",
+     "zipName": "第1課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 60,
+     "goal": "看懂一個按鍵訊號從腳位→EXTI→NVIC→你的函式的每一關，會自己算優先權暫存器的值，知道什麼事可以放中斷、什麼不行。",
+     "data": "lessons/s02-L1.json"
+    },
+    {
+     "id": "s02-L2",
+     "label": "第 2 課",
+     "title": "ADC 與 DMA",
+     "learn": "逐次逼近、取樣時間、校準；掃描＋連續＋DMA 循環；VREFINT 反推 VDDA；溫度公式；16 筆平均",
+     "make": "OLED 三條長條圖（可變電阻、光敏、晶片溫度）＋VDDA，序列埠每 0.5 s 一行",
+     "pins": "J3 跳線：PC1 ADC_IN11、PC2 ADC_IN12；內部溫度 IN16、VREFINT IN17；ADC1、DMA1 通道1、TIM6、USART1、I2C1",
+     "srcs": "RM0008 §11 p.215～251、§13.3.7 p.281；DS5792 Rev13 表13 p.46、表59 p.106、表64 p.113",
+     "video": "media/s02-L2/video.mp4",
+     "videoLen": "1:15",
+     "page": "media/s02-L2/page.html",
+     "zip": "media/s02-L2/code.zip",
+     "zipName": "第2課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 60,
+     "goal": "知道 ADC 讀值是怎麼「取樣＋逼近」出來的、取樣時間怎麼選，會自己算 DMA 循環的時間與緩衝排法，能加通道、改取樣時間、做一致的平均。",
+     "data": "lessons/s02-L2.json"
+    },
+    {
+     "id": "s02-L3",
+     "label": "第 3 課",
+     "title": "DHT11 單線時序",
+     "learn": "開漏＋上拉、開始訊號與應答、40 位元靠高電位寬度分 0/1、檢查碼、TIM4 微秒碼錶、關中斷與輸入捕捉的取捨、邏輯分析儀",
+     "make": "每 2 秒讀溫濕度，OLED 顯示溫度、濕度、5 個位元組與錯誤次數；K1 印 40 個寬度",
+     "pins": "U3 插座 PE6（開漏、板上 4.7k 上拉）、TIM4、TIM6、USART1、I2C1",
+     "srcs": "奧松 DHT11 資料表 V1.3 表10 p.9、p.5～8；RM0008 §9.1.8 p.163",
+     "video": "media/s02-L3/video.mp4",
+     "videoLen": "1:25",
+     "page": "media/s02-L3/page.html",
+     "zip": "media/s02-L3/code.zip",
+     "zipName": "第3課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 55,
+     "goal": "看懂單線協定靠「誰拉低、拉多久」傳資料，會用計時器量 µs、算時序餘量，知道什麼時候要關中斷、什麼時候該改用輸入捕捉。",
+     "data": "lessons/s02-L3.json"
+    },
+    {
+     "id": "s02-L4",
+     "label": "第 4 課",
+     "title": "SPI 快閃 W25Q64",
+     "learn": "SPI 四種模式與全雙工、指令＋24 位元地址、JEDEC ID、BUSY/WEL、06/02/20/03、只能 1→0、頁繞回、壽命與附加寫入、斷電保護",
+     "make": "旋鈕調數值、K1 存進快閃、斷電重開自動載入；dump/test 指令",
+     "pins": "SPI1 PA5/PA6/PA7、CS PC0、旋鈕 PA2/PC7/PA3、K1/K2、TIM6、USART1、I2C1",
+     "srcs": "華邦 W25Q64JV Rev I Table1 p.22、p.13、p.24～49；Rev G §9.6 p.62～63；RM0008 §25 p.702～746",
+     "video": "media/s02-L4/video.mp4",
+     "videoLen": "1:21",
+     "page": "media/s02-L4/page.html",
+     "zip": "media/s02-L4/code.zip",
+     "zipName": "第4課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 65,
+     "goal": "看懂 SPI 是兩個移位暫存器交換位元組，能照華邦指令表自己寫 06/05/03/02/20/9F，理解只能 1→0、頁繞回、壽命與斷電保護，能把參數格式改成你要的。",
+     "data": "lessons/s02-L4.json"
+    },
+    {
+     "id": "s02-L5",
+     "label": "第 5 課",
+     "title": "輸入捕捉與編碼器模式",
+     "learn": "TIM2 編碼器模式×4、輸入捕捉量週期、數位濾波 ICF、16→32 位元延伸、捕捉與溢位同時的陷阱、計數法 vs 週期法",
+     "make": "板子自己產生 A/B 正交訊號（0～5000 Hz），TIM2 量位置、方向、頻率，OLED 顯示",
+     "pins": "TIM2 部分重映射 PA15(CH1)/PB3(CH2)、PB4/PA8 產生器（TIM4 中斷）、TIM6、USART1、I2C1 OLED、旋鈕、K1/K2；杜邦線 PB4→PA15、PA8→PB3",
+     "srcs": "RM0008 §15.3.5 p.384、§15.3.12 p.392、§15.4.7 p.413、§9.3.7 表45 p.178；FX5 應用篇 §26.1 p.234",
+     "video": "media/s02-L5/video.mp4",
+     "videoLen": "1:23",
+     "page": "media/s02-L5/page.html",
+     "zip": "media/s02-L5/code.zip",
+     "zipName": "第5課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 70,
+     "goal": "真正理解 TIM 編碼器模式與輸入捕捉的硬體流程，會算濾波時間、量測精度與最高頻率，能把位置換成角度、接上自己的編碼器。",
+     "data": "lessons/s02-L5.json"
+    },
+    {
+     "id": "s02-L6",
+     "label": "第 6 課",
+     "title": "RS485 Modbus RTU 從站",
+     "learn": "8E1（F1 字長含同位）、DMA＋IDLE 收包、3.5 字元、CRC16、功能碼 01/03/05/06/10、例外回應、RS485 方向腳等 TC、FX5U ADPRW",
+     "make": "白羊座當 Modbus 從站（站號 1、9600 8E1），FX5U／電腦讀寫 LED、蜂鳴器、按鍵、可變電阻",
+     "pins": "USART3 PB10/PB11＋DMA1 通道 2/3、PB13 方向、SP3485（J5 全插、U2 端子）、ADC1 PC1（J3 1↔2）、TIM7 蜂鳴器、OLED",
+     "srcs": "FX5 MODBUS 通信篇 §4.1 p.16～17、附2 p.41～42、附3 p.43～52、§6.1 p.23、§7.1 p.28～30；RM0008 §27.3.3 p.794、§27.3.7 p.802、§13.3.7 p.281",
+     "video": "media/s02-L6/video.mp4",
+     "videoLen": "1:24",
+     "page": "media/s02-L6/page.html",
+     "zip": "media/s02-L6/code.zip",
+     "zipName": "第6課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 90,
+     "goal": "能從位元、字元、封包、時序四個層次說清楚 Modbus RTU，會算一次輪詢要多久，能自己改站號、加暫存器、加功能碼，並接上電腦或 FX5U 實測。",
+     "data": "lessons/s02-L6.json"
+    },
+    {
+     "id": "s02-L7",
+     "label": "第 7 課",
+     "title": "CAN 匯流排",
+     "learn": "顯性/隱性線與、幀格式與位元填充、仲裁、位元時間（36 MHz→500 kbps）、遮罩過濾器、迴環＋靜默、錯誤計數",
+     "make": "單板迴環自測：送 0x123/0x321，過濾器只收 0x120～0x12F；K1 切正常模式",
+     "pins": "bxCAN PA11 RX/PA12 TX、TJA1050（J9 1↔2、5↔6）、OLED、旋鈕、K1/K2",
+     "srcs": "RM0008 §24.5 p.658～659、§24.7.4 p.664、§24.7.7 p.670、§24.9.2 p.674；Bosch CAN 2.0",
+     "video": "media/s02-L7/video.mp4",
+     "videoLen": "1:20",
+     "page": "media/s02-L7/page.html",
+     "zip": "media/s02-L7/code.zip",
+     "zipName": "第7課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 75,
+     "goal": "能把 CAN 的位元時間、過濾器、信箱、錯誤狀態都對應到暫存器，會算一幀多長、匯流排能塞多少，並知道單板迴環和兩節點實接各自能驗證什麼。",
+     "data": "lessons/s02-L7.json"
+    },
+    {
+     "id": "s02-L8",
+     "label": "第 8 課",
+     "title": "總整理：狀態機＋Flash 參數＋看門狗",
+     "learn": "非阻塞狀態機（像 SFC）、內部 Flash 解鎖／頁抹除／半字寫入、參數格式（魔術字、版本、長度、CRC）、IWDG、開機原因 RCC_CSR",
+     "make": "待機→運轉→故障→復歸的小機台，OLED＋旋鈕改參數存 Flash，卡死 1 秒自動重開並顯示 WATCHDOG",
+     "pins": "內部 Flash 最後一頁 0x0807F800、IWDG（LSI）、TIM7 蜂鳴器、OLED、旋鈕、K1/K2、LED",
+     "srcs": "PM0075 §1.2 p.9、§2.3.1～2.3.4 p.12～15；RM0008 §19.3 p.494、§19.4 p.496、§7.3.10 p.119；DS5792 表26 p.63、表29 p.64",
+     "video": "media/s02-L8/video.mp4",
+     "videoLen": "1:21",
+     "page": "media/s02-L8/page.html",
+     "zip": "media/s02-L8/code.zip",
+     "zipName": "第8課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 80,
+     "goal": "能把機台流程寫成不卡住的狀態機，照 PM0075 自己做內部 Flash 參數區（含斷電保護與版本），會設定、驗證、正確餵看門狗並判斷開機原因。",
+     "data": "lessons/s02-L8.json"
+    }
+   ]
+  },
+  {
+   "id": "s03",
+   "name": "03 大師",
+   "board": "NUCLEO-H563ZI（第 8 課白羊座）",
+   "lessons": [
+    {
+     "id": "s03-L1",
+     "label": "第 1 課",
+     "title": "ThreadX 多工",
+     "learn": "執行緒、優先權、搶占、時間片、tx_thread_sleep、環境切換（PendSV）、堆疊水位與溢位（PSPLIM、TX_ENABLE_STACK_CHECKING）、WFI 省電、CPU 使用率",
+     "make": "三顆 LED 三個執行緒不同節奏、B1 執行緒（短按開忙碌示範、長按印堆疊）、序列埠每 2 秒印 CPU %",
+     "pins": "LD1 PB0、LD2 PF4、LD3 PG4、B1 PC13、USART3 PD8/PD9（VCP）、TIM2（1 µs 碼錶）、TIM6（HAL 時基）、SysTick/PendSV（ThreadX）",
+     "srcs": "UM3115 §11.1/11.2/11.5 p.21–22；STM32CubeH5 官方範例；threadx tx_thread_schedule.S、tx_low_power.c、tx_api.h；RM0481 §10.8 p.445",
+     "video": "media/s03-L1/video.mp4",
+     "videoLen": "1:17",
+     "page": "media/s03-L1/page.html",
+     "zip": "media/s03-L1/code.zip",
+     "zipName": "第1課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 60,
+     "goal": "看得懂 ThreadX 怎麼決定「現在換誰跑」，能自己訂優先權、時間片、堆疊大小，並用 tick 寫出不漂移的週期動作。",
+     "data": "lessons/s03-L1.json"
+    },
+    {
+     "id": "s03-L2",
+     "label": "第 2 課",
+     "title": "執行緒溝通：佇列與互斥",
+     "learn": "佇列、事件旗標、互斥鎖（TX_INHERIT、優先權反轉、死結）、計數號誌、中斷裡能呼叫什麼、對照 PLC FIFO/M 位元/計數器",
+     "make": "按鈕→佇列→綠燈換速度、長按→事件旗標→紅燈警報、USART3 中斷→號誌→單字指令、互斥鎖開關比較字串交錯",
+     "pins": "LD1/LD2/LD3、B1、USART3 PD8/PD9＋USART3 中斷、TIM2",
+     "srcs": "threadx tx_api.h（API 與回傳碼）；官方範例 Tx_Thread_MsgQueue、Tx_Thread_Sync；stm32h5xx_hal_uart.c；stm32h563xx.h USART_ISR",
+     "video": "media/s03-L2/video.mp4",
+     "videoLen": "1:19",
+     "page": "media/s03-L2/page.html",
+     "zip": "media/s03-L2/code.zip",
+     "zipName": "第2課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 60,
+     "goal": "知道佇列、事件旗標、互斥鎖、號誌在 ThreadX 裡面怎麼排隊、怎麼叫醒人，能判斷該用哪一個，並看得出優先權反轉。",
+     "data": "lessons/s03-L2.json"
+    },
+    {
+     "id": "s03-L3",
+     "label": "第 3 課",
+     "title": "乙太網入門：DHCP 與 Ping",
+     "learn": "RMII、PHY LAN8742A、MDIO 讀暫存器、MAC、DMA 描述子、IP/遮罩/閘道/MAC、ARP、ICMP、DHCP（DORA）、Wireshark、乙太網口能做的事",
+     "make": "DHCP 拿 IP（10 秒拿不到改 192.168.3.100/24）、電腦 ping 得到、拔插偵測、燈號狀態碼、按 i 印 PHY 暫存器、按 p ping 閘道",
+     "pins": "ETH RMII：PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（AF11）、LAN8742A、RJ45 CN14、JP6、USART3、TIM2、LED×3",
+     "srcs": "UM3115 §11.7 p.24、§13.3 p.30；官方範例 Nx_UDP_Echo_Server；nx_stm32_eth_driver.c、lan8742.h、nxd_dhcp_client.h；RM0481 乙太網章；IEEE 802.3 Cl.22；RFC 791/792/793/826/2131",
+     "video": "media/s03-L3/video.mp4",
+     "videoLen": "1:29",
+     "page": "media/s03-L3/page.html",
+     "zip": "media/s03-L3/code.zip",
+     "zipName": "第3課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 75,
+     "goal": "知道一個封包從網路線進來到 NetX Duo 回覆 ping 的整條路，能自己判斷 IP 網段、DHCP 租約、ARP 撞號，網路不通時知道先查哪一層。",
+     "data": "lessons/s03-L3.json"
+    },
+    {
+     "id": "s03-L4",
+     "label": "第 4 課",
+     "title": "Modbus TCP 從站",
+     "learn": "TCP 三次握手、埠 502、MBAP＋PDU 逐位元組、功能碼 01/02/03/05/06/0F/10/17、例外回應、半包黏包處理",
+     "make": "H563 當 Modbus TCP 從站，FX5U／Modbus Poll 讀寫 LED、B1、秒數、計數、溫度",
+     "pins": "ETH RMII（PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13，LAN8742A，CN14），LD1 PB0、LD2 PF4、LD3 PG4、B1 PC13，USART3 PD8/PD9，ThreadX＋NetX Duo TCP",
+     "srcs": "FX5 用戶手冊(MODBUS通信篇) §4.1 p.16–17、附2 p.42、附3 p.45–52；iO-GRID M 與 FX5U Modbus TCP 連線操作手冊 p.11–21；UM3115 §11.1–11.7 p.21–24；STM32CubeH5 Nx_UDP_Echo_Server",
+     "video": "media/s03-L4/video.mp4",
+     "videoLen": "1:22",
+     "page": "media/s03-L4/page.html",
+     "zip": "media/s03-L4/code.zip",
+     "zipName": "第4課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 80,
+     "goal": "看得懂 Modbus TCP 底下 TCP 在做什麼、斷線怎麼被發現、32 位元值怎麼拆成兩個暫存器，能自己加暫存器和功能碼並讓 FX5U 讀寫。",
+     "data": "lessons/s03-L4.json"
+    },
+    {
+     "id": "s03-L5",
+     "label": "第 5 課",
+     "title": "SLMP 讀寫三菱 PLC",
+     "learn": "SLMP 3E 二進位封包逐位元組、0401 批量讀取/1401 批量寫入、軟元件代碼、小端、結束代碼、GX Works3 SLMP 連線設定",
+     "make": "H563 每 200 ms 讀 FX5U D0～D9，LED 跟 D0 bit0～2；按 B1 寫 D100；通訊失敗紅燈快閃",
+     "pins": "ETH RMII（LAN8742A），LD1～LD3、B1、USART3，NetX Duo TCP 用戶端",
+     "srcs": "FX5 用戶手冊(SLMP篇) §1.1 p.9、§2.3–2.4 p.13–14、§3.1 p.16–26、§4.2 p.42、p.44–50",
+     "video": "media/s03-L5/video.mp4",
+     "videoLen": "1:18",
+     "page": "media/s03-L5/page.html",
+     "zip": "media/s03-L5/code.zip",
+     "zipName": "第5課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 80,
+     "goal": "能自己算出任何一包 SLMP 3E 讀寫封包的每個位元組，知道回應為什麼要等 PLC 掃描、錯誤怎麼分層處理，並改成讀寫自己要的軟元件。",
+     "data": "lessons/s03-L5.json"
+    },
+    {
+     "id": "s03-L6",
+     "label": "第 6 課",
+     "title": "MQTT 物聯網",
+     "learn": "發布/訂閱、代理伺服器、主題與萬用字元、QoS 0/1、保留、遺囑、Keep Alive、CONNECT/PUBLISH/SUBSCRIBE 封包逐位元組、NAS 架 Mosquitto",
+     "make": "H563 每秒發布 JSON 到 NAS 上的 Mosquitto（192.168.3.10:1883），訂閱 h563-01/cmd/# 控制 LED",
+     "pins": "ETH RMII（LAN8742A），LD1～LD3、B1、USART3，NetX Duo addons/mqtt",
+     "srcs": "nxd_mqtt_client.h 第 180–228、484–512 行；OASIS MQTT 3.1.1 §2.2、§3.1、§3.3、§3.8（章節未核對）；Mosquitto mosquitto.conf",
+     "video": "media/s03-L6/video.mp4",
+     "videoLen": "1:17",
+     "page": "media/s03-L6/page.html",
+     "zip": "media/s03-L6/code.zip",
+     "zipName": "第6課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 90,
+     "goal": "懂 MQTT 封包長度怎麼編、QoS1 為什麼會重複、Clean Session 與保留訊息的副作用，能設計安全的主題與指令，並把連線失敗原因查出來。",
+     "data": "lessons/s03-L6.json"
+    },
+    {
+     "id": "s03-L7",
+     "label": "第 7 課",
+     "title": "網頁設定頁",
+     "learn": "HTTP 請求/回應、GET/POST、表單 urlencoded、303 轉址（PRG）、NetX Duo Web 伺服器回呼、HTML 放 Flash、設定存 Flash 的做法",
+     "make": "瀏覽器開 http://192.168.3.100/ 看燈、按鈕、運轉時間，改 LD1 閃爍間隔、MQTT 代理 IP、LD2/LD3（存 RAM）",
+     "pins": "ETH RMII（LAN8742A），LD1～LD3、B1、USART3，NetX Duo addons/web＋addons/mqtt",
+     "srcs": "RFC 9110 §9.3.1、§9.3.3、§15.4.4；nx_web_http_common.h 第 199–217 行；nx_web_http_server.c 回應標頭；RM0481 §7 p.269",
+     "video": "media/s03-L7/video.mp4",
+     "videoLen": "1:18",
+     "page": "media/s03-L7/page.html",
+     "zip": "media/s03-L7/code.zip",
+     "zipName": "第7課_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 80,
+     "goal": "懂瀏覽器打開一頁時實際發生的連線與請求、NetX Web 伺服器在哪條執行緒呼叫你的程式，能加路由、加密碼保護、自己用 curl 測，並規劃把設定存進 H5 的 Flash。",
+     "data": "lessons/s03-L7.json"
+    },
+    {
+     "id": "s03-L8",
+     "label": "第 8 課",
+     "title": "Bootloader 線上更新韌體",
+     "learn": "Flash 分區（頁 2 KB）、向量表前 8 位元組與 VTOR、跳轉前 9 步清單、自訂封包協定（標頭/序號/長度/CRC16、ACK/NAK 重送）、PM0075 抹頁與半字寫入、有效標記＋CRC32 不變磚設計、Web Serial",
+     "make": "自己的 Bootloader（0x08000000，16 KB）＋應用程式範例（0x08004000，跑馬燈＋印版本）＋網頁燒錄工具（Chrome/Edge）與 送檔.py；第一次用 J8 跳線燒 Bootloader，之後 USB1 直接更新",
+     "pins": "USART1 PA9/PA10（CH340K、USB1，DTR→BOOT0、RTS→NRST）、內建 Flash（FPEC）、LED0 PB0/LED1 PB1/LED2 PB5、K1 PA0、BKP_DR1、SysTick、NVIC、SCB VTOR",
+     "srcs": "PM0075 Rev2 §1.2 p.8–10、§2.3.1–2.3.4 p.12–15、§3.4–3.6 p.25–27；RM0008 Rev21 §3.3.3 p.54、§3.4 p.60、§27.6.1 p.818；PM0056 Rev7 §2.3.4 p.35、§4.4.4 p.133、§4.4.5 p.134、§4.3.3/4.3.5 p.121/123、§4.5.1 p.151；DS5792 表29 p.64；MDN Web Serial（SerialPort、setSignals）；白羊座原理圖 V1.2",
+     "video": "media/s03-L8/video.mp4",
+     "videoLen": "1:29",
+     "page": "media/s03-L8/page.html",
+     "zip": "media/s03-L8/code.zip",
+     "zipName": "第8課_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 90,
+     "goal": "懂 Bootloader 每個設計決定背後的硬體原因（向量表對齊、抹寫時 CPU 停住、半字寫入、備份暫存器），能把任何自己的專案改成可以線上更新，並查出「跳不過去」的原因。",
+     "data": "lessons/s03-L8.json"
+    }
+   ]
+  },
+  {
+   "id": "s04",
+   "name": "04 大型專案",
+   "board": "白羊座＋H563ZI",
+   "lessons": [
+    {
+     "id": "s04-P1",
+     "label": "專案 1",
+     "title": "編碼器模擬器完整版（PLC 主軸編碼器模擬＋到點輸出＋Modbus）",
+     "learn": "把多課模組組成大專案：命令單一入口、參數表驅動、純邏輯抽出來電腦模擬、中斷只做最少；TIM2 輸出比較硬體產生 A/B＋中斷 4 倍頻計數、Z 寬度、到點、到目標停；20 kHz 上限與抖動；24 V PLC 輸入介面（2N3904／PC817C）；Modbus 暫存器表設計（狀態／命令／參數、ACK/SEQ）；同一份程式出 hex 與 Bootloader bin",
+     "make": "白羊座變成獨立編碼器模擬器：A/B/Z（PPR 1～10000、1～6000 rpm、A 相 ≤20 kHz）、正反轉、加減速、回原點、定位到起始角度、到點輸出 PA8（保持 ms 可調）、OLED＋旋鈕 14 項選單、參數存 Flash 0x0807F000、IWDG、RS485 Modbus RTU 從站（站號 1、9600 8E1、暫存器 0～49＋線圈 0～4）、序列埠指令",
+     "pins": "TIM2 部分重映射 1：PA15 A（J8-30）、PB3 B（J8-18）；PB4 Z（J8-9）；PA8 到點（J8-35／J2-1）；USART3 PB10/PB11＋DMA1 Ch2/3、PB13 RS485 方向（J5、U2）；USART1 PA9/PA10；I2C1 PB6/PB7 OLED；K1 PA0、K2 PC13、旋鈕 PA2/PC7/PA3；PC3 蜂鳴器（TIM7）；TIM6 1 ms；IWDG；內部 Flash 頁 254；LED0/1/2 PB0/PB1/PB5",
+     "srcs": "RM0008 Rev21 §15.3.8、§15.3.1 p.368、§9.3.7 表45 p.178、§9.3.5 p.176、§7.2 p.92、§19.3 p.494、§27.3.7 p.802、§13.3.7 p.281；PM0075 Rev2 §1.2 p.9、§2.3 p.12～15；FX5 MODBUS 通信篇 §4.1 p.16～17、附2 p.41～42、附3 p.45～52、§5.3 p.21、§6.1 p.23、§7.1 p.28～30、§8.2 p.39；FX5S/FX5UJ/FX5U/FX5UC 用戶手冊（硬件篇）§5.3 p.75～77；FX5 應用篇 第 26 章 p.234；白羊座原理圖 V1.2",
+     "video": "media/s04-P1/video.mp4",
+     "videoLen": "2:06",
+     "page": "media/s04-P1/page.html",
+     "zip": "media/s04-P1/code.zip",
+     "zipName": "專案1_程式.zip",
+     "board": "白羊座 F103",
+     "minutes": 300,
+     "goal": "把白羊座做成能直接接 FX5U 高速計數器的 A/B/Z 編碼器模擬器：看得懂 PSC×ARR 怎麼算、中斷怎麼 4 倍頻數位置、3.3V 怎麼安全推 24V 輸入，並能自己改站號、參數範圍、輸出極性。",
+     "data": "lessons/s04-P1.json"
+    },
+    {
+     "id": "s04-P2",
+     "label": "專案 2",
+     "title": "乙太網閘道器：RS485 Modbus RTU 主站 → Modbus TCP／MQTT／網頁（選用 SLMP）",
+     "learn": "RTU 主站封包與錯誤處理（逾時/CRC/例外/錯框、連 3 次離線）、USART 硬體 DE＋接收逾時 RTO、輪詢排程與快取、TCP 位址映射、透傳寫交握格、ThreadX 執行緒分工＋互斥鎖＋看門狗",
+     "make": "H563ZI 輪詢專案 1 編碼器模擬器（站 1，9600 8E1，4 列輪詢表），Modbus TCP 502 讀 40001～/寫 40101 下命令、MQTT h563-gw/st1 每秒 JSON、網頁狀態頁可改輪詢表、選用 SLMP 寫 FX5U D1000～",
+     "pins": "USART2 PD5 TX/PD6 RX/PD4 DE（CN9）＋MAX3485 模組；ETH RMII＋LAN8742A；USART3 PD8/PD9 除錯；LD1 PB0/LD2 PF4/LD3 PG4、B1 PC13；IWDG；TIM2 CPU 使用率；ThreadX＋NetX Duo（MQTT、Web）",
+     "srcs": "UM3115 §14.1 表22/23 p.33–34、§11.7 p.24；DS14258 §4.3 表15（PD4 AF7，以 CubeMX 資料庫核對）；HAL stm32h5xx_hal_uart(_ex).c、hal_iwdg；MAX3483–3491 資料表 Rev2 p.1/7/12；FX5 MODBUS 通信篇 §4.1 p.16–17、附2 p.41–42、附3 p.43；專案1_暫存器表 v1.00",
+     "video": "media/s04-P2/video.mp4",
+     "videoLen": "2:21",
+     "page": "media/s04-P2/page.html",
+     "zip": "media/s04-P2/code.zip",
+     "zipName": "專案2_程式.zip",
+     "board": "NUCLEO-H563ZI",
+     "minutes": 300,
+     "goal": "用 H563ZI 做出 RS485 → 乙太網閘道器：懂硬體 DE＋接收逾時怎麼切出一包、輪詢排程怎麼排、執行緒和鎖怎麼分工不卡死，並能自己改輪詢表、加站、限制誰能寫。",
+     "data": "lessons/s04-P2.json"
+    }
+   ]
+  },
+  {
+   "id": "bb",
+   "name": "實作 編碼器模擬器（麵包板）",
+   "board": "NUCLEO-L432KC",
+   "lessons": [
+    {
+     "id": "bb-L0",
+     "label": "第 0 關",
+     "title": "裝軟體、插上板子",
+     "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 40,
+     "goal": "電腦裝好 STM32CubeMX 和 STM32CubeIDE，插上 NUCLEO-L432KC 電腦認得到。",
+     "data": "lessons/bb-L0.json"
+    },
+    {
+     "id": "bb-L1",
+     "label": "第 1 關",
+     "title": "點亮板上 LED",
+     "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 40,
+     "goal": "板上綠燈 LD3（D13／PB3）每秒閃一次，走完「CubeMX 設定 → 產生程式 → CubeIDE 編譯 → 燒錄」整個流程。",
+     "data": "lessons/bb-L1.json"
+    },
+    {
+     "id": "bb-L2",
+     "label": "第 2 關",
+     "title": "讀按鈕＋看變數",
+     "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 40,
+     "goal": "按一下按鈕 LD3 切換一次，並學會用除錯畫面即時看變數。",
+     "data": "lessons/bb-L2.json"
+    },
+    {
+     "id": "bb-L3",
+     "label": "第 3 關",
+     "title": "外接 LED＋不卡住的計時",
+     "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 60,
+     "goal": "接 3 顆 LED，用 HAL_GetTick 做出像 TON 的計時器，用狀態機管「停止／運轉／歸零中」。",
+     "data": "lessons/bb-L3.json"
+    },
+    {
+     "id": "bb-L4",
+     "label": "第 4 關",
+     "title": "印除錯訊息到電腦",
+     "stage": "階段一　開發環境與基本 I/O（第 0～4 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 40,
+     "goal": "用板上的虛擬 COM 把變數印到電腦，之後每關除錯都靠它。",
+     "data": "lessons/bb-L4.json"
+    },
+    {
+     "id": "bb-L5",
+     "label": "第 5 關",
+     "title": "一顆 74HC595 點亮一位數",
+     "stage": "階段二　顯示與操作（第 5～7 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "用 U1 74HC595 推七段的 8 段，第 1 位一直亮，輪流顯示 0～9。",
+     "data": "lessons/bb-L5.json"
+    },
+    {
+     "id": "bb-L6",
+     "label": "第 6 關",
+     "title": "第二顆 595＋4 位數掃描",
+     "stage": "階段二　顯示與操作（第 5～7 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "加 U2 推 4 個位數，用 TIM6 每 1ms 中斷換一位，4 位一起顯示「角度 0.0～359.9」。",
+     "data": "lessons/bb-L6.json"
+    },
+    {
+     "id": "bb-L7",
+     "label": "第 7 關",
+     "title": "讀 LCD 面板的旋鈕",
+     "stage": "階段二　顯示與操作（第 5～7 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 60,
+     "goal": "用面板上的旋鈕加減數字、按下歸零、STOP 鍵停止（先不接 LCD 顯示）。",
+     "data": "lessons/bb-L7.json"
+    },
+    {
+     "id": "bb-L8",
+     "label": "第 8 關",
+     "title": "產生 A/B 相",
+     "stage": "階段三　編碼器核心（第 8～10 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 60,
+     "goal": "用 TIM2 兩個通道產生相差 90° 的 A/B 相，改設定就能調轉速。",
+     "data": "lessons/bb-L8.json"
+    },
+    {
+     "id": "bb-L9",
+     "label": "第 9 關",
+     "title": "位置、角度、Z 相、正反轉",
+     "stage": "階段三　編碼器核心（第 8～10 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 60,
+     "goal": "每半個 A 週期進一次中斷數位置，算出角度，轉到 0° 出一個 Z 相，可以反轉。",
+     "data": "lessons/bb-L9.json"
+    },
+    {
+     "id": "bb-L10",
+     "label": "第 10 關",
+     "title": "啟動、停止、歸零、調速",
+     "stage": "階段三　編碼器核心（第 8～10 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "組起來：狀態機控制啟停、歸零、從指定角度起轉、加減速。",
+     "data": "lessons/bb-L10.json"
+    },
+    {
+     "id": "bb-L11",
+     "label": "第 11 關",
+     "title": "NPN 輸出接 FX5U",
+     "stage": "階段四　接上 PLC（第 11 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "把 A/B/Z 經 2N7000 接到 FX5U 高速輸入，PLC 計數要跟本機一致。",
+     "data": "lessons/bb-L11.json"
+    },
+    {
+     "id": "bb-L12",
+     "label": "第 12 關",
+     "title": "LCD12864 顯示文字",
+     "stage": "階段五　LCD 與設定選單（第 12～13 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "用 SPI1 經 TXS0108E 驅動 ST7920，顯示轉速、角度。",
+     "data": "lessons/bb-L12.json"
+    },
+    {
+     "id": "bb-L13",
+     "label": "第 13 關",
+     "title": "設定選單、存檔、蜂鳴器",
+     "stage": "階段五　LCD 與設定選單（第 12～13 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "用旋鈕做選單：PPR、轉速、起始角度、兩個繼電器角度、正反轉，存進 Flash；按鍵時蜂鳴器「嗶」一聲。",
+     "data": "lessons/bb-L13.json"
+    },
+    {
+     "id": "bb-L14",
+     "label": "第 14 關",
+     "title": "WS2812B 燈環",
+     "stage": "階段六　燈環、繼電器與整機（第 14～15 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 90,
+     "goal": "用 TIM16＋DMA 送燈環資料，24 顆燈顯示目前角度。",
+     "data": "lessons/bb-L14.json"
+    },
+    {
+     "id": "bb-L15",
+     "label": "第 15 關",
+     "title": "繼電器、外部輸入、整機",
+     "stage": "階段六　燈環、繼電器與整機（第 14～15 關）",
+     "board": "NUCLEO-L432KC＋麵包板",
+     "minutes": 120,
+     "goal": "到設定角度時繼電器動作；PLC 的 Y 能遠端啟動、歸零；最後改由 24V 經 LM2596 供電給燈環、繼電器、面板。",
+     "data": "lessons/bb-L15.json"
+    }
+   ]
+  }
+ ],
+ "files": {
+  "bbPdf": "files/encoder-breadboard-course.pdf",
+  "bbXlsx": "files/encoder-breadboard-parts.xlsx",
+  "encVideo": "files/encoder-f103-workflow.mp4",
+  "encZip": "files/encoder-f103-v1.0.0.zip",
+  "encPage": "files/encoder-f103-page.html"
+ },
+ "cases": [
+  {
+   "board": "NUCLEO-U031R8",
+   "files": [
+    {
+     "name": "底座",
+     "path": "files/u031r8-base.stl"
+    },
+    {
+     "name": "上蓋",
+     "path": "files/u031r8-lid.stl"
+    },
+    {
+     "name": "USER 按柱",
+     "path": "files/u031r8-user-button.stl"
+    },
+    {
+     "name": "RESET 按柱",
+     "path": "files/u031r8-reset-button.stl"
+    },
+    {
+     "name": "全部零件（可直接切片）",
+     "path": "files/u031r8-all.3mf"
+    },
+    {
+     "name": "模擬圖",
+     "path": "files/u031r8-preview.png"
+    }
+   ]
+  },
+  {
+   "board": "NUCLEO-H563ZI",
+   "files": [
+    {
+     "name": "底座",
+     "path": "files/h563zi-base.stl"
+    },
+    {
+     "name": "上蓋",
+     "path": "files/h563zi-lid.stl"
+    },
+    {
+     "name": "按柱（印 2 個）",
+     "path": "files/h563zi-buttons-x2.stl"
+    },
+    {
+     "name": "模擬圖",
+     "path": "files/h563zi-preview.png"
+    }
+   ]
+  }
+ ],
+ "boards": [
+  {
+   "title": "白羊座 DRG ST-2 V1.2（STM32F103VET6，512 KB Flash／64 KB RAM，8 MHz 晶振，32.768 kHz 晶振）— 原理圖 V1.2 已核對",
+   "items": [
+    "LED0 PB0、LED1 PB1、LED2 PB5（低電位亮）；K1 PA0（10k 上拉，按下=0）；K2 PC13（板上無上拉，用內部上拉）；旋鈕 A=PA2、B=PC7、按=PA3（接地，無上拉）",
+    "被動蜂鳴器 PC3 經 PNP SS8550（低=響，平常給高），PC3 沒有計時器通道",
+    "OLED 1.3\" SH1106，I2C1 PB6 SCL / PB7 SDA（5.1k 上拉），地址 0x78（7 位元 0x3C），列偏移 2",
+    "USART1 PA9 TX / PA10 RX → CH340K → USB1（DTR→BOOT0、RTS→NRST；序列埠工具要關 DTR/RTS）",
+    "RS485：SP3485（3.3V）。跳線 J5 三組都要插：RO→PB11(USART3_RX)、DI←PB10(USART3_TX)、RE#/DE 接在一起→PB13（高=送、低=收）。板上 360Ω 偏壓×2、120Ω 終端 R9 固定。端子 U2：pin1=A、pin2=B。 PB10/PB11 也接到 WIFI 排母 J1（ESP8266），兩個不要同時用。",
+    "CAN：TJA1050（5V 供電），跳線 J9：pin1(CAN_RX)↔pin2(PA11)、pin6(CAN_TX)↔pin5(PA12)（另一種插法是接 USB2 的 D-/D+）。板上 120Ω 終端 R20。端子 U9。CAN 和 USB 不能同時用。",
+    "ADC：跳線 J3：pin1↔pin2 → PC1 = 可變電阻（+5V–10k–可變 10k–地，電壓 0～2.5V，經 1k）；pin3↔pin4 → PC2 = 光敏電阻（3V3–10k–光敏–地，越亮電壓越低，經 1k）。",
+    "SPI Flash W25Q64（8 MB）：CS=PC0（10k 上拉）、CLK=PA5、DO/MISO=PA6、DI/MOSI=PA7（SPI1），WP#、HOLD# 接 3V3",
+    "DHT11 插座 U3：pin1 3V3、pin2 DATA→PE6（4.7k 上拉）、pin4 GND",
+    "J2 三針：PA8（TIM1_CH1）/+5V/GND（可接伺服、WS2812）；J8：PA15、PB3、PB4 空腳（JTAG 腳，要關 JTAG 留 SWD 才能用），pin3 3V3、pin5 BOOT0",
+    "TIM2 部分重映射 1：CH1/ETR=PA15、CH2=PB3（RM0008 表45 p.178）。01 已驗證：PA2=TIM2_CH3/TIM5_CH3、PC7=TIM3_CH2/TIM8_CH2，所以旋鈕不能用硬體編碼器模式。",
+    "燒錄：J8 pin3↔pin5 跳線（BOOT0=1）＋按 RST，用 STM32CubeProgrammer 選 UART；沒有 ST-Link。"
+   ]
+  },
+  {
+   "title": "NUCLEO-H563ZI（STM32H563ZIT6，2 MB Flash，640 KB RAM，Cortex-M33 250 MHz，板上 STLINK-V3EC 可直接燒錄除錯）",
+   "items": [
+    "網路課的官方路線：意法半導體在 STM32CubeH5 只提供 ThreadX＋NetX Duo（沒有 LwIP），CubeMX 裡選 X-CUBE-AZRTOS-H5 → ThreadX、NetX Duo。照官方範例。",
+    "預設 IP 規劃：DHCP 那課用 DHCP；跟 PLC 連的課用固定 IP 192.168.3.100/24（FX5U 出廠 IP 192.168.3.250，同網段直接一條網路線就通）。寫在假設區。",
+    "RS485（04 閘道器才用）：外接 3.3V TTL↔RS485 模組（MAX3485／SP3485 有 DE/RE 腳的那種），USART2 PD5 TX、PD6 RX、PD4 當 DE/RE。"
+   ]
+  }
+ ]
+}

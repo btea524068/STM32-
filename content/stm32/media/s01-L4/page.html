@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 4 課　序列埠：印訊息、收指令</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 4 課</div><h1>第 4 課　序列埠：印訊息、收指令</h1><div class="goal"><span>做出：用電腦打指令控制 LED、看按鍵時間</span><span>學會：UART 時序、鮑率與 BRR、printf 轉向、中斷收字、除錯方法</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">時序</a><a href="#brr">鮑率</a><a href="#pc">printf</a><a href="#term">工具設定</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>一個字在線上長怎樣</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="c1" width="760" height="230"></canvas></div>
+<div class="col"><label>打一個字：</label> <input id="ch" maxlength="1" value="A" style="font-size:28px;width:60px;text-align:center" oninput="draw1()">
+<p>ASCII <b class="y" id="hex"></b> = <span class="mono" id="bin"></span></p>
+<label>鮑率</label><select id="bd" onchange="draw1()"><option>9600</option><option selected>115200</option></select>
+<p>一個位元 <b class="ok" id="bt"></b> µs，一個字 10 位元 = <b id="ct"></b> µs</p></div></div>
+<div class="card">平常線是 <b>1</b>（閒置）→ 起始位 <b>0</b> 通知「要來了」→ 8 個資料位，<b class="y">最低位先送</b> → 停止位 <b>1</b>。兩邊沒有共用時脈，靠<b>事先講好的鮑率</b>自己計時取樣，所以鮑率要設一樣。</div></section>
+
+<section id="brr"><h2><span class="n">2</span>鮑率怎麼算出暫存器值</h2>
+<div class="row"><div class="col"><p class="big mono">USARTDIV = 72 000 000 ÷ (16 × <span id="b2"></span>) = <span class="y" id="ud"></span></p>
+<p class="big mono">BRR = 整數 <span class="y" id="mn"></span> ‖ 小數 <span class="y" id="fr"></span>/16 = <span class="ok" id="br"></span></p><p>實際鮑率 <span id="ab"></span>，誤差 <span id="er"></span></p></div>
+<div class="col"><div class="tip">USART1 在 APB2（72 MHz），USART2/3 在 APB1（36 MHz），同一個鮑率 BRR 不一樣。HAL 會自己算，但自己寫驅動就要知道是哪條匯流排。</div></div></div></section>
+
+<section id="pc"><h2><span class="n">3</span>printf 怎麼跑到電腦</h2>
+<canvas id="c2" width="1040" height="150"></canvas>
+<h3>console.c：把字送到 USART1</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">int</span> __io_putchar(<span class="k">int</span> ch)
+{
+  <span class="k">uint8_t</span> c = (<span class="k">uint8_t</span>)ch;
+  <span class="k">if</span> (c == '\n')
+  {
+    <span class="k">uint8_t</span> cr = '\r';                   <span class="c">/* 終端機換行要 \r\n */</span>
+    <span class="f">HAL_UART_Transmit</span>(&amp;huart1, &amp;cr, 1U, 10U);
+  }
+  <span class="f">HAL_UART_Transmit</span>(&amp;huart1, &amp;c, 1U, 10U);
+  <span class="k">return</span> ch;
+}</pre>
+<h3>console.c：收字用中斷，收到 Enter 才交給主迴圈</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">HAL_UART_RxCpltCallback</span>(UART_HandleTypeDef *huart)
+{
+  <span class="k">if</span> (huart-&gt;Instance == USART1)
+  {
+    <span class="k">char</span> c = (<span class="k">char</span>)rx_byte;
+    <span class="k">if</span> ((c == '\r') || (c == '\n'))
+    {
+      <span class="k">if</span> ((rx_len &gt; 0U) &amp;&amp; (!ready))
+      {
+        memcpy(ready_buf, rx_buf, rx_len);
+        ready_buf[rx_len] = '\0';
+        ready = <span class="k">true</span>;
+      }
+      rx_len = 0U;
+    }
+    <span class="k">else</span> <span class="k">if</span> (rx_len &lt; (LINE_MAX - 1U))
+    {
+      rx_buf[rx_len] = c;
+      rx_len++;
+    }
+    <span class="f">HAL_UART_Receive_IT</span>(&amp;huart1, &amp;rx_byte, 1U);
+  }
+}</pre>
+<h3>自己寫的送字：等 TXE=1 再寫 DR（不靠 HAL）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">Con_PutcReg</span>(<span class="k">char</span> c)
+{
+  <span class="k">while</span> ((USART1-&gt;SR &amp; USART_SR_TXE) == 0U)
+  {
+    <span class="c">/* 等上一個字搬走 */</span>
+  }
+  USART1-&gt;DR = (<span class="k">uint8_t</span>)c;
+}</pre></section>
+
+<section id="term"><h2><span class="n">4</span>開序列埠工具前一定要看</h2>
+<div class="warn">白羊座 USB1 的 <b>DTR</b> 接 BOOT0、<b>RTS</b> 接重開（原理圖 V1.2）。序列埠工具若把 DTR/RTS 拉起來，板子會<b>一直重開或跑進燒錄模式</b>，看起來像「沒輸出」。<br>→ 用有 DTR、RTS 勾選框的工具，兩個都<b>不要勾</b>；設定 <b>115200、8、無同位、1</b>。</div>
+<div class="tip"><b>除錯訣竅</b>：① 開機先印一行版本 → 確定有在跑 ② 每個事件印「事件＋時間」→ 知道先後順序 ③ 數字印 16 進位看位元 ④ printf 很慢（115200 一個字 87 µs），中斷裡不要印 ⑤ 只印英文數字，中文在不同工具會變亂碼。</div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li><span class="ui">Connectivity</span> → <span class="ui">USART1</span> → <span class="ui">Mode</span> 選 <span class="ui">Asynchronous <small>非同步</small></span>（自動用 PA9 TX、PA10 RX）</li><li><span class="ui">Parameter Settings</span>：<span class="ui">Baud Rate</span> 115200、<span class="ui">Word Length</span> 8 Bits、<span class="ui">Parity</span> None、<span class="ui">Stop Bits</span> 1</li><li><span class="ui">NVIC Settings</span> 勾 <span class="ui">USART1 global interrupt</span>，優先權 2</li><li>CubeIDE 專案的 syscalls.c 已經寫好 _write → __io_putchar，放進 console.c 就能 printf</li></ol></section>
+<section id="code"><h2><span class="n">5</span>本課程式</h2><h3>app.c：指令 help、led 0 on、time、reg</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> do_command(<span class="k">const</span> <span class="k">char</span> *cmd)
+{
+  <span class="k">int</span> n = -1;
+  <span class="k">char</span> act[8] = {0};
+
+  <span class="k">if</span> (strcmp(cmd, <span class="s">"help"</span>) == 0)
+  {
+    printf(<span class="s">"cmd: help | led &lt;0-2&gt; on/off | time | reg\n"</span>);
+  }
+  <span class="k">else</span> <span class="k">if</span> (strcmp(cmd, <span class="s">"time"</span>) == 0)
+  {
+    printf(<span class="s">"uptime %lu ms\n"</span>, (<span class="k">unsigned</span> <span class="k">long</span>)<span class="f">Tick_Ms</span>());
+  }
+  <span class="k">else</span> <span class="k">if</span> (strcmp(cmd, <span class="s">"reg"</span>) == 0)
+  {
+    <span class="f">Con_PutsReg</span>(<span class="s">"hello from registers (USART1-&gt;DR)\r\n"</span>);
+  }
+  <span class="k">else</span> <span class="k">if</span> ((sscanf(cmd, <span class="s">"led %d %7s"</span>, &amp;n, act) == 2) &amp;&amp; (n &gt;= 0) &amp;&amp; (n &lt;= 2))
+  {
+    <span class="k">bool</span> on = (strcmp(act, <span class="s">"on"</span>) == 0);
+    <span class="f">Led_Set</span>((LedId)n, on);
+    printf(<span class="s">"LED%d %s\n"</span>, n, on ? <span class="s">"ON"</span> : <span class="s">"OFF"</span>);
+  }
+  <span class="k">else</span>
+  {
+    printf(<span class="s">"unknown: %s  (type help)\n"</span>, cmd);
+  }
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">開機看到 === Lesson 4 UART ===</label></li><li><label><input type="checkbox">打 led 1 on 按 Enter，LED1 亮</label></li><li><label><input type="checkbox">按 K1、K2，序列埠印出時間</label></li><li><label><input type="checkbox">打 reg 看到自己寫的暫存器送字</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>字元格式（起始、資料、停止位）</td><td>RM0008 Rev21</td><td>§27.3.1 p.790</td></tr><tr><td>分數鮑率 USARTDIV</td><td>RM0008</td><td>§27.3.4 p.798</td></tr><tr><td>USART_SR（TXE）、DR、BRR</td><td>RM0008</td><td>§27.6.1 p.818、§27.6.2–27.6.3 p.820</td></tr><tr><td>HAL 的 BRR 算法</td><td>stm32f1xx_hal_uart.h</td><td>UART_BRR_SAMPLING16</td></tr><tr><td>USART1 PA9/PA10 → CH340K、DTR/RTS 電路</td><td>白羊座原理圖 V1.2</td><td>USB 區塊</td></tr><tr><td>模擬測試</td><td>結果_L4.txt</td><td>9 項全過</td></tr></table></section>
+<script>
+function draw1(){const [g,W,H]=cx('c1');const c=($('ch').value||'A').charCodeAt(0)&255;const bd=+$('bd').value;$('hex').textContent='0x'+c.toString(16).toUpperCase().padStart(2,'0');$('bin').textContent=c.toString(2).padStart(8,'0')+'（最左是第 7 位）';const bt=1e6/bd;$('bt').textContent=bt.toFixed(2);$('ct').textContent=(bt*10).toFixed(1);
+ const bits=[1,1,0];for(let i=0;i<8;i++)bits.push((c>>i)&1);bits.push(1,1);const w=60,x0=20,hi=60,lo=150;g.strokeStyle='#ffd84a';g.lineWidth=3;g.beginPath();bits.forEach((b,i)=>{const y=b?hi:lo;if(i==0)g.moveTo(x0,y);else g.lineTo(x0+i*w,y);g.lineTo(x0+(i+1)*w,y)});g.stroke();
+ const lab=['閒置','閒置','起始'];for(let i=0;i<8;i++)lab.push('b'+i);lab.push('停止','閒置');lab.forEach((s,i)=>{txt(g,s,x0+i*w+w/2,195,i>=3&&i<=10?'#7fd0ff':'#9aa5ae',13,'center');txt(g,String(bits[i]),x0+i*w+w/2,(bits[i]?hi:lo)-10,'#e9ecef',15,'center')});
+ g.fillStyle='rgba(127,208,255,.08)';g.fillRect(x0+3*w,30,8*w,140);txt(g,'← 先送 b0（最低位）',x0+3*w,25,'#7fd0ff',13);
+ const ud=72e6/(16*bd);const mn=Math.floor(ud),fr=Math.round((ud-mn)*16);$('b2').textContent=bd;$('ud').textContent=ud.toFixed(4);$('mn').textContent=mn;$('fr').textContent=fr;$('br').textContent='0x'+((mn<<4)|fr).toString(16).toUpperCase();const ab=72e6/(16*(mn+fr/16));$('ab').textContent=ab.toFixed(1);$('er').textContent=((ab-bd)/bd*100).toFixed(3)+' %'}
+draw1();
+(function(){const [g,W,H]=cx('c2');const B=[['printf("K1")',90],['_write\n(syscalls.c)',290],['__io_putchar\n(console.c)',490],['USART1 PA9',690],['CH340K → USB',890]];B.forEach((b,i)=>{g.strokeStyle=i==2?'#ffd84a':'#7fd0ff';g.lineWidth=2;g.strokeRect(b[1]-85,35,170,64);b[0].split('\n').forEach((s,j)=>txt(g,s,b[1],62+j*20,'#e9ecef',14,'center'));if(i<4)ln(g,[[b[1]+85,67],[B[i+1][1]-85,67]],'#e9ecef',2)});txt(g,'一個字一個字往右送',520,130,'#9aa5ae',13,'center')})();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

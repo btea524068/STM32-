@@ -1,0 +1,7 @@
+[
+ {
+  "id": "stm32",
+  "name": "STM32",
+  "catalog": "content/stm32/catalog.json"
+ }
+]

@@ -1,0 +1,198 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 2 課　按鍵：GPIO 輸入與去彈跳</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 2 課</div><h1>第 2 課　按鍵：GPIO 輸入與去彈跳</h1><div class="goal"><span>做出：K1、K2 切換 LED，長按全滅</span><span>學會：上拉電阻、浮空、彈跳、去彈跳、上升沿、長按</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#idea">電路</a><a href="#bounce">彈跳</a><a href="#edge">上升沿</a><a href="#reg">暫存器</a><a href="#mx">CubeMX</a><a href="#code">程式</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="idea"><h2><span class="n">1</span>按鍵怎麼變成 0 和 1</h2>
+<div class="row"><div class="col"><canvas id="c2" width="520" height="260"></canvas><button class="btn" id="kb" onmousedown="kp(1)" onmouseup="kp(0)" ontouchstart="kp(1)" ontouchend="kp(0)">按住 K1</button></div>
+<div class="col"><div class="card">放開：上拉電阻把腳位拉到 <b>3.3 V → 讀到 1</b><br>按下：按鍵把腳位直接接地 → <b>讀到 0</b><br><br>
+<b class="y">K1 = PA0</b>：板上有 10 kΩ 上拉（R41）<br><b class="y">K2 = PC13</b>：板上<b class="bad">沒有</b>上拉 → CubeMX 要開「內部上拉」，不然放開時腳位飄著，讀到亂數。</div>
+<div class="tip">沒有上拉的輸入腳叫「浮空」，就像 PLC 輸入 COM 沒接，讀到什麼都有可能。</div></div></div></section>
+
+<section id="bounce"><h2><span class="n">2</span>彈跳：按一下，晶片看到很多下</h2>
+<canvas id="c3" width="1040" height="260"></canvas>
+<div class="row"><div class="col"><label>去彈跳要「連續幾次一樣」：<b id="nv">4</b> 次 × 5 ms = <b id="tv">20</b> ms</label><input type="range" min="1" max="8" value="4" id="ns" oninput="draw3()"></div>
+<div class="col"><button class="btn" onclick="newB()">換一次按鍵（隨機彈跳）</button> <span id="res" class="big"></span></div></div>
+<p class="m">上：腳位原始電位（每 5 ms 讀一次的點＝黃點）；下：去彈跳後。原始的每個下降邊緣如果都算「按下」，LED 會亂切。</p>
+<h3>key.c：每 5 ms 跑一次，跟 PLC 輸入濾波一樣</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">Key_Scan5ms</span>(<span class="k">void</span>)
+{
+  <span class="k">for</span> (<span class="k">int</span> i = 0; i &lt; (<span class="k">int</span>)KEY_COUNT; i++)
+  {
+    <span class="k">bool</span> now = read_raw((KeyId)i);
+
+    <span class="k">if</span> (now == raw_last[i])
+    {
+      <span class="k">if</span> (same_cnt[i] &lt; STABLE_COUNT)
+      {
+        same_cnt[i]++;
+      }
+    }
+    <span class="k">else</span>
+    {
+      same_cnt[i] = 0;               <span class="c">/* 一跳就重算 */</span>
+    }
+    raw_last[i] = now;
+
+    <span class="k">if</span> ((same_cnt[i] &gt;= STABLE_COUNT) &amp;&amp; (now != stable[i]))
+    {
+      stable[i] = now;               <span class="c">/* 穩定了才更新 */</span>
+      <span class="k">if</span> (now)
+      {
+        press_flag[i] = <span class="k">true</span>;        <span class="c">/* 0 → 1 的瞬間：剛按下 */</span>
+      }
+    }
+
+    <span class="k">if</span> (stable[i])
+    {
+      held_ms[i] += 5U;
+    }
+    <span class="k">else</span>
+    {
+      held_ms[i] = 0U;
+    }
+  }
+}</pre></section>
+
+<section id="edge"><h2><span class="n">3</span>抓「剛按下」：上升沿只亮一個掃描</h2>
+<div class="row"><div class="col"><canvas id="c4" width="520" height="180"></canvas></div><div class="col">
+<div class="card">穩定值從 0 變 1 的那一刻，把 <span class="mono y">press_flag</span> 設 1。<br>主程式 <span class="mono">Key_TakePress()</span> 讀到一次就清掉 → 按一下只動作一次。<br><br>按住時間 <span class="mono">Key_HeldMs()</span> 每 5 ms 加 5 → 長按判斷。</div></div></div></section>
+
+<section id="reg"><h2><span class="n">4</span>自己讀暫存器：IDR</h2>
+<h3>my_gpio.c：讀 GPIOA->IDR 第 0 位元</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> <span class="f">MyGpio_K1Down</span>(<span class="k">void</span>)
+{
+  <span class="c">/* 4. K1 接 PA0：板上 R41 10k 上拉，按下接地 → 讀到 0 就是按下 */</span>
+  <span class="k">if</span> ((GPIOA-&gt;IDR &amp; GPIO_IDR_IDR0) == 0U)
+  {
+    <span class="k">return</span> <span class="k">true</span>;
+  }
+  <span class="k">return</span> <span class="k">false</span>;
+}</pre>
+<div class="tip"><b>訣竅</b>：拿到新的輸入元件，先查 ① 原理圖有沒有上拉／下拉 ② 按下是接地還是接電源 ③ 接點會不會彈跳。這三個決定 CubeMX 怎麼設、程式怎麼判斷。用邏輯分析儀接 PA0 抓一次，就看得到你的按鍵彈跳多久。</div></section>
+<section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><ol class="steps"><li>腳位圖點 <b>PA0</b> → <span class="ui">GPIO_Input</span>，標籤 <b>K1</b></li><li>點 <b>PC13</b> → <span class="ui">GPIO_Input</span>，標籤 <b>K2</b></li><li><span class="ui">System Core</span> → <span class="ui">GPIO</span> → PA0、PC13 的 <span class="ui">GPIO Pull-up/Pull-down</span> 都選 <span class="ui">Pull-up <small>上拉</small></span></li><li><span class="ui">GENERATE CODE</span> → CubeIDE 按 F5，把 key.c/key.h 和新的 app.c 放進去</li></ol></section>
+<section id="code"><h2><span class="n">5</span>本課程式</h2><h3>app.c：K1 切 LED0、K2 切 LED1、K2 長按 1 秒全滅、LED2 顯示 K1 原始電位</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>#define SCAN_MS     5U
+#define LONG_MS  1000U
+
+<span class="k">static</span> <span class="k">uint32_t</span> t_scan = 0U;
+<span class="k">static</span> <span class="k">bool</span> led0 = <span class="k">false</span>;
+<span class="k">static</span> <span class="k">bool</span> led1 = <span class="k">false</span>;
+<span class="k">static</span> <span class="k">bool</span> long_done = <span class="k">false</span>;
+
+<span class="k">void</span> <span class="f">App_Init</span>(<span class="k">void</span>)
+{
+  <span class="f">MyGpio_Led2Init</span>();
+  <span class="f">Led_Set</span>(LED_0, <span class="k">false</span>);
+  <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+  <span class="f">MyGpio_Led2</span>(<span class="k">false</span>);
+}
+
+<span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="c">/* 每 5 ms 掃一次按鍵：現在時間 − 上次時間 ≥ 5 */</span>
+  <span class="k">if</span> ((<span class="f">HAL_GetTick</span>() - t_scan) &gt;= SCAN_MS)
+  {
+    t_scan = <span class="f">HAL_GetTick</span>();
+    <span class="f">Key_Scan5ms</span>();
+  }
+
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K1))
+  {
+    led0 = !led0;
+    <span class="f">Led_Set</span>(LED_0, led0);
+  }
+
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K2))
+  {
+    led1 = !led1;
+    <span class="f">Led_Set</span>(LED_1, led1);
+  }
+
+  <span class="c">/* 長按：按住超過 1 秒只做一次，放開才能再觸發 */</span>
+  <span class="k">if</span> (<span class="f">Key_HeldMs</span>(KEY_K2) &gt;= LONG_MS)
+  {
+    <span class="k">if</span> (!long_done)
+    {
+      long_done = <span class="k">true</span>;
+      led0 = <span class="k">false</span>;
+      led1 = <span class="k">false</span>;
+      <span class="f">Led_Set</span>(LED_0, <span class="k">false</span>);
+      <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+    }
+  }
+  <span class="k">else</span>
+  {
+    long_done = <span class="k">false</span>;
+  }
+
+  <span class="f">MyGpio_Led2</span>(<span class="f">MyGpio_K1Down</span>());     <span class="c">/* 原始電位，沒去彈跳 */</span>
+}
+
+<span class="k">void</span> <span class="f">App_Tick1ms</span>(<span class="k">void</span>)
+{
+}</pre></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">K1 按一下 LED0 切換一次，不會一次跳兩下</label></li><li><label><input type="checkbox">K2 按一下 LED1 切換；按住 1 秒 LED0、LED1 全滅</label></li><li><label><input type="checkbox">LED2 跟著 K1 按住就亮（原始電位）</label></li><li><label><input type="checkbox">把 STABLE_COUNT 改成 1 再試：偶爾一按切兩下（彈跳）</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>輸入模式（浮空、上拉、下拉）</td><td>RM0008 Rev21</td><td>§9.1.7 p.163、Table 20 p.161</td></tr><tr><td>GPIOx_IDR</td><td>RM0008</td><td>§9.2.3 p.172</td></tr><tr><td>K1 R41 上拉、K2 無上拉</td><td>白羊座原理圖 V1.2</td><td>PA0、PC13 按鍵區</td></tr><tr><td>模擬測試：9 ms 彈跳只切換一次</td><td>本課 模擬測試 結果_L2.txt</td><td>6 項全過</td></tr></table></section>
+<script>
+let k=0,kt=0;function kp(v){k=v;kt=performance.now();$('kb').classList.toggle('on',v==1)}
+function draw2(){const [g,W,H]=cx('c2');ln(g,[[60,20],[60,60]],'#ff5a4e',3);txt(g,'3V3',70,30,'#ff5a4e');g.strokeStyle='#e9ecef';g.strokeRect(50,60,20,50);txt(g,'10kΩ',80,90,'#9aa5ae');
+ ln(g,[[60,110],[60,150],[260,150]],'#e9ecef',3);g.fillStyle='#2f3b46';g.fillRect(260,110,200,90);txt(g,'PA0 讀到',280,145,'#9aa5ae',16);txt(g,k?'0':'1',400,165,k?'#4cc27a':'#ffd84a',40);
+ ln(g,[[150,150],[150,180]],'#e9ecef',3);const ang=k?0:-0.5;ln(g,[[150,180],[150+40*Math.sin(-ang),180+40*Math.cos(ang)]],'#ffd84a',4);ln(g,[[150,225],[150,245]],'#e9ecef',3);txt(g,'K1',170,210,'#ffd84a',15);txt(g,'地',160,250,'#7fd0ff');
+ if(k){g.fillStyle='#7fd0ff';const p=((performance.now()/8)%60);for(let i=0;i<4;i++){const y=60+((p+i*45)%185);g.beginPath();g.arc(y<150?60:150, y<150?y:Math.min(y,240),4,0,7);g.fill()}}
+ requestAnimationFrame(draw2)}draw2();
+let B=[];function newB(){B=[];let t=0;let v=1;const n=4+Math.floor(Math.random()*6);for(let i=0;i<n;i++){const d=0.3+Math.random()*1.6;B.push([t,v]);t+=d;v^=1}B.push([t,0]);draw3()}
+function rawAt(t){const s=10;if(t<s)return 1;if(t>s+100)return 1;const tt=t-s;if(tt>70){const r=tt-70;if(r<6)return (Math.floor(r*1.7)%2)?1:0;return 1}let v=1;for(const [a,b] of B){if(tt>=a)v=b}return v}
+function draw3(){const [g,W,H]=cx('c3');const n=+$('ns').value;$('nv').textContent=n;$('tv').textContent=n*5;const X=t=>20+t*8.5;
+ txt(g,'原始',4,20,'#9aa5ae');txt(g,'去彈跳後',4,170,'#9aa5ae');let prev=null;g.strokeStyle='#ff5a4e';g.lineWidth=2;g.beginPath();
+ let edges=0,lastv=1;for(let t=0;t<120;t+=0.05){const v=rawAt(t);const y=v?40:100;if(prev===null)g.moveTo(X(t),y);else{if(v!=lastv){g.lineTo(X(t),prev);if(v==0)edges++}g.lineTo(X(t),y)}prev=y;lastv=v}g.stroke();
+ let same=0,last=1,st=1,ev=0;const pts=[];for(let t=0;t<120;t+=5){const v=rawAt(t);g.fillStyle='#ffd84a';g.beginPath();g.arc(X(t),v?40:100,3,0,7);g.fill();if(v==last){if(same<n)same++}else same=0;last=v;if(same>=n&&v!=st){st=v;if(v==0)ev++}pts.push([t,st])}
+ g.strokeStyle='#4cc27a';g.lineWidth=3;g.beginPath();pts.forEach((p,i)=>{const y=p[1]?190:240;if(i==0)g.moveTo(X(p[0]),y);else{g.lineTo(X(p[0]),pts[i-1][1]?190:240);g.lineTo(X(p[0]),y)}});g.stroke();
+ $('res').innerHTML='原始下降邊緣 <span class="bad">'+edges+'</span> 次 → 去彈跳後按下 <span class="ok">'+ev+'</span> 次'}
+newB();
+function draw4(){const [g,W,H]=cx('c4');txt(g,'穩定值',4,40,'#9aa5ae');txt(g,'press_flag',4,120,'#9aa5ae');ln(g,[[90,60],[200,60],[200,20],[480,20]],'#4cc27a',3);ln(g,[[90,140],[200,140],[200,100],[240,100],[240,140],[480,140]],'#ffd84a',3);txt(g,'一個掃描',205,95,'#ffd84a',12);txt(g,'TakePress 讀到後清掉',250,125,'#9aa5ae',12)}draw4();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

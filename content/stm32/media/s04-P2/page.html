@@ -1,0 +1,687 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>專案 2　乙太網閘道器：RS485 現場設備 → PLC／HMI／手機看板</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+
+.pk{display:flex;flex-wrap:wrap;gap:3px;font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.pk span{padding:4px 5px;border-radius:4px;font-size:14px;cursor:pointer;color:#111;min-width:26px;text-align:center}
+.pk span small{display:block;font-size:10px;color:#222;line-height:11px}
+.f1{background:#7fd0ff}.f2{background:#ffd84a}.f3{background:#4cc27a}.f4{background:#ffa94d}.f5{background:#e39be0}.f6{background:#ff8a80}.f7{background:#b0bec5}
+select,input[type=text],input[type=number],textarea{background:#0d1012;color:#e9ecef;border:1px solid #4b5a68;border-radius:6px;padding:5px 8px;font-size:15px}
+textarea{width:100%;font-family:monospace}
+.kv td:first-child{white-space:nowrap;color:var(--y)}
+
+.lane{font-size:13px} .st0{color:#9aa5ae} .flag{display:inline-block;padding:2px 8px;border-radius:5px;margin:2px;background:#2f3b46} .flag.on{background:#ffd84a;color:#111}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+
+function hx(a){return a.map(b=>b.toString(16).toUpperCase().padStart(2,'0')).join(' ')}
+function pk(id,fields){const el=$(id);el.innerHTML='';fields.forEach(f=>{f[0].forEach((b,i)=>{const s=document.createElement('span');s.className=f[1];s.innerHTML=b.toString(16).toUpperCase().padStart(2,'0')+(i==0?'<small>'+f[2]+'</small>':'<small>&nbsp;</small>');s.title=f[3]||f[2];s.onclick=()=>{const t=$(id+'_t');if(t)t.textContent=f[2]+'：'+(f[3]||'')};el.appendChild(s)})})}
+function crc16(a){let c=0xFFFF;a.forEach(b=>{c^=b;for(let i=0;i<8;i++)c=(c&1)?(c>>1)^0xA001:c>>1});return [c&255,c>>8]}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 大型專案 · NUCLEO-H563ZI＋RS485＋乙太網 · 專案 2</div><h1>專案 2　乙太網閘道器：RS485 現場設備 → PLC／HMI／手機看板</h1><div class="goal"><span>做出：H563ZI 當 Modbus RTU 主站輪詢 RS485 設備（預設＝專案 1 編碼器模擬器），往上同時給 Modbus TCP 502、MQTT 每站一則 JSON、網頁狀態頁（可改輪詢表），選用 SLMP 寫 FX5U D 區</span><span>學會：RTU 主站封包與錯誤處理、硬體 DE＋接收逾時、輪詢排程、映射表、透傳寫交握、ThreadX 執行緒分工＋互斥鎖＋看門狗</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#arch">架構</a><a href="#flow">資料流</a><a href="#thr">執行緒</a><a href="#pkt">封包</a><a href="#map">映射表</a><a href="#err">錯誤處理</a><a href="#bus">匯流排</a><a href="#diy">自己寫</a><a href="#wire">接線</a><a href="#mx">CubeMX</a><a href="#burn">燒錄</a><a href="#test">測試</a><a href="#pass">過關</a><a href="#ext">擴充</a><a href="#as">假設</a><a href="#ref">出處</a></div></nav><main>
+<section id="v"><h2><span class="n">▶</span>2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="arch"><h2><span class="n">1</span>系統架構：現場一條 RS485，上面四種人要資料</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="ca" width="760" height="380"></canvas>
+<div><button class="btn on" onclick="af(0,this)">① 輪詢</button> <button class="btn" onclick="af(1,this)">② TCP 讀</button> <button class="btn" onclick="af(2,this)">③ TCP 寫（透傳）</button> <button class="btn" onclick="af(3,this)">④ MQTT</button> <button class="btn" onclick="af(4,this)">⑤ 網頁</button> <button class="btn" onclick="af(5,this)">⑥ SLMP</button></div></div>
+<div class="col"><div class="card" id="ad"></div>
+<div class="tip">PLC 對照：這台就是一個「<b>通訊閘道器／遠端 I/O 主站</b>」。輪詢表 = 閘道器的參數表（站號、功能碼、位址、點數、週期），快取 = 映像區（像遠端 I/O 的 RX/RWr），上位只讀映像區，不直接碰現場線。</div></div></div></section><section id="flow"><h2><span class="n">2</span>資料流：讀走快取、寫走交握格</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="cf2" width="760" height="300"></canvas>
+<div><button class="btn" onclick="fs(-1)">◀</button> <button class="btn" onclick="fs(1)">下一步 ▶</button> <span id="fsn" class="big"></span></div></div>
+<div class="col"><div class="card" id="fsd"></div><div>交握格：<span class="flag" id="q0">FREE</span><span class="flag" id="q1">REQ 要求</span><span class="flag" id="q2">BUSY 送出中</span><span class="flag" id="q3">DONE 完成</span></div>
+<div class="tip">跟 PLC 的通訊指令一樣是「要求旗標 → 完成旗標 → 結果」。TCP 執行緒<b>等的時候不拿鎖</b>，只在看格子的瞬間鎖一下 —— 不然 RTU 執行緒拿不到鎖，永遠寫不完（死結）。</div></div></div></section><section id="thr"><h2><span class="n">3</span>執行緒分工（ThreadX）＋互斥鎖＋看門狗</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="ct" width="760" height="300"></canvas><label><input type="checkbox" id="stuck" onchange="tstart=performance.now()"> 模擬 RTU 執行緒卡死（看看門狗怎麼反應）</label></div>
+<div class="col"><table><tr><th>執行緒</th><th>優先</th><th>做什麼</th></tr>
+<tr><td>RTU 主站</td><td>8</td><td>一次一件：寫入優先、再挑最逾期的列；等回答時睡在號誌上（不吃 CPU）</td></tr>
+<tr><td>監督</td><td>9</td><td>每 100 ms：燈號、秒數、B1 長按 3 秒回出廠表、<b>全員報到才餵狗</b></td></tr>
+<tr><td>Modbus TCP</td><td>12</td><td>埠 502，一次 1 個主站；讀查快取、寫交握格</td></tr>
+<tr><td>MQTT</td><td>13</td><td>每 1 秒發 gw＋每站一則；斷線 3 秒重連</td></tr>
+<tr><td>SLMP</td><td>14</td><td>（選用）每 500 ms 寫 FX5U D 區</td></tr>
+<tr><td>網頁</td><td>4</td><td>NetX Web 伺服器自己的執行緒（官方預設）</td></tr></table>
+<div class="tip">數字小＝優先。RTU 最優先，因為它<b>大部分時間在睡</b>（等 RS485），醒來只要幾十 µs 處理；不會餓死別人。資料表 g_gw 一把互斥鎖，<span class="mono">TX_INHERIT</span> 優先權繼承：低優先的 SLMP 拿著鎖時，RTU 來要鎖，SLMP 暫時升到 8 趕快做完（避免優先權反轉）。</div></div></div></section><section id="pkt"><h2><span class="n">4</span>各介面封包一格一格看（實際位元組）</h2>
+<div class="row"><div class="col" style="flex:2"><select id="psel" onchange="ps()"></select>
+<div class="pk" id="pb" style="margin-top:10px"></div><p class="m" id="pb_t">點一個位元組看說明</p></div>
+<div class="col"><div class="card" id="pd"></div></div></div>
+<h3>自己算 CRC（CRC-16/MODBUS，跟第 02 課同一個演算法）</h3>
+<label>前面的位元組（十六進位，空白隔開）<input type="text" id="ci" value="01 03 00 00 00 11" style="width:320px" oninput="cc()"></label> → <span class="big mono" id="co"></span>
+<p class="m">CRC 放進封包時<b>低位元組在前</b>：01 03 00 00 00 11 → 尾巴 85 C6。</p></section><section id="map"><h2><span class="n">5</span>映射表：上位看到的 4x 位址 ↔ 現場哪一站哪個位址</h2>
+<div class="row"><div class="col"><table id="mt"></table></div>
+<div class="col"><label>輸入 Modbus TCP 位址（4xxxx）<input type="number" id="ma" value="40101" min="40001" max="41000" oninput="mc()"></label><div class="card" id="mo"></div>
+<div class="tip"><b>規則只有一條</b>：第 k 列的資料放在 <span class="mono">40001 + k×100</span> 起，偏移 = 從站位址 − 該列起始位址。<br>例：列 2 讀站 1 的 30～39 → 40201 = 從站 30（SPEED_RPM）、40202 = 從站 31（PPR）。<br>
+只有 <b>03 列</b>可以寫（寫了就透傳到從站，1 個用 06、多個用 10，一次最多 16 個）；01/02/04 列和 40901 起的狀態區唯讀。</div></div></div>
+<h3>40901 起：閘道器狀態區（唯讀，PLC/HMI 拿來判斷通訊好壞）</h3>
+<table><tr><th>位址</th><th>內容</th></tr><tr><td class="mono">40901</td><td>線上旗標：bit k = 第 k 列線上</td></tr><tr><td class="mono">40902</td><td>離線旗標：bit k = 第 k 列離線（連續失敗 ≥ 設定次數）</td></tr>
+<tr><td class="mono">40903 / 40904</td><td>開機秒數 / RS485 總問次數（低 16 位）</td></tr><tr><td class="mono">40905 / 40906</td><td>透傳寫 成功 / 失敗 次數</td></tr>
+<tr><td class="mono">40911 + k×10 起</td><td>第 k 列：+0 狀態（0 停用 1 等待 2 線上 3 離線）+1 成功 +2 逾時 +3 CRC +4 例外 +5 最後例外碼 +6 來回 ms +7 連續失敗 +8 錯框</td></tr></table></section><section id="err"><h2><span class="n">6</span>錯誤處理：逾時、CRC、例外，連 3 次才算離線</h2>
+<div class="row"><div class="col" style="flex:2"><canvas id="ce" width="760" height="260"></canvas>
+<div><button class="btn" onclick="ev('ok')">回答正常</button> <button class="btn" onclick="ev('to')">逾時（不回）</button> <button class="btn" onclick="ev('crc')">CRC 錯</button> <button class="btn" onclick="ev('ex')">例外 83 02</button> <button class="btn" onclick="ev('reset')">重來</button></div></div>
+<div class="col"><table><tr><th>結果</th><th>怎麼判斷</th><th>通常是</th></tr>
+<tr><td class="y">逾時</td><td>送完 + 200 ms 一個字都沒收到</td><td>A/B 接反、站號錯、鮑率/同位不同、從站沒電</td></tr>
+<tr><td class="y">CRC 錯</td><td>收到了但 CRC 對不上；或 UART 報同位/框架錯</td><td>干擾、沒終端電阻、沒共地、線太長</td></tr>
+<tr><td class="y">例外</td><td>功能碼 +0x80，後面 1 個例外碼</td><td>01 功能碼不支援、02 位址不存在/唯讀、03 值不合/運轉中不能改</td></tr>
+<tr><td class="y">錯框</td><td>CRC 對，但站號/功能碼/長度對不上</td><td>兩台同站號、收到自己的回音（RE 沒接 DE）</td></tr></table>
+<div class="tip">一次失敗不代表斷線（干擾一下很常見）→ <b>連續 3 次</b>才標離線（網頁設定 1～10）。離線的列<b>最快 1 秒問一次</b>：一台掛掉時每問一次都要等 200 ms 逾時，不放慢就會把別站的更新拖慢。</div></div></div></section><section id="bus"><h2><span class="n">7</span>訣竅：先算匯流排忙不忙</h2>
+<div class="row"><div class="col"><label>鮑率 <select id="bb" onchange="bl()"><option>9600</option><option>19200</option><option>38400</option><option>115200</option></select></label>
+<label>　列 0 週期 <input type="range" id="bp" min="50" max="1000" step="50" value="200" oninput="bl()"> <b id="bpv"></b> ms</label><table id="bt"></table><p class="big" id="bs"></p></div>
+<div class="col"><div class="card">一問一答時間 ≈ (問的位元組 + 答的位元組) × 11 位元 ÷ 鮑率 + 從站反應時間（這裡抓 5 ms）。<br>9600 bps 一個字 = 11 位元 = <b>1.15 ms</b>；3.5 字元靜音 = <b>4.0 ms</b>（硬體 RTO 設 39 位元）。</div>
+<div class="tip">超過 70% 就該：拉長不重要的列的週期、把位址連續的合成一列（一次讀 17 個比分 3 次讀快很多）、或提高鮑率（從站也要一起改）。</div></div></div></section><section id="diy"><h2><span class="n">8</span>自己寫一個 RTU 主站：步驟與訣竅</h2>
+<div class="row"><div class="col"><ol class="steps">
+<li><b>先寫「純 C 的封包」</b>（mb_rtu_master.c）：組問句、拆回答、CRC。拆回答順序固定：<b>CRC → 站號 → 例外 → 功能碼 → 長度 → 取值</b>。電腦上就能測。</li>
+<li><b>再寫「一問一答」</b>（rs485_port.c）：先開收、再送；等號誌；逾時就停。H563 的 USART 有<b>硬體 DE</b>（送資料自動拉 PD4）和<b>接收逾時 RTO</b>（安靜 39 位元 = 一包結束），程式短很多。</li>
+<li><b>排程</b>（gw_table.c）：每列有自己的「下次時間」，挑最逾期的；寫入永遠插隊。時間比較用<b>減法</b>：<span class="mono">(int32_t)(now − next) ≥ 0</span>，49 天計時器繞回也不會錯。</li>
+<li><b>結果分類＋計數</b>：逾時/CRC/例外/錯框各一個計數器，網頁和 40911 起都看得到 —— 現場除錯靠它。</li>
+<li><b>上位只讀快取</b>：TCP/MQTT/網頁/SLMP 都只碰 g_gw，加一種上位介面不影響 RS485 時序。</li></ol></div>
+<div class="col"><div class="warn">新手最常踩：<br>① <b>8E1 的字長要選 9 Bits</b>（STM32 的字長含同位位元）→ 選 8 Bits 會變成 7 資料位元，全部 CRC 錯。<br>② MAX3485 的 <b>RE 和 DE 要短接</b>一起給 PD4：RE 接地的話會收到自己送的回音（錯框）。<br>③ A/B 接反 = 全部逾時；先對調試試。<br>④ 一條線上<b>只能有一個主站</b>：Modbus Poll 和閘道器不要同時接在同一條 RS485。<br>⑤ 從站反應很慢（變頻器常 50 ms 以上）→ 網頁把逾時加大。</div></div></div>
+<h3>gw_rtu.c：RTU 主站一步（鎖 → 不鎖送收 → 鎖）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">bool</span> GwRtu_Step(Gw *g, <span class="k">const</span> GwRtuIo *io)
+{
+  GwJob job;
+  <span class="k">uint16_t</span> n;
+  <span class="k">uint32_t</span> timeout;
+  <span class="k">uint32_t</span> t0;
+  <span class="k">uint32_t</span> rtt;
+  <span class="k">int</span> got;
+  MbmStatus st;
+  <span class="k">uint8_t</span> ex = 0U;
+
+  <span class="c">/* ① 鎖著：挑工作、組封包、記下逾時（設定可能被網頁改，所以每次都拿最新的） */</span>
+  io-&gt;lock();
+  <span class="k">if</span> (!Gw_NextJob(g, io-&gt;now_ms(), &amp;job))
+  {
+    io-&gt;unlock();
+    <span class="k">return</span> <span class="k">false</span>;
+  }
+  n = Gw_BuildJob(g, &amp;job, s_tx, <span class="k">sizeof</span>(s_tx));
+  timeout = g-&gt;cfg.timeout_ms;
+  io-&gt;unlock();
+
+  <span class="c">/* ② 不鎖：送出去、等回答（RS485 慢，這段可能 20～2000 ms，鎖著別人就卡住了） */</span>
+  t0 = io-&gt;now_ms();
+  <span class="k">if</span> (n == 0U)
+  {
+    got = GW_XFER_OVERFLOW;                        <span class="c">/* 參數不合組不出來：當錯框 */</span>
+  }
+  <span class="k">else</span>
+  {
+    got = io-&gt;xfer(s_tx, n, s_rx, <span class="k">sizeof</span>(s_rx), timeout);
+  }
+  rtt = io-&gt;now_ms() - t0;
+
+  <span class="c">/* ③ 拆包 */</span>
+  <span class="k">if</span> (got == GW_XFER_TIMEOUT)
+  {
+    st = MBM_TIMEOUT;
+  }
+  <span class="k">else</span> <span class="k">if</span> (got == GW_XFER_LINE)
+  {
+    st = MBM_CRC;
+  }
+  <span class="k">else</span> <span class="k">if</span> (got &lt; 0)
+  {
+    st = MBM_BAD_FRAME;
+  }
+  <span class="k">else</span>
+  {
+    st = Mbm_Parse(s_tx, s_rx, (<span class="k">uint16_t</span>)got, s_vals, GW_ROW_WORDS, &amp;ex);
+  }
+
+  <span class="c">/* ④ 鎖著：把結果寫回資料表 */</span>
+  io-&gt;lock();
+  Gw_JobDone(g, &amp;job, st, ex, s_vals, io-&gt;now_ms(), (<span class="k">uint16_t</span>)((rtt &gt; 0xFFFFU) ? 0xFFFFU : rtt));
+  io-&gt;unlock();
+  <span class="k">return</span> <span class="k">true</span>;
+}</pre>
+<h3>rs485_port.c：一問一答（中斷 + 號誌）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">int</span> Rs485_Transfer(<span class="k">const</span> <span class="k">uint8_t</span> *tx, <span class="k">uint16_t</span> n, <span class="k">uint8_t</span> *rx, <span class="k">uint16_t</span> max, <span class="k">uint32_t</span> timeout_ms)
+{
+  <span class="k">uint32_t</span> wait_ms;
+  ULONG ticks;
+
+  <span class="c">/* ① 收拾上一次：停收、清旗標、號誌歸零 */</span>
+  (<span class="k">void</span>)<span class="f">HAL_UART_AbortReceive</span>(s_h);
+  __HAL_UART_CLEAR_FLAG(s_h, UART_CLEAR_OREF | UART_CLEAR_FEF | UART_CLEAR_PEF | UART_CLEAR_NEF | UART_CLEAR_RTOF);
+  <span class="k">while</span> (<span class="f">tx_semaphore_get</span>(&amp;s_done, TX_NO_WAIT) == TX_SUCCESS)
+  {
+  }
+  s_end = END_NONE;
+  s_got = 0U;
+  s_line_err = 0U;
+  s_rx = rx;
+  s_max = max;
+
+  <span class="c">/* ② 先開收、再送（DE 拉高時 MAX3485 的 RE 也高 → RO 浮接，PD6 有上拉，不會收到自己） */</span>
+  <span class="k">if</span> (<span class="f">HAL_UART_Receive_IT</span>(s_h, rx, max) != <span class="f">HAL_OK</span>)
+  {
+    <span class="k">return</span> GW_XFER_OVERFLOW;
+  }
+  <span class="k">if</span> (<span class="f">HAL_UART_Transmit_IT</span>(s_h, (<span class="k">uint8_t</span> *)tx, n) != <span class="f">HAL_OK</span>)
+  {
+    (<span class="k">void</span>)<span class="f">HAL_UART_AbortReceive</span>(s_h);
+    <span class="k">return</span> GW_XFER_TIMEOUT;
+  }
+
+  <span class="c">/* ③ 等：送的時間＋逾時（9600 bps 送 8 位元組 ≈ 9.2 ms） */</span>
+  wait_ms = Mbm_TxTimeMs(n, RS485_BAUD, RS485_BITS_PER_CHAR) + timeout_ms;
+  ticks = (ULONG)((wait_ms * TX_TIMER_TICKS_PER_SECOND + 999U) / 1000U);
+  <span class="k">if</span> (<span class="f">tx_semaphore_get</span>(&amp;s_done, ticks) != TX_SUCCESS)
+  {
+    (<span class="k">void</span>)<span class="f">HAL_UART_Abort</span>(s_h);                  <span class="c">/* 時間到：收送都停 */</span>
+    <span class="k">return</span> GW_XFER_TIMEOUT;
+  }
+  <span class="k">if</span> (s_line_err != 0U)
+  {
+    s_line_total++;
+    <span class="k">return</span> GW_XFER_LINE;
+  }
+  <span class="k">if</span> (s_end != END_FRAME)
+  {
+    <span class="k">return</span> GW_XFER_OVERFLOW;
+  }
+  <span class="k">return</span> (<span class="k">int</span>)s_got;
+}</pre>
+<h3>mb_rtu_master.c：拆回答</h3><pre><button class="copy" onclick="copyCode(this)">複製</button>MbmStatus Mbm_Parse(<span class="k">const</span> <span class="k">uint8_t</span> *req, <span class="k">const</span> <span class="k">uint8_t</span> *rsp, <span class="k">uint16_t</span> len, <span class="k">uint16_t</span> *vals, <span class="k">uint16_t</span> vmax, <span class="k">uint8_t</span> *ex_code)
+{
+  <span class="k">uint8_t</span> fc = req[1];
+  <span class="k">uint16_t</span> qty = get16(&amp;req[4]);
+  <span class="k">uint16_t</span> crc_calc;
+  <span class="k">uint16_t</span> crc_got;
+  <span class="k">uint16_t</span> bytes;
+  <span class="k">uint16_t</span> i;
+
+  *ex_code = 0U;
+  <span class="k">if</span> (len == 0U)
+  {
+    <span class="k">return</span> MBM_TIMEOUT;
+  }
+  <span class="k">if</span> (len &lt; MIN_FRAME)
+  {
+    <span class="k">return</span> MBM_BAD_FRAME;                         <span class="c">/* 太短：雜訊 */</span>
+  }
+  crc_calc = Crc16_Modbus(rsp, (<span class="k">uint16_t</span>)(len - 2U));
+  crc_got = (<span class="k">uint16_t</span>)(rsp[len - 2U] | ((<span class="k">uint16_t</span>)rsp[len - 1U] &lt;&lt; 8));
+  <span class="k">if</span> (crc_calc != crc_got)
+  {
+    <span class="k">return</span> MBM_CRC;
+  }
+  <span class="k">if</span> (rsp[0] != req[0])
+  {
+    <span class="k">return</span> MBM_BAD_FRAME;                         <span class="c">/* 別站的回答 */</span>
+  }
+  <span class="k">if</span> (rsp[1] == (<span class="k">uint8_t</span>)(fc | MBM_EXCEPTION_BIT))
+  {
+    <span class="k">if</span> (len != RSP_EXCEPT_LEN)
+    {
+      <span class="k">return</span> MBM_BAD_FRAME;
+    }
+    *ex_code = rsp[2];
+    <span class="k">return</span> MBM_EXCEPTION;
+  }
+  <span class="k">if</span> (rsp[1] != fc)
+  {
+    <span class="k">return</span> MBM_BAD_FRAME;
+  }
+  <span class="c">/* 寫：06 回答 = 問句原樣；10 回答 = 位址＋數量 */</span>
+  <span class="k">if</span> ((fc == MBM_FC_WRITE_REG) || (fc == MBM_FC_WRITE_REGS))
+  {
+    <span class="k">if</span> (len != RSP_WRITE_LEN)
+    {
+      <span class="k">return</span> MBM_BAD_FRAME;
+    }
+    <span class="k">for</span> (i = 2U; i &lt; 6U; i++)
+    {
+      <span class="k">if</span> (rsp[i] != req[i])
+      {
+        <span class="k">return</span> MBM_BAD_FRAME;
+      }
+    }
+    <span class="k">return</span> MBM_OK;
+  }
+  <span class="c">/* 讀：第 3 個位元組 = 後面有幾個資料位元組 */</span>
+  bytes = (<span class="k">uint16_t</span>)(Mbm_ExpectLen(req) - 5U);
+  <span class="k">if</span> ((rsp[2] != bytes) || (len != (<span class="k">uint16_t</span>)(5U + bytes)))
+  {
+    <span class="k">return</span> MBM_BAD_FRAME;
+  }
+  <span class="k">if</span> (is_reg_fc(fc))
+  {
+    <span class="k">for</span> (i = 0U; (i &lt; qty) &amp;&amp; (i &lt; vmax); i++)
+    {
+      vals[i] = get16(&amp;rsp[3U + i * 2U]);
+    }
+    <span class="k">return</span> MBM_OK;
+  }
+  <span class="c">/* 位元：回答裡每 8 點 1 個位元組（最低位 = 第一點）→ 我們存成每 16 點 1 個字 */</span>
+  <span class="k">for</span> (i = 0U; (i &lt; (qty + BITS_PER_WORD - 1U) / BITS_PER_WORD) &amp;&amp; (i &lt; vmax); i++)
+  {
+    vals[i] = 0U;
+  }
+  <span class="k">for</span> (i = 0U; i &lt; qty; i++)
+  {
+    <span class="k">if</span> ((i / BITS_PER_WORD) &gt;= vmax)
+    {
+      <span class="k">break</span>;
+    }
+    <span class="k">if</span> ((rsp[3U + i / 8U] &amp; (1U &lt;&lt; (i % 8U))) != 0U)
+    {
+      vals[i / BITS_PER_WORD] = (<span class="k">uint16_t</span>)(vals[i / BITS_PER_WORD] | (1U &lt;&lt; (i % BITS_PER_WORD)));
+    }
+  }
+  <span class="k">return</span> MBM_OK;
+}</pre>
+<h3>gw_tcp_nx.c：透傳寫（交握格）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">uint8_t</span> pass_write(<span class="k">const</span> GwTcpWrite *w)
+{
+  <span class="k">int</span> slot;
+  <span class="k">uint8_t</span> state;
+  <span class="k">uint8_t</span> result = GW_EX_NO_RESPONSE;
+  <span class="k">uint32_t</span> waited = 0U;
+
+  s_lock();
+  slot = Gw_SubmitWrite(s_gw, w-&gt;row, w-&gt;off, w-&gt;vals, w-&gt;qty);
+  s_unlock();
+  <span class="k">if</span> (slot &lt; 0)
+  {
+    <span class="k">return</span> GW_EX_BUSY;
+  }
+  <span class="k">while</span> (waited &lt; GW_TCP_PASS_WAIT_MS)
+  {
+    <span class="f">tx_thread_sleep</span>(GW_TCP_PASS_POLL_MS * TX_TIMER_TICKS_PER_SECOND / 1000U);
+    waited += GW_TCP_PASS_POLL_MS;
+    s_lock();
+    state = Gw_WriteState(s_gw, slot, &amp;result);
+    <span class="k">if</span> (state == GW_WQ_DONE)
+    {
+      Gw_WriteRelease(s_gw, slot, <span class="k">true</span>);
+      s_unlock();
+      <span class="k">return</span> result;
+    }
+    s_unlock();
+  }
+  s_lock();
+  Gw_WriteRelease(s_gw, slot, <span class="k">false</span>);          <span class="c">/* 等太久：取消或讓 RTU 做完自己收 */</span>
+  s_unlock();
+  <span class="k">return</span> GW_EX_NO_RESPONSE;
+}</pre>
+<h3>main.c：USART2 = RS485 模式（CubeMX 產生）</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">static</span> <span class="k">void</span> MX_USART2_UART_Init(<span class="k">void</span>);
+<span class="k">static</span> <span class="k">void</span> MX_USART3_UART_Init(<span class="k">void</span>);
+
+<span class="k">int</span> main(<span class="k">void</span>)
+{
+  <span class="c">/* USER CODE BEGIN 1 */</span>
+  <span class="c">/* USER CODE END 1 */</span>
+
+  <span class="f">HAL_Init</span>();                       <span class="c">/* 重設周邊、Flash 介面，HAL 時基用 TIM6（SysTick 留給 ThreadX） */</span>
+
+  SystemClock_Config();             <span class="c">/* 250 MHz */</span>
+
+  MX_GPIO_Init();
+  MX_ICACHE_Init();
+  MX_ETH_Init();
+  MX_TIM2_Init();
+  MX_USART2_UART_Init();
+  MX_USART3_UART_Init();
+
+  <span class="c">/* USER CODE BEGIN 2 */</span>
+  printf(<span class="s">"\r\n=== H563 RS485 &lt;-&gt; Ethernet gateway 192.168.3.100 ===\r\n"</span>);
+  CpuLoad_Init(&amp;htim2);             <span class="c">/* TIM2 當 1 µs 碼錶（第 1 課），量 CPU 使用率 */</span>
+  <span class="c">/* USER CODE END 2 */</span>
+
+  MX_ThreadX_Init();                <span class="c">/* 交給 ThreadX，不會再回來 */</span>
+
+  <span class="c">/* USER CODE BEGIN WHILE */</span>
+  <span class="k">while</span> (1)
+  {
+    <span class="c">/* USER CODE END WHILE */</span>
+    <span class="c">/* USER CODE BEGIN 3 */</span>
+  }
+  <span class="c">/* USER CODE END 3 */</span>
+}
+
+<span class="c">/**</span>
+  * @brief 系統時脈：HSE 8 MHz（ST-LINK MCO，旁路數位）÷4 ×250 ÷2 = 250 MHz（同官方範例）
+  */
+<span class="k">void</span> SystemClock_Config(<span class="k">void</span>)
+{
+  RCC_OscInitTypeDef RCC_OscInitStruct = {0};
+  RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
+
+  __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE0);
+  <span class="k">while</span>(!__HAL_PWR_GET_FLAG(PWR_FLAG_VOSRDY)) {}
+
+  RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
+  RCC_OscInitStruct.HSEState = RCC_HSE_BYPASS_DIGITAL;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLL1_SOURCE_HSE;
+  RCC_OscInitStruct.PLL.PLLM = 4;
+  RCC_OscInitStruct.PLL.PLLN = 250;
+  RCC_OscInitStruct.PLL.PLLP = 2;
+  RCC_OscInitStruct.PLL.PLLQ = 2;
+  RCC_OscInitStruct.PLL.PLLR = 2;
+  RCC_OscInitStruct.PLL.PLLRGE = RCC_PLL1_VCIRANGE_1;
+  RCC_OscInitStruct.PLL.PLLVCOSEL = RCC_PLL1_VCORANGE_WIDE;
+  RCC_OscInitStruct.PLL.PLLFRACN = 0;
+  <span class="k">if</span> (<span class="f">HAL_RCC_OscConfig</span>(&amp;RCC_OscInitStruct) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+
+  RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
+                              |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2
+                              |RCC_CLOCKTYPE_PCLK3;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+  RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+  RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+  RCC_ClkInitStruct.APB3CLKDivider = RCC_HCLK_DIV1;
+  <span class="k">if</span> (<span class="f">HAL_RCC_ClockConfig</span>(&amp;RCC_ClkInitStruct, FLASH_LATENCY_5) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+
+  __HAL_FLASH_SET_PROGRAM_DELAY(FLASH_PROGRAMMING_DELAY_2);
+}
+
+<span class="k">static</span> <span class="k">void</span> MX_ICACHE_Init(<span class="k">void</span>)
+{
+  <span class="k">if</span> (<span class="f">HAL_ICACHE_Enable</span>() != <span class="f">HAL_OK</span>)        <span class="c">/* 指令快取：從 Flash 跑程式更快 */</span>
+  {
+    Error_Handler();
+  }
+}
+
+<span class="c">/**</span>
+  * @brief ETH：RMII 介面，MAC 位址，描述子位置，每格收緩衝 1536 位元組（同官方範例）
+  */
+<span class="k">static</span> <span class="k">void</span> MX_ETH_Init(<span class="k">void</span>)
+{
+  <span class="c">/* USER CODE BEGIN ETH_Init 0 */</span>
+  <span class="c">/* USER CODE END ETH_Init 0 */</span>
+
+   <span class="k">static</span> <span class="k">uint8_t</span> MACAddr[6];
+
+  <span class="c">/* USER CODE BEGIN ETH_Init 1 */</span>
+  <span class="c">/* USER CODE END ETH_Init 1 */</span>
+  heth.Instance = ETH;
+  MACAddr[0] = 0x00;
+  MACAddr[1] = 0x80;
+  MACAddr[2] = 0xE1;
+  MACAddr[3] = 0x00;
+  MACAddr[4] = 0x00;
+  MACAddr[5] = 0x00;
+  heth.Init.MACAddr = &amp;MACAddr[0];
+  heth.Init.MediaInterface = <span class="f">HAL_ETH_RMII_MODE</span>;
+  heth.Init.TxDesc = DMATxDscrTab;
+  heth.Init.RxDesc = DMARxDscrTab;
+  heth.Init.RxBuffLen = 1536;
+
+  <span class="c">/* USER CODE BEGIN MACADDRESS */</span>
+  <span class="c">/* 每塊板子 MAC 要不一樣：用晶片 96 位元唯一序號算後 3 位元組，第 1 位元組設「本地管理」位（02:...） */</span>
+  {
+    <span class="k">uint32_t</span> h = <span class="f">HAL_GetUIDw0</span>() ^ <span class="f">HAL_GetUIDw1</span>() ^ <span class="f">HAL_GetUIDw2</span>();   <span class="c">/* 同 03 第 3 課 NetLogic_MacFromUid */</span>
+    h ^= (h &gt;&gt; 16);
+    MACAddr[0] = 0x02U;                                              <span class="c">/* 本地管理、單播 */</span>
+    MACAddr[3] = (<span class="k">uint8_t</span>)(h &gt;&gt; 16);
+    MACAddr[4] = (<span class="k">uint8_t</span>)(h &gt;&gt; 8);
+    MACAddr[5] = (<span class="k">uint8_t</span>)h;
+  }
+  <span class="c">/* USER CODE END MACADDRESS */</span>
+
+  <span class="k">if</span> (<span class="f">HAL_ETH_Init</span>(&amp;heth) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  <span class="c">/* USER CODE BEGIN ETH_Init 2 */</span>
+  <span class="c">/* USER CODE END ETH_Init 2 */</span>
+}
+
+<span class="c">/**</span>
+  * @brief TIM2：32 位元自由計數器，250 MHz ÷ (249+1) = 1 MHz → 每 1 µs 加 1
+  */
+<span class="k">static</span> <span class="k">void</span> MX_TIM2_Init(<span class="k">void</span>)
+{
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 249;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 4294967295;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  <span class="k">if</span> (<span class="f">HAL_TIM_Base_Init</span>(&amp;htim2) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  <span class="k">if</span> (<span class="f">HAL_TIM_ConfigClockSource</span>(&amp;htim2, &amp;sClockSourceConfig) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  <span class="k">if</span> (<span class="f">HAL_TIMEx_MasterConfigSynchronization</span>(&amp;htim2, &amp;sMasterConfig) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+}
+
+<span class="c">/**</span>
+  * @brief USART2：RS485（CubeMX：Mode = Hardware Flow Control (RS485)），9600、8 資料＋偶同位、1 停止
+  *        STM32 的「字長」含同位位元 → 8 資料＋同位要選 9 Bits（Word Length = 9 Bits (including Parity)）
+  *        DE 腳 PD4 高 = 送；前後各留 16/16 位元（1 個位元時間）給 MAX3485 切換方向
+  */
+<span class="k">static</span> <span class="k">void</span> MX_USART2_UART_Init(<span class="k">void</span>)
+{
+  huart2.Instance = USART2;
+  huart2.Init.BaudRate = 9600;
+  huart2.Init.WordLength = UART_WORDLENGTH_9B;
+  huart2.Init.StopBits = UART_STOPBITS_1;
+  huart2.Init.Parity = UART_PARITY_EVEN;
+  huart2.Init.Mode = UART_MODE_TX_RX;
+  huart2.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+  huart2.Init.OverSampling = UART_OVERSAMPLING_16;
+  huart2.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
+  huart2.Init.ClockPrescaler = UART_PRESCALER_DIV1;
+  huart2.AdvancedInit.AdvFeatureInit = UART_ADVFEATURE_NO_INIT;
+  <span class="k">if</span> (<span class="f">HAL_RS485Ex_Init</span>(&amp;huart2, UART_DE_POLARITY_HIGH, 16, 16) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  <span class="k">if</span> (<span class="f">HAL_UARTEx_SetTxFifoThreshold</span>(&amp;huart2, UART_TXFIFO_THRESHOLD_1_8) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  <span class="k">if</span> (<span class="f">HAL_UARTEx_SetRxFifoThreshold</span>(&amp;huart2, UART_RXFIFO_THRESHOLD_1_8) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+  <span class="k">if</span> (<span class="f">HAL_UARTEx_DisableFifoMode</span>(&amp;huart2) != <span class="f">HAL_OK</span>)
+  {
+    Error_Handler();
+  }
+}</pre></section><section id="wire"><h2><span class="n">⌁</span>接線圖</h2>
+<svg viewBox="0 0 1000 400" width="1000" style="max-width:100%">
+<rect x="20" y="40" width="250" height="300" rx="10" fill="#e8e8e8"/><text x="145" y="70" text-anchor="middle" font-size="18" fill="#222">NUCLEO-H563ZI</text>
+<rect x="40" y="90" width="110" height="190" rx="4" fill="#333"/><text x="95" y="110" text-anchor="middle" font-size="13" fill="#ffd84a">CN9 / CN8</text>
+<text x="95" y="140" text-anchor="middle" font-size="13" fill="#e9ecef">CN9-4 PD6 RX</text><text x="95" y="170" text-anchor="middle" font-size="13" fill="#e9ecef">CN9-6 PD5 TX</text><text x="95" y="200" text-anchor="middle" font-size="13" fill="#e9ecef">CN9-8 PD4 DE</text>
+<text x="95" y="240" text-anchor="middle" font-size="13" fill="#ff8a80">CN8-7 3V3</text><text x="95" y="265" text-anchor="middle" font-size="13" fill="#b0bec5">CN9-12 GND</text>
+<rect x="175" y="285" width="80" height="45" fill="#888"/><text x="215" y="312" text-anchor="middle" font-size="13" fill="#222">RJ45 CN14</text>
+<rect x="390" y="90" width="200" height="210" rx="8" fill="#1e5bb5"/><text x="490" y="118" text-anchor="middle" font-size="16" fill="#fff">MAX3485 模組 3.3V</text>
+<text x="410" y="145" font-size="14" fill="#fff">RO</text><text x="410" y="175" font-size="14" fill="#fff">DI</text><text x="410" y="205" font-size="14" fill="#fff">DE ┐</text><text x="410" y="225" font-size="14" fill="#fff">RE ┘ 短接</text><text x="410" y="255" font-size="14" fill="#fff">VCC</text><text x="410" y="280" font-size="14" fill="#fff">GND</text>
+<text x="560" y="175" font-size="15" fill="#fff" text-anchor="end">A</text><text x="560" y="235" font-size="15" fill="#fff" text-anchor="end">B</text>
+<line x1="150" y1="136" x2="405" y2="141" stroke="#4cc27a" stroke-width="3"/><line x1="150" y1="166" x2="405" y2="171" stroke="#7fd0ff" stroke-width="3"/><line x1="150" y1="196" x2="405" y2="201" stroke="#ffa94d" stroke-width="3"/>
+<line x1="150" y1="236" x2="405" y2="251" stroke="#ff5a4e" stroke-width="3"/><line x1="150" y1="261" x2="405" y2="276" stroke="#888" stroke-width="3"/>
+<path d="M590 170 C 650 160, 650 190, 700 180 S 760 165, 790 175" stroke="#ffd84a" stroke-width="3" fill="none"/><path d="M590 230 C 650 240, 650 205, 700 215 S 760 235, 790 225" stroke="#e39be0" stroke-width="3" fill="none"/>
+<text x="690" y="150" text-anchor="middle" font-size="14" fill="#ffd84a">雙絞線（舊網路線拆一對）</text><line x1="590" y1="290" x2="790" y2="290" stroke="#888" stroke-width="2" stroke-dasharray="6 4"/><text x="690" y="310" text-anchor="middle" font-size="13" fill="#9aa5ae">GND 共地</text><text x="690" y="328" text-anchor="middle" font-size="12" fill="#9aa5ae">（兩塊插同一台電腦 USB 已共地）</text>
+<rect x="790" y="90" width="190" height="230" rx="8" fill="#c9302c"/><text x="885" y="118" text-anchor="middle" font-size="16" fill="#fff">白羊座（專案 1）</text><text x="885" y="140" text-anchor="middle" font-size="13" fill="#fff">SP3485 · J5 三組跳線插上</text>
+<text x="810" y="180" font-size="15" fill="#fff">U2 pin1 = A</text><text x="810" y="230" font-size="15" fill="#fff">U2 pin2 = B</text><text x="810" y="270" font-size="13" fill="#fff">板上 120Ω R9（固定）</text><text x="810" y="292" font-size="13" fill="#fff">站號 1 · 9600 8E1</text>
+<line x1="215" y1="330" x2="215" y2="385" stroke="#7fd0ff" stroke-width="4"/><text x="230" y="378" font-size="14" fill="#7fd0ff">網路線 → 交換器 → FX5U 192.168.3.250 / NAS 192.168.3.10 / 電腦</text></svg>
+<div class="row"><div class="col"><table><tr><th>NUCLEO</th><th>→</th><th>MAX3485 模組</th></tr><tr><td>CN9 pin6 PD5（USART2_TX）</td><td>→</td><td>DI</td></tr><tr><td>CN9 pin4 PD6（USART2_RX）</td><td>←</td><td>RO</td></tr>
+<tr><td>CN9 pin8 PD4（USART2_DE）</td><td>→</td><td>DE＋RE（麵包板上短接）</td></tr><tr><td>CN8 pin7 3V3</td><td>→</td><td>VCC（3.0～3.6 V）</td></tr><tr><td>CN9 pin12 GND</td><td>→</td><td>GND</td></tr></table></div>
+<div class="col"><div class="card"><b>要買的只有 1 樣</b>：MAX3485 TTL 轉 RS485 模組（<b>3.3V 供電</b>，引腳有 RO / RE / DE / DI 四支、A/B 螺絲端子）× <b>1</b>。<br>麵包板、杜邦線、網路線用你手邊的。<br>
+<span class="bad">不要買</span>：5V 的 MAX485 模組（RO 出 5V）、「自動收發」沒有 DE 腳的模組。</div>
+<div class="tip">終端電阻：線的兩頭各一個 120 Ω。白羊座 R9 固定有；MAX3485 模組板上若有 120 Ω（常標 R7「121」）就保留。桌上 1 公尺線，兩頭都有或只有一頭都能通。</div></div></div></section><section id="mx"><h2><span class="n">⚙</span>CubeMX 設定</h2><div class="tip">CubeMX 本身是英文介面，下面框起來的是畫面上的字。乙太網基礎（時脈、ETH、PHY、ThreadX/NetX Duo 怎麼長出來）在<b>第 3 課</b>講過，這裡只列和第 3 課不一樣的地方。中介軟體選項名稱若和你的 CubeMX 版本不同，以畫面為準（對照官方 Nx_UDP_Echo_Server.ioc）。</div><ol class="steps"><li><span class="ui">Board Selector</span> 選 <b>NUCLEO-H563ZI</b>，問要不要預設周邊選 <span class="ui">No</span>（自己開，比較清楚）；或直接從官方範例 <b>Nx_UDP_Echo_Server.ioc</b> 開始改（最穩，第 3 課就是這樣）</li><li><span class="ui">System Core</span> → <span class="ui">RCC</span> → <span class="ui">HSE</span> 選 <span class="ui">DIGITAL BYPASS Clock Source</span>（ST-LINK 給 8 MHz，UM3115 §10.1 p.20）；<span class="ui">Clock Configuration</span> HCLK 打 <b>250</b> MHz</li><li><span class="ui">System Core</span> → <span class="ui">ICACHE</span> 開；<span class="ui">SYS</span> → <span class="ui">Timebase Source</span> 選 <b>TIM6</b>（SysTick 留給 ThreadX）</li><li><span class="ui">Connectivity</span> → <span class="ui">ETH</span> → <span class="ui">Mode</span> 選 <span class="ui">RMII</span>；腳位自動是 PA1 PA2 PA7 PC1 PC4 PC5 PB15 PG11 PG13（UM3115 §11.7 p.24），<span class="ui">NVIC</span> 勾 <span class="ui">Ethernet global interrupt</span></li><li><span class="ui">Connectivity</span> → <span class="ui">USART3</span> <span class="ui">Asynchronous</span> 115200（PD8/PD9 = ST-LINK 虛擬 COM，UM3115 §11.5 p.22）</li><li>腳位：PB0 <span class="ui">GPIO_Output</span> 標籤 <b>LD1</b>、PF4 <b>LD2</b>、PG4 <b>LD3</b>；PC13 <span class="ui">GPIO_Input</span> 標籤 <b>B1</b>，<span class="ui">Pull-down</span></li><li><span class="ui">Middleware and Software Packs</span> → <span class="ui">X-CUBE-AZRTOS-H5</span>：勾 <span class="ui">ThreadX</span> <span class="ui">Core</span>、<span class="ui">NetX Duo</span> <span class="ui">NX Core</span>、<span class="ui">Network Interface</span> = <span class="ui">Ethernet Interface</span>、<span class="ui">Ethernet Phy Interface</span> = <span class="ui">LAN8742</span>（官方 .ioc：VP_NETXDUO_VS_*）</li><li><span class="ui">NetX Duo</span> 參數：<span class="ui">NX_APP_MEM_POOL_SIZE</span> <b>98304</b>（96 KB）、<span class="ui">NX_APP_PACKET_POOL_SIZE</span> <b>16</b>；IP 不勾 DHCP，<span class="ui">NX_APP_DEFAULT_IP_ADDRESS</span> 192.168.3.100、<span class="ui">NX_APP_DEFAULT_NET_MASK</span> 255.255.255.0</li><li><span class="ui">Connectivity</span> → <span class="ui">USART2</span> → <span class="ui">Mode</span> 選 <b><span class="ui">Asynchronous</span></b>，<span class="ui">Hardware Flow Control (RS485)</span> 打勾 → 腳位自動 <b>PD5 TX、PD6 RX、PD4 DE</b>（若出現在 PA1/PA2/PA3，點 PD4/PD5/PD6 改選 USART2_DE/TX/RX；PA1/PA2 是乙太網用的）</li><li>USART2 <span class="ui">Parameter Settings</span>：<span class="ui">Baud Rate</span> <b>9600</b>、<span class="ui">Word Length</span> <b>9 Bits (including Parity)</b>、<span class="ui">Parity</span> <b>Even</b>、<span class="ui">Stop Bits</span> 1；<span class="ui">Driver Enable Polarity</span> High、<span class="ui">Assertion Time</span> 16、<span class="ui">Deassertion Time</span> 16</li><li>USART2 <span class="ui">NVIC Settings</span> 勾 <span class="ui">USART2 global interrupt</span>（優先權 7，同 ETH）；<span class="ui">GPIO Settings</span> PD6 <span class="ui">Pull-up</span></li><li><span class="ui">NetX Duo</span> → <span class="ui">Addons</span> 勾 <span class="ui">MQTT Client</span>、<span class="ui">Web HTTP Server</span>（不勾 TLS/HTTPS）；nx_user.h 開 NX_WEB_HTTP_NO_FILEX（同 03 第 7 課）</li><li>看門狗 IWDG <b>不用</b>在 CubeMX 開：watchdog.c 直接寫暫存器（4 行），由監督執行緒啟動（開機太早啟動會在 ThreadX 起來前被重開）</li><li><span class="ui">Project Manager</span> → <span class="ui">Toolchain / IDE</span> <span class="ui">STM32CubeIDE</span> → <span class="ui">GENERATE CODE</span>；把 zip 裡的檔案蓋進專案（見 放進專案說明.txt）</li></ol></section><section id="burn"><h2><span class="n">⇩</span>燒錄＋看序列埠</h2><ol class="steps">
+<li>USB 接板子上的 ST-LINK 孔（STLINK-V3EC，UM3115 p.12），不用另外買燒錄器</li>
+<li>STM32CubeProgrammer 右上選 <span class="ui">ST-LINK</span> → <span class="ui">Connect</span> → <span class="ui">Erasing & Programming</span> 選 zip 最上層的 <b>.hex</b> → <span class="ui">Start Programming</span></li>
+<li>序列埠工具開 <b>STMicroelectronics STLink Virtual COM Port</b>，115200、8、N、1：開機會印 <span class="mono">IP 192.168.3.100 ready</span></li>
+<li>紅燈 LD3 常亮不閃 = 進了 Error_Handler（初始化失敗）→ 看序列埠最後一行</li></ol></section><section id="test"><h2><span class="n">9</span>測試步驟（照順序，一步過了才下一步）</h2><ol class="steps">
+<li><b>單獨測從站</b>：白羊座燒專案 1，電腦用 USB-RS485 或之前的方法確認站號 1、9600 8E1 會回（專案 1 網頁）</li>
+<li><b>燒閘道器</b>：STM32CubeProgrammer 選 <span class="ui">ST-LINK</span> → <span class="ui">Erasing & Programming</span> → zip 最上層 <b>專案2.hex</b> → <span class="ui">Start Programming</span>；序列埠（STLink Virtual COM 115200）看到 <span class="mono">RS485 gateway: USART2 9600 8E1</span></li>
+<li><b>只接 RS485、先不接網路</b>：綠燈 LD1 每 0.5 秒閃；<b>黃燈 LD2 亮 = 4 列都線上</b>；紅燈 LD3 亮 = 有列離線 → 回去查接線（A/B、DE/RE、8E1）</li>
+<li><b>接網路</b>：電腦設 192.168.3.20/24，<span class="mono">ping 192.168.3.100</span></li>
+<li><b>網頁</b>：瀏覽器開 <span class="mono">http://192.168.3.100/</span>，4 列都「線上」、成功次數一直加、最近值會跳（第 0 列第 13 個 = 專案 1 開機秒數）</li>
+<li><b>Modbus TCP 讀</b>：Modbus Poll（或 QModMaster）<span class="ui">Connection</span> → <span class="ui">Modbus TCP/IP</span> 192.168.3.100:502，<span class="ui">Read/Write Definition</span> 功能 03、位址 0、數量 17 → 跟專案 1 的狀態一樣</li>
+<li><b>透傳寫</b>：寫 40101 = 1（功能 06）→ 專案 1 開始轉、40005 轉速出現；寫 40101 = 2 停；寫 40201 = 300 → 轉速設定變 300</li>
+<li><b>故障</b>：拔掉 RS485 的 A 線 → 約 1 秒內 40902 bit0～3 = 1、紅燈亮、逾時計數增加；寫 40101 → 收到例外 0B；接回 → 自動恢復</li>
+<li><b>MQTT</b>：NAS 的 Mosquitto（03 第 6 課）開著，MQTT Explorer 訂閱 <span class="mono">h563-gw/#</span> → 看到 h563-gw/online、h563-gw/gw、<b>h563-gw/st1</b> 每秒一則</li>
+<li><b>改輪詢表</b>：網頁把第 0 列週期改 100 → 套用 → 上面出現「已套用」，成功次數變快；B1 按住 3 秒 → 回出廠表</li>
+<li>（選用）<b>SLMP</b>：FX5U 照 03 第 5 課開 SLMP 埠 5000（二進位），網頁勾「SLMP 寫 FX5U」→ GX Works3 <span class="ui">監看</span> D1000～D1016 = 專案 1 狀態、D1100～ = 命令區</li></ol>
+<div class="tip">電腦上已先跑過的模擬（同一份程式碼）：單元測試 <b>48/48 通過</b>、整台閘道器真 TCP 模擬 <b>31/31 通過</b>（詳見 zip 裡 README 與 驗證_專案2.txt）。<b>還沒在你的板子上實測</b>。</div></section><section id="pass"><h2><span class="n">✓</span>過關檢查</h2><ul class="check"><li><label><input type="checkbox">序列埠印出 RS485 gateway、Modbus TCP、Web、MQTT 四行</label></li><li><label><input type="checkbox">黃燈 LD2 亮（4 列都線上）、紅燈 LD3 滅</label></li><li><label><input type="checkbox">網頁 4 列都「線上」，最近值每秒在變</label></li><li><label><input type="checkbox">Modbus Poll 讀 40001～40017 = 專案 1 狀態區</label></li><li><label><input type="checkbox">寫 40101=1 專案 1 會轉、寫 2 會停（透傳成功）</label></li><li><label><input type="checkbox">寫 40001（從站唯讀）收到例外 02；寫 40401（停用列）收到 0A</label></li><li><label><input type="checkbox">拔 A 線 → 40902 離線旗標、紅燈；寫入回 0B；接回自動恢復</label></li><li><label><input type="checkbox">MQTT Explorer 看到 h563-gw/st1 每秒一則 JSON，拔線後 online → offline</label></li><li><label><input type="checkbox">網頁改輪詢表週期有效；填錯（站號 300）會顯示錯誤、那列保留舊值</label></li><li><label><input type="checkbox">故意讓 RTU 卡住（例如除錯器暫停後放開）看門狗會重開，序列埠印 last reset by watchdog</label></li></ul></section><section id="ext"><h2><span class="n">10</span>擴充方向</h2><table><tr><th>想做</th><th>改哪裡</th></tr>
+<tr><td>輪詢表斷電保存</td><td>GwCfg 存 Flash（02 第 8 課的參數存檔＋CRC 檢查，H5 Flash 改用 RM0481 §7 的 128 位元寫入）</td></tr>
+<tr><td>接多台（變頻器 FR-E800、溫控器）</td><td>網頁把列 4～7 打勾、填站號；同一條線鮑率/同位要全部一樣</td></tr>
+<tr><td>第二條 RS485</td><td>再開一個 USART＋一個 rs485_port、一條 RTU 執行緒；gw_table 加「線路」欄位</td></tr>
+<tr><td>Modbus TCP 直通（Unit ID = 站號）</td><td>gw_tcp.c 加一種分流：不在映射區的請求整包轉成 RTU（像市售閘道器的透明模式）</td></tr>
+<tr><td>MQTT 下命令</td><td>訂閱 h563-gw/st1/set，內容 {"a":20,"v":1} → 交握格（跟 TCP 透傳同一條路）</td></tr>
+<tr><td>寫入加密碼/白名單</td><td>gw_tcp_nx.c 用 peer_ip 判斷，只讓 PLC/HMI 的 IP 寫</td></tr>
+<tr><td>32 位元值（專案 1 TOTAL_L/H）</td><td>上位自己組：低字在前（同三菱 D 暫存器 32 位元順序）</td></tr></table></section><section id="as"><h2><span class="n">!</span>假設與注意</h2><ul><li>固定 IP：閘道器 <b>192.168.3.100/24</b>（閘道 192.168.3.1 只有出網段才用）；FX5U 出廠 <b>192.168.3.250</b>、SLMP 埠 <b>5000</b>（要在 GX Works3 開，同 03 第 5 課）；MQTT 代理 <b>192.168.3.10:1883</b>（NAS Mosquitto，匿名，只限內網）。改 IP 要改 app_netxduo.h / app.c 的常數再編譯（網頁只能改輪詢表）。</li><li>RS485：USART2 <b>9600、8 資料位、偶同位、1 停止（8E1）</b>，跟專案 1／02 第 6 課一樣；同一條線只有閘道器一個主站。</li><li>預設輪詢表照 <b>專案 1 暫存器表 v1.00</b>（站號 1）：列 0 讀 0～16 每 200 ms、列 1 讀 20～22、列 2 讀 30～39 每 1 秒、列 3 讀線圈 0～4 每 500 ms；列 4～7 是站號 2～5 範本（停用）。如果接的是 02 第 6 課的從站，網頁把列 0 改成 03/0/10、列 1～3 取消勾選。</li><li>輪詢表<b>只存在 RAM</b>：重開機回預設（斷電保存見擴充方向）。B1 按住 3 秒也會回預設。</li><li>逾時 200 ms、連 3 次失敗算離線（專案 1 建議「逾時 200 ms、重試 2 次」）；失敗<b>不立刻重送</b>，下一輪再問；離線的列最快 1 秒問一次。</li><li>TCP 映射：第 k 列在 40001+k×100（每列最多 100 個字；位元列每 16 點 1 個字），40901 起狀態區唯讀。<b>Unit ID 不看</b>（任何值都當閘道器自己）。透傳寫最多一次 16 個字、等 1.5 秒；只有 03 列可寫。FC17（讀寫多個）寫到映射區回 02。</li><li>例外碼 0A（路徑不可用）、0B（目標沒回應）、06（忙）是 Modbus 規格給閘道器用的碼；有些舊 HMI 只認 01～04，會顯示成「通訊錯誤」—— 一樣代表寫失敗。</li><li>MQTT：裝置名 h563-gw、QoS 0、每 1 秒發 h563-gw/gw 和每個站號一則 h563-gw/st&lt;站號&gt;（每列最多放前 20 個值，全部值用 Modbus TCP 讀）；online 用遺囑＋保留。不訂閱命令。</li><li>SLMP（選用）<b>預設關</b>：勾了才寫 FX5U D(起點 + k×100)，起點預設 1000 → D1000～D1799；只寫線上的列。避免沒說好就改到 PLC 的 D 區。</li><li>看門狗 IWDG 4 秒（LSI 32 kHz ÷64、重載 2000）；RTU、TCP、MQTT、SLMP 任一條 10 秒沒動就不餵 → 重開。網頁執行緒是 NetX 內部的，沒監看。除錯器暫停時看門狗跟著停（DBGMCU 凍結位元）。</li><li><b>沒在板子上實測</b>：已驗證 = 編譯 0 警告、連結、向量表（USART2/ETH 中斷有接上）、電腦模擬（同一份純 C 核心＋02 第 6 課從站模組當假從站、真 TCP）。<b>靠手冊推定、沒實測</b>：USART2 硬體 DE 時序、接收逾時 RTO 中斷行為（照 HAL 原始碼）、MAX3485 模組實物、NetX Web/MQTT 在這個設定下的記憶體夠不夠（96 KB 池，估算用約 52 KB）。</li><li>PD4 = USART2_DE 用 AF7：UM3115 寫 PD4 是 USART2_RTS；DS14258 表 15 目錄頁 p.106 起，WebFetch 讀不到那頁，改用 CubeMX 資料庫衍生的 stm32-data（STM32H563ZI）核對 PD4 AF7 = USART2_DE/RTS。上板前請在 CubeMX 再點一次 PD4 確認。</li></ul></section><section id="ref"><h2><span class="n">§</span>出處（每個數值都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>USART2 在 CN9：PD5 TX pin6、PD6 RX pin4、PD4 RTS pin8、GND pin12；3V3 在 CN8 pin7</td><td>UM3115（NUCLEO-H563ZI 使用手冊）</td><td>§14.1 ST Zio 連接器 表 22 p.33、表 23 p.34</td></tr><tr><td>乙太網 RMII 腳位、JP6、LAN8742A</td><td>UM3115 Rev3</td><td>§11.7 p.24、§13.3 p.30</td></tr><tr><td>LD1 PB0 / LD2 PF4 / LD3 PG4、B1 PC13、虛擬 COM USART3 PD8/PD9、STLINK-V3EC</td><td>UM3115 Rev3</td><td>§11.1 p.21、§11.2 p.21、§11.5 p.22、p.12</td></tr><tr><td>PD4/PD5/PD6 替代功能 AF7 = USART2_DE(RTS)/TX/RX</td><td>DS14258 Rev6 §4.3 表 15（p.106 起）；以 stm32-data（CubeMX 資料庫）STM32H563ZI 核對</td><td>頁面內容未直接讀到，見假設</td></tr><tr><td>RS485 模式 HAL_RS485Ex_Init（極性、Assertion/Deassertion 時間）</td><td>stm32h5xx_hal_uart_ex.c</td><td>HAL_RS485Ex_Init（第 166 行起）</td></tr><tr><td>接收逾時：RTOEN 時 Receive_IT 自動開 RTOIE；RTO 視為阻斷型錯誤、結束接收後呼叫 ErrorCallback</td><td>stm32h5xx_hal_uart.c</td><td>HAL_UART_Receive_IT、HAL_UART_IRQHandler（約第 1426、2428～2460 行）</td></tr><tr><td>IWDG 暫存器 KR/PR/RLR/SR、鑰匙 CCCC/5555/AAAA、啟動順序</td><td>stm32h563xx.h；stm32h5xx_hal_iwdg.h/.c</td><td>IWDG_TypeDef（第 1636 行）；IWDG_KEY_*（第 221～223 行）；HAL_IWDG_Init</td></tr><tr><td>USART2_IRQn = 59、ETH_IRQn = 106</td><td>stm32h563xx.h</td><td>IRQn_Type</td></tr><tr><td>MAX3485：3.0～3.6 V、半雙工、RE 低有效（高 = RO 高阻抗）、DE 高 = 送、一條線 32 台</td><td>Analog Devices MAX3483–MAX3491 資料表 19-0333 Rev 2</td><td>p.1 選型表、p.7 腳位說明、p.12 功能表</td></tr><tr><td>Modbus RTU 格式、功能碼 01/03/06/10 點數上限、例外碼 01～04、CRC 步驟</td><td>三菱 MELSEC iQ-F FX5 用戶手冊（MODBUS 通信篇）</td><td>§4.1 p.16～17、附2 p.41～42、附3 p.43</td></tr><tr><td>從站暫存器表（狀態 0～16、命令 20～22、參數 30～39、線圈 0～4、建議輪詢）</td><td>04 專案 1 編碼器模擬器 暫存器表 v1.00</td><td>專案1_暫存器表.md</td></tr><tr><td>例外碼 06 忙、0A 閘道路徑不可用、0B 閘道目標沒回應</td><td>Modbus Application Protocol Specification V1.1b3（modbus.org）</td><td>§7 例外碼表（本機連不上 modbus.org，頁碼未核對）</td></tr><tr><td>MBAP 標頭、Modbus TCP 伺服器、SLMP 3E 寫 D、MQTT 用戶端、網頁伺服器</td><td>03 大師 第 4～7 課（同一份模組）</td><td>mb_tcp_server.c、slmp_client.c、mqtt_pub.c、web_server.c</td></tr><tr><td>TCP 接受逾時後 socket 仍在 LISTEN、可再 accept；狀態碼 LISTEN=2、SYN_RECEIVED=4</td><td>stm32-mw-netxduo nx_tcp_server_socket_accept.c；nx_api.h</td><td>第 79～217 行；第 1258～1260 行</td></tr><tr><td>時脈、ETH、ThreadX/NetX Duo 架構、連結檔、啟動檔</td><td>意法半導體 STM32CubeH5 範例 NUCLEO-H563ZI/Applications/NetXDuo/Nx_UDP_Echo_Server</td><td>同 03 第 3 課</td></tr></table></section><script>
+/* ---------- 1. 架構圖 ---------- */
+const AD=['<b class="y">① 輪詢</b>：RTU 執行緒照輪詢表一列一列問（列 0 每 200 ms 讀 17 個、列 1/2 每 1 秒、列 3 每 500 ms），回答放進<b>快取</b>。上位永遠不直接碰 RS485。',
+'<b class="y">② TCP 讀</b>：HMI/SCADA 用 Modbus TCP 讀 40001～，閘道器<b>直接查快取</b>回答（1 ms 內），不用等 RS485。資料最舊就是一個輪詢週期。',
+'<b class="y">③ TCP 寫（透傳）</b>：寫到 03 列的位址 → 放進交握格 → RTU 執行緒<b>插隊</b>用 06/10 寫到從站 → 從站說 OK 才回 TCP 成功；從站回例外就把例外碼原樣轉回去。',
+'<b class="y">④ MQTT</b>：每 1 秒把每個站號打包成一則 JSON 發到代理（NAS），主題 h563-gw/st1。手機、電腦、雲端看板訂閱就有，<b>加看板不用改 PLC</b>。',
+'<b class="y">⑤ 網頁</b>：http://192.168.3.100/ 每秒看每列線上/離線、最近值、錯誤計數；表單直接改輪詢表（站號、功能碼、位址、數量、週期）。',
+'<b class="y">⑥ SLMP（選用）</b>：閘道器每 500 ms 主動把線上列的快取寫進 FX5U 的 D1000 起（第 k 列 D1000+k×100），PLC 程式什麼都不用寫，就像遠端 I/O 自動刷新。'];
+let AF=0;function af(i,b){AF=i;document.querySelectorAll('#arch .btn').forEach(x=>x.classList.remove('on'));b.classList.add('on');$('ad').innerHTML=AD[i]}
+$('ad').innerHTML=AD[0];
+function drawA(t){const [g,W,H]=cx('ca');const dev=[[70,70,'站1 編碼器模擬器'],[70,170,'站2 溫控器'],[70,270,'站3 變頻器']];
+ ln(g,[[150,40],[150,340]],'#ffd84a',4);txt(g,'RS485 A/B',158,30,'#ffd84a',12);
+ dev.forEach((d,i)=>{g.fillStyle='#25303a';g.fillRect(d[0]-60,d[1]-22,120,44);g.strokeStyle=i?'#4b5a68':'#ffd84a';g.strokeRect(d[0]-60,d[1]-22,120,44);txt(g,d[2],d[0],d[1]+5,i?'#9aa5ae':'#e9ecef',12,'center');ln(g,[[d[0]+60,d[1]],[150,d[1]]],'#ffd84a',2)});
+ g.fillStyle='#e8e8e8';g.fillRect(250,110,190,160);g.fillStyle='#2b333b';g.fillRect(300,150,80,70);txt(g,'H563',340,190,'#9aa5ae',14,'center');txt(g,'閘道器 192.168.3.100',345,130,'#222',13,'center');
+ g.fillStyle='#ffd84a';g.fillRect(262,240,166,22);txt(g,'快取 g_gw（映像區）',345,256,'#111',12,'center');ln(g,[[150,190],[250,190]],'#ffd84a',3);
+ const up=[[640,50,'HMI / SCADA','Modbus TCP 502','#7fd0ff'],[640,140,'手機看板','MQTT h563-gw/st1','#4cc27a'],[640,230,'瀏覽器','http://…/','#e39be0'],[640,320,'FX5U','SLMP → D1000','#ffa94d']];
+ up.forEach(u=>{g.fillStyle='#25303a';g.fillRect(u[0]-100,u[1]-28,200,56);g.strokeStyle=u[4];g.strokeRect(u[0]-100,u[1]-28,200,56);txt(g,u[2],u[0],u[1]-4,u[4],14,'center');txt(g,u[3],u[0],u[1]+16,'#9aa5ae',11,'center');ln(g,[[440,190],[540,u[1]]],'#36404a',2)});
+ const k=(t%2400)/2400;function dot(x1,y1,x2,y2,u,c,l){const x=x1+(x2-x1)*u,y=y1+(y2-y1)*u;g.fillStyle=c;g.fillRect(x-28,y-9,56,18);txt(g,l,x,y+4,'#111',11,'center')}
+ if(AF==0){const d=dev[0];if(k<0.5)dot(250,190,d[0]+60,d[1],k*2,'#7fd0ff','01 03');else dot(d[0]+60,d[1],250,190,(k-0.5)*2,'#4cc27a','39 B')}
+ if(AF==1){if(k<0.5)dot(540,50,440,180,k*2,'#7fd0ff','讀 03');else dot(440,180,540,50,(k-0.5)*2,'#4cc27a','快取')}
+ if(AF==2){if(k<0.25)dot(540,50,440,180,k*4,'#ffa94d','寫 06');else if(k<0.5)dot(250,190,dev[0][0]+60,dev[0][1],(k-0.25)*4,'#ffa94d','01 06');else if(k<0.75)dot(dev[0][0]+60,dev[0][1],250,190,(k-0.5)*4,'#4cc27a','OK');else dot(440,180,540,50,(k-0.75)*4,'#4cc27a','成功')}
+ if(AF==3)dot(440,190,540,140,k,'#4cc27a','JSON');if(AF==4){if(k<0.5)dot(540,230,440,200,k*2,'#e39be0','GET');else dot(440,200,540,230,(k-0.5)*2,'#e39be0','狀態')}
+ if(AF==5)dot(440,200,540,320,k,'#ffa94d','D1000');requestAnimationFrame(drawA)}requestAnimationFrame(drawA);
+
+/* ---------- 2. 資料流（透傳寫） ---------- */
+const FS=[['HMI 送 06 寫 40101=1','TCP 執行緒收到 12 位元組：00 05 00 00 00 06 01 06 00 64 00 01。GwTcp_Inspect：位址 100 → 列 1、偏移 0，列 1 是 03 列 → <b>透傳</b>。',0,[1,0,0,0]],
+['填交握格（鎖一下）','Gw_SubmitWrite：列 1、偏移 0、值 1 → 格子狀態 FREE → <b>REQ</b>。TCP 執行緒放開鎖，每 10 ms 回來看一次。',1,[0,1,0,0]],
+['RTU 執行緒插隊','RTU 正在問列 0（最多再 50 ms）。問完回來 Gw_NextJob：<b>有 REQ 的格子先做</b>，輪詢往後排。組包：01 06 00 14 00 01 08 0E，格子 → <b>BUSY</b>。',2,[0,0,1,0]],
+['RS485 一問一答（不鎖）','PD4 自動拉高 → 送 8 位元組（9.2 ms）→ PD4 放低 → 從站處理 → 回 8 位元組（原樣）→ 安靜 39 位元 → RTO 中斷 → 號誌叫醒 RTU。約 25 ms。',3,[0,0,1,0]],
+['記結果（鎖一下）','Mbm_Parse = OK → 格子結果 0、狀態 <b>DONE</b>；快取 40101 同步更新（不用等下一輪）。',4,[0,0,0,1]],
+['TCP 執行緒看到 DONE','下一個 10 ms 檢查看到 DONE → 收掉格子（FREE）→ 回 HMI：00 05 00 00 00 06 01 06 00 64 00 01（跟問的一樣 = 成功）。總共約 40～90 ms。',5,[1,0,0,0]],
+['如果從站沒回？','RTU 等 200 ms 逾時 → 結果 0B → TCP 回 01 86 0B（目標沒回應）。如果 1.5 秒都輪不到（交握格塞住），TCP 自己放棄回 0B，格子交給 RTU 做完自己收。',6,[0,0,0,1]]];
+let fi=0;function fs(d){fi=Math.max(0,Math.min(FS.length-1,fi+d));const f=FS[fi];$('fsn').textContent=(fi+1)+'/'+FS.length+' '+f[0];$('fsd').innerHTML=f[1];f[3].forEach((v,i)=>$('q'+i).className='flag'+(v?' on':''));drawF()}
+function drawF(){const [g,W,H]=cx('cf2');const lanes=[['HMI',40],['TCP 執行緒',100],['交握格',160],['RTU 執行緒',220],['RS485 站1',280]];
+ lanes.forEach(l=>{txt(g,l[0],10,l[1]+5,'#9aa5ae',12);ln(g,[[110,l[1]],[750,l[1]]],'#2f3b46',1)});
+ const ev=[[0,40,100,'06'],[1,100,160,'REQ'],[2,160,220,'BUSY'],[3,220,280,'01 06…'],[3,280,220,'回 8B'],[4,220,160,'DONE'],[5,160,100,'看到'],[5,100,40,'回應']];
+ ev.forEach((e,i)=>{if(e[0]>fi)return;const x=130+i*78;g.strokeStyle=e[0]==fi?'#ffd84a':'#7fd0ff';g.lineWidth=e[0]==fi?3:2;g.beginPath();g.moveTo(x,e[1]);g.lineTo(x+50,e[2]);g.stroke();txt(g,e[3],x+25,(e[1]+e[2])/2-4,e[0]==fi?'#ffd84a':'#e9ecef',12,'center')})}
+fs(0);
+
+/* ---------- 3. 執行緒時間軸 ---------- */
+let tstart=performance.now();
+function drawT(now){const [g,W,H]=cx('ct');const T=(now-tstart)/1000;const lanes=[['RTU 8',30],['監督 9',75],['TCP 12',120],['MQTT 13',165],['SLMP 14',210]];
+ const span=4,x0=90,xs=(W-x0-10)/span;lanes.forEach(l=>{txt(g,l[0],8,l[1]+5,'#9aa5ae',12);ln(g,[[x0,l[1]],[W-10,l[1]]],'#2f3b46',1)});
+ const stuck=$('stuck').checked;const tn=T%span;
+ for(let s=0;s<span;s+=0.05){const x=x0+s*xs;if(s>tn)break;const rtuDead=stuck&&s>0.5;
+  if(!rtuDead&&(s*1000)%200<12){g.fillStyle='#ffd84a';g.fillRect(x,22,3,16)}
+  if(!rtuDead){g.fillStyle='rgba(127,208,255,.25)';g.fillRect(x,26,xs*0.05,8)}
+  if((s*1000)%100<12){g.fillStyle='#4cc27a';g.fillRect(x,67,3,16)}
+  if((s*1000)%1000<12){g.fillStyle='#e39be0';g.fillRect(x,157,3,16)}
+  if((s*1000)%500<12){g.fillStyle='#ffa94d';g.fillRect(x,202,3,16)}
+  if(((s*1000+330)%700)<12){g.fillStyle='#7fd0ff';g.fillRect(x,112,3,16)}}
+ txt(g,'淺藍 = RTU 睡在號誌上等 RS485（不吃 CPU）；亮塊 = 真的在跑',x0,255,'#9aa5ae',12);
+ if(stuck){const dead=Math.max(0,tn-0.5);txt(g,'RTU 卡住 '+dead.toFixed(1)+' 秒；監督只看「10 秒沒動」→ 停止餵狗 → 再 4 秒 IWDG 重開機',x0,285,'#ff5a4e',13);
+  if(T>14.5){g.fillStyle='rgba(255,90,78,.25)';g.fillRect(0,0,W,H);txt(g,'IWDG 重開機！（10 + 4 秒）',W/2,150,'#ff5a4e',24,'center')}}
+ else txt(g,'四條都在動 → 監督每 100 ms 餵狗（KR = 0xAAAA）',x0,285,'#4cc27a',13);requestAnimationFrame(drawT)}requestAnimationFrame(drawT);
+
+/* ---------- 4. 封包 ---------- */
+function H(s){return s.split(' ').map(x=>parseInt(x,16))}
+const P=[
+['RTU 問：讀狀態 0～16（列 0）',[[H('01'),'f1','站號','站號 1'],[H('03'),'f2','功能碼','03 讀保持暫存器'],[H('00 00'),'f4','起始位址','0 = 40001'],[H('00 11'),'f3','數量','17 個'],[H('85 C6'),'f6','CRC','低位元組先']],'閘道器 → 從站，8 位元組，9600 bps 送 9.2 ms。'],
+['RTU 答：17 個暫存器（39 位元組）',[[H('01'),'f1','站號',''],[H('03'),'f2','功能碼',''],[H('22'),'f5','位元組數','34 = 17×2'],[H('00 01 00 00 03 E8 23 28 00 3C 03 E8 00 00 05 DC 00 00 00 03 02 01 01 00 00 7B 01 C8 00 00 4E 20 04 B0'),'f3','資料','STATE=1 FAULT=0 POS=1000 ANGLE=9000(90.00°) RPM=60 … FW=0100 UPTIME=123 … FMAX=20000 RPM_LIMIT=1200'],[H('D6 AB'),'f6','CRC','']],'從站 → 閘道器，44.7 ms。每個暫存器高位元組在前。'],
+['RTU 例外：讀 45～54 超出範圍',[[H('01'),'f1','站號',''],[H('83'),'f6','功能碼+80','03 + 0x80 = 例外'],[H('02'),'f5','例外碼','02 位址不存在'],[H('C0 F1'),'f6','CRC','']],'5 位元組。閘道器計數「例外 +1」、記最後例外碼 2（40916）。'],
+['RTU 問：06 寫 CMD(20)=1（透傳）',[[H('01'),'f1','站號',''],[H('06'),'f2','功能碼','06 寫單一暫存器'],[H('00 14'),'f4','位址','20 = CMD'],[H('00 01'),'f3','值','1 = 啟動'],[H('08 0E'),'f6','CRC','']],'正常回答 = 一模一樣的 8 位元組。'],
+['RTU 問：10 寫參數 30～32（透傳）',[[H('01'),'f1','站號',''],[H('10'),'f2','功能碼','10(16) 寫多個'],[H('00 1E'),'f4','位址','30'],[H('00 03'),'f4','數量','3'],[H('06'),'f5','位元組數','6'],[H('01 2C 01 F4 00 01'),'f3','值','300 rpm、PPR 500、反轉'],[H('97 39'),'f6','CRC','']],'回答 01 10 00 1E 00 03 E0 0E（位址＋數量）。'],
+['TCP 讀：HMI 讀 40001～40017',[[H('00 07'),'f7','交易號','回應照抄'],[H('00 00'),'f7','協定','一定 0'],[H('00 06'),'f7','長度','後面 6 位元組'],[H('01'),'f1','單元號','閘道器不看'],[H('03'),'f2','功能碼',''],[H('00 00'),'f4','位址','0 = 列 0 偏移 0'],[H('00 11'),'f3','數量','17']],'沒有 CRC（TCP 自己保證）。閘道器查快取，1 ms 內回 03 22 + 34 位元組。'],
+['TCP 寫：06 寫 40101=1',[[H('00 08'),'f7','交易號',''],[H('00 00'),'f7','協定',''],[H('00 06'),'f7','長度',''],[H('01'),'f1','單元號',''],[H('06'),'f2','功能碼',''],[H('00 64'),'f4','位址','100 = 列 1 偏移 0 → 從站 20'],[H('00 01'),'f3','值','']],'透傳成功 → 原樣回；約 40～90 ms（要等 RS485）。'],
+['TCP 例外：從站沒回 → 0B',[[H('00 08'),'f7','交易號',''],[H('00 00'),'f7','協定',''],[H('00 03'),'f7','長度','單元1+功能1+碼1'],[H('01'),'f1','單元號',''],[H('86'),'f6','功能碼+80',''],[H('0B'),'f5','例外碼','0B 閘道目標沒回應；0A 路徑不可用（列停用）；06 忙']],'HMI 看到這個就知道「閘道器活著，但現場那台沒回」。'],
+['MQTT：h563-gw/st1（每秒）',[[Array.from(new TextEncoder().encode('{"st":1,"online":1,"seq":42,"ok":3120,"to":2,"crc":0,"ex":0,"rows":[{"r":0,"fc":3,"a":0,"q":17,"s":2,"v":[1,0,1000,9000,60,…]}, …]}')),'f3','JSON','站號、線上、計數、每列前 20 個值']],'PUBLISH QoS0，主題 h563-gw/st1；online 用遺囑（03 第 6 課）。'],
+['HTTP：網頁改輪詢表',[[Array.from(new TextEncoder().encode('POST /poll … e0=1&s0=1&f0=3&a0=0&q0=17&p0=100&…&to=200&off=3&db=1000')),'f4','表單','e=勾選 s=站號 f=功能碼 a=位址 q=數量 p=週期']],'回 303 Location: /?ok；有錯 /?err=旗標（bit k = 第 k 列），那列保留舊值。'],
+['SLMP：寫 FX5U D1000～D1016',[[H('50 00'),'f7','副標頭','3E 二進位'],[H('00 FF FF 03 00'),'f7','網路/站/模組',''],[H('2E 00'),'f5','長度','46'],[H('10 00'),'f7','監視計時','4 秒'],[H('01 14'),'f2','指令','1401 寫入'],[H('00 00'),'f2','子指令','字'],[H('E8 03 00'),'f4','起始','1000（低位元組先）'],[H('A8'),'f1','軟元件','D'],[H('11 00'),'f3','點數','17'],[H('01 00 00 00 E8 03'),'f3','資料…','低位元組先（跟 Modbus 相反！）']],'03 第 5 課同一個模組。注意 SLMP 是<b>小端</b>、Modbus 是<b>大端</b>。']];
+P.forEach((p,i)=>{const o=document.createElement('option');o.value=i;o.textContent=p[0];$('psel').appendChild(o)});
+function ps(){const p=P[+$('psel').value];pk('pb',p[1]);const n=p[1].reduce((a,f)=>a+f[0].length,0);$('pd').innerHTML='<b class="y">'+p[0]+'</b>　'+n+' 位元組<br>'+p[2]}ps();
+function cc(){try{const a=$('ci').value.trim().split(/\s+/).map(x=>parseInt(x,16));if(a.some(isNaN))throw 0;$('co').textContent=hx(crc16(a))}catch(e){$('co').textContent='?'}}cc();
+
+/* ---------- 5. 映射 ---------- */
+const ROWS=[[1,1,3,0,17,200,'狀態 STATE～RPM_LIMIT'],[1,1,3,20,3,1000,'命令 CMD/ACK/SEQ'],[1,1,3,30,10,1000,'參數 SPEED～Z_WIDTH'],[1,1,1,0,5,500,'線圈 RUN HOME MARK Z FAULT'],[0,2,3,0,10,1000,'範本（停用）'],[0,3,3,0,10,1000,'範本'],[0,4,3,0,10,1000,'範本'],[0,5,3,0,10,1000,'範本']];
+const NM=['STATE','FAULT','POS','ANGLE_X100','RPM_NOW','FREQ_HZ','TURNS','TOTAL_L','TOTAL_H','MARK_CNT','FLAGS','FW_VER','UPTIME_S','MB_OK','MB_ERR','FMAX_HZ','RPM_LIMIT','','','','CMD','CMD_ACK','CMD_SEQ','','','','','','','','SPEED_RPM','PPR','DIR','MARK_ANGLE_X100','MARK_MS','START_ANGLE_X100','START_MODE','HOME_RPM','ACCEL_MS','Z_WIDTH'];
+$('mt').innerHTML='<tr><th>列</th><th>啟用</th><th>站</th><th>功能碼</th><th>從站位址</th><th>數量</th><th>週期</th><th>TCP 位址</th><th>內容</th></tr>'+ROWS.map((r,k)=>'<tr><td>'+k+'</td><td>'+(r[0]?'✔':'')+'</td><td>'+r[1]+'</td><td>0'+r[2]+'</td><td>'+r[3]+'～'+(r[3]+r[4]-1)+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td><td class="mono">'+(40001+k*100)+'～'+(40001+k*100+(r[2]<3?Math.ceil(r[4]/16):r[4])-1)+'</td><td>'+r[6]+'</td></tr>').join('');
+function mc(){const a=+$('ma').value-40001;let o;if(a<0||a>999)o='<span class="bad">超出 40001～41000</span>';else if(a>=900)o='<b>閘道器狀態區</b>（唯讀）：'+(a==900?'線上旗標':a==901?'離線旗標':a>=910?'第 '+Math.floor((a-910)/10)+' 列的 '+['狀態','成功','逾時','CRC','例外','最後例外碼','來回 ms','連續失敗','錯框',''][(a-910)%10]:'統計');
+ else{const k=Math.floor(a/100),off=a%100,r=ROWS[k];if(k>7)o='<span class="bad">沒有這列（讀 0、寫例外 02）</span>';else{const words=r[2]<3?Math.ceil(r[4]/16):r[4];
+  if(off>=words)o='第 '+k+' 列只有 '+words+' 個字 → <span class="bad">讀 0、寫例外 02</span>';
+  else if(r[2]<3)o='第 '+k+' 列（站 '+r[1]+' 功能碼 0'+r[2]+'）第 '+off+' 個字 = 第 '+(off*16)+'～'+(off*16+15)+' 點（bit0 = 第一點）<br><span class="m">唯讀</span>';
+  else{const sa=r[3]+off,nm=(r[1]==1&&NM[sa])?'（'+NM[sa]+'）':'';o='第 '+k+' 列 → <b>站 '+r[1]+'</b> 功能碼 03 位址 <b>'+sa+'</b>'+nm+'<br>'+(r[0]?'<span class="ok">閘道器會透傳 06/10 到從站</span>'+(r[1]==1&&sa<20?'；<span class="bad">但專案 1 的 0～19 是唯讀，從站會回例外 02</span>':''):'<span class="bad">列停用 → 寫回例外 0A</span>')}}}
+ $('mo').innerHTML=o}mc();
+
+/* ---------- 6. 錯誤狀態機 ---------- */
+let es={st:1,fails:0,ok:0,to:0,crc:0,ex:0,lx:0,log:[]};
+function ev(k){if(k=='reset'){es={st:1,fails:0,ok:0,to:0,crc:0,ex:0,lx:0,log:[]};drawE();return}
+ if(k=='ok'){es.ok++;es.fails=0;es.st=2}else{es.fails++;if(k=='to')es.to++;if(k=='crc')es.crc++;if(k=='ex'){es.ex++;es.lx=2}if(es.fails>=3)es.st=3}
+ es.log.push(k);if(es.log.length>14)es.log.shift();drawE()}
+function drawE(){const [g,W,H]=cx('ce');const S=[['等待',100,'#ffd84a'],['線上',330,'#4cc27a'],['離線',560,'#ff5a4e']];
+ S.forEach((s,i)=>{const on=es.st==i+1;g.fillStyle=on?s[2]:'#25303a';g.beginPath();g.arc(s[1],80,48,0,7);g.fill();g.strokeStyle=s[2];g.lineWidth=2;g.stroke();txt(g,s[0],s[1],86,on?'#111':s[2],18,'center')});
+ txt(g,'回答正常',215,50,'#4cc27a',12,'center');txt(g,'連續失敗 3 次',445,50,'#ff5a4e',12,'center');txt(g,'回答正常 → 線上',445,150,'#4cc27a',12,'center');
+ txt(g,'連續失敗 '+es.fails+'　成功 '+es.ok+'　逾時 '+es.to+'　CRC '+es.crc+'　例外 '+es.ex+(es.lx?'（碼 '+es.lx+'）':''),20,190,'#e9ecef',15);
+ txt(g,'下次問：'+(es.st==3?'1000 ms 後（離線放慢）':'200 ms 後（照週期）'),20,215,es.st==3?'#ff5a4e':'#9aa5ae',14);
+ es.log.forEach((k,i)=>{const c={ok:'#4cc27a',to:'#ffa94d',crc:'#e39be0',ex:'#7fd0ff'}[k];g.fillStyle=c;g.fillRect(20+i*50,228,44,24);txt(g,{ok:'OK',to:'逾時',crc:'CRC',ex:'例外'}[k],42+i*50,245,'#111',12,'center')})}drawE();
+
+/* ---------- 7. 匯流排負載 ---------- */
+function bl(){const baud=+$('bb').value,p0=+$('bp').value;$('bpv').textContent=p0;const R=[['列 0 讀 17',8,39,p0],['列 1 讀 3',8,11,1000],['列 2 讀 10',8,25,1000],['列 3 線圈 5',8,6,500]];let tot=0;
+ $('bt').innerHTML='<tr><th>列</th><th>問+答 位元組</th><th>一次 ms</th><th>每秒次數</th><th>每秒 ms</th></tr>'+R.map(r=>{const ms=(r[1]+r[2])*11*1000/baud+5,n=1000/r[3];tot+=ms*n;return '<tr><td>'+r[0]+'</td><td>'+(r[1]+r[2])+'</td><td>'+ms.toFixed(1)+'</td><td>'+n.toFixed(1)+'</td><td>'+(ms*n).toFixed(0)+'</td></tr>'}).join('');
+ const pc=tot/10;$('bs').innerHTML='匯流排忙 <b class="'+(pc>70?'bad':'ok')+'">'+pc.toFixed(0)+' %</b>'+(pc>100?'（排不下！實際週期會被拉長）':'')}bl();
+</script>
+<div class="foot">STM32 自學課程 · 04 大型專案 · 數值對照意法半導體官方原始碼、UM3115、MAX3485 資料表、三菱 FX5 手冊、專案 1 暫存器表（頁碼見「出處」）</div></main></body></html>

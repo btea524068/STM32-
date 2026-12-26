@@ -1,0 +1,301 @@
+{
+ "id": "s02-L3",
+ "minutes": 55,
+ "goal": "看懂單線協定靠「誰拉低、拉多久」傳資料，會用計時器量 µs、算時序餘量，知道什麼時候要關中斷、什麼時候該改用輸入捕捉。",
+ "deep": [
+  {
+   "h": "開漏在暫存器裡長什麼樣：CRL 一個 4 位元格子",
+   "body": "F1 每支腳的設定是 GPIOx_CRL／CRH 裡的 4 個位元：低 2 位元 MODE（00=輸入、01=10 MHz、10=2 MHz、11=50 MHz 輸出），高 2 位元 CNF（輸出時 00=推挽、01=開漏）。PE6 在 `GPIOE->CRL` 的 bit27～24，本課 `GPIO_MODE_OUTPUT_OD`＋`GPIO_SPEED_FREQ_LOW` → CNF=01、MODE=10 → 這 4 位元是 **0110**。\\n開漏的意思是輸出級只剩下面那顆 N-MOS：ODR6=0 → MOS 導通，把線拉到地；ODR6=1 → MOS 關掉，線由板上 4.7 kΩ 拉回 3.3 V，這時 DHT11 想拉低也拉得動（線與）。輸入緩衝器在輸出模式下照樣接著，所以讀 `GPIOE->IDR` bit6 就是腳上真實電位，不用切換輸入/輸出。\\n上拉電阻決定上升有多快：時間常數 = R × 線上電容。短線幾十 pF × 4.7 kΩ 不到 1 µs，對 23 µs 的位元沒影響；線拉很長電容變大，上升變慢，量到的「高電位」會變短，這時才考慮把上拉改小一點。",
+   "plc": "開漏像 NPN 開集極輸出：只會吸電流（拉到 0），「1」靠外面的上拉；兩個開集極接在一起，任何一個 ON 線就是 0。",
+   "src": "RM0008 Rev21 §9.1 GPIO、§9.1.8 p.163；stm32f103xe.h GPIO_CRL_MODE6_Pos=24、GPIO_CRL_CNF6_Pos=26；stm32f1xx_hal_gpio.c GPIO_CR_CNF_GP_OUTPUT_OD"
+  },
+  {
+   "h": "時序餘量怎麼算：為什麼門檻是 48 µs、多長的中斷會害你讀錯",
+   "body": "資料表表10：「0」的高電位 23～27 µs、「1」的 68～74 µs。門檻放中間 48 µs → 「0」最長離門檻還有 48−27 = **21 µs**，「1」最短離門檻 68−48 = **20 µs**。\\n我們的量法是「CPU 一直看線、看到邊緣才讀碼錶」。如果剛好在等下降沿時被中斷拉走 X µs，看到下降沿就晚 X µs → 寬度多算 X。所以：**任何一個中斷（含 HAL 進出的時間）超過約 20 µs，就可能把 0 讀成 1** → 檢查碼錯。\\n本板會跑的中斷：TIM6 1 ms 一次、TIM7 嗶聲時每半週期一次、USART1 收字，每個都在幾 µs 內結束，所以預設不關中斷（模擬：每 1 ms 插 3 µs，20/20 正確）。要是之後加了一個很慢的中斷（例如在中斷裡更新 OLED），就要用 K2 切 DI，或把那個中斷改短。\\n另外量測解析度是 TIM4 的 1 µs 加上迴圈一圈的時間（呼叫 `HAL_GPIO_ReadPin` 再讀 CNT），改改看第 3 題直接讀 IDR 可以讓這圈更短。",
+   "plc": "像用一般輸入加掃描去量脈寬：掃描時間（這裡是迴圈一圈＋中斷插隊）必須比你要分辨的差距小很多，不然就要用高速計數器／脈寬量測功能。",
+   "src": "奧松 DHT11 資料表 V1.3 表10 p.9、p.8"
+  },
+  {
+   "h": "一次讀取的時間軸，以及為什麼要非阻塞",
+   "body": "完整一次：主機拉低 20 ms → 放開 → 感測器 10～35 µs 後拉低應答約 83 µs → 放開約 87 µs → 40 個位元，每個「約 54 µs 低＋24 或 71 µs 高」→ 最後一個位元後放開。40 位元最多約 40×(56+74) ≈ 5.2 ms。\\n那 20 ms 如果用 `HAL_Delay(20)`，主迴圈就停 20 ms；所以 app.c 用狀態機：ST_IDLE 到時間就 `Dht_BeginStart()` 拉低、切到 ST_START，主迴圈照跑（OLED、按鍵）；20 ms 到了才進 `Dht_Finish()`。只有收 40 位元那約 5 ms 是真的卡住（因為要盯著線）。\\n資料表另外規定：上電後 1 秒內不要讀（感測器還在不穩定期），兩次讀取間隔 > 2 秒。讀太頻繁時感測器會回舊資料或乾脆不應答——`t_state` 開機時故意設成「1 秒後第一次讀」就是這個原因。",
+   "plc": "像 SFC 步序：拉低（步 1，計時 20 ms）→ 收資料（步 2）→ 等 2 秒（步 0），每一步不卡住掃描。",
+   "src": "奧松 DHT11 資料表 V1.3 p.7（上電 1 s）、p.5（間隔 2 s）、表10 p.9"
+  },
+  {
+   "h": "更好的硬體做法：輸入捕捉，讓計時器自己記邊緣時間",
+   "body": "如果資料腳接在有計時器通道的腳（例如 TIM3_CH1），可以設成「雙邊緣輸入捕捉」：每次邊緣，硬體把當下 CNT 鎖進 CCR1 並觸發中斷（或 DMA），CPU 只要把相鄰兩個值相減，就得到精確寬度，**不受其他中斷插隊影響**（因為時間是硬體記的），也不用整段 5 ms 卡在迴圈裡。\\n本板 DHT 插座固定接 PE6，CubeMX 腳位資料裡 PE6 只有 FSMC_A22、TRACED3，沒有任何計時器通道，所以本課只能用「輪詢＋碼錶」。如果你用麵包板外接 DHT11，可以接到一支有計時器通道的空腳，這就是第 5 課輸入捕捉的應用。",
+   "src": "RM0008 Rev21 §15.3.5 p.384；CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml（PE6）"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "GPIOE->CRL",
+   "bits": "CNF6[27:26]=01（開漏）、MODE6[25:24]=10（2 MHz 輸出）→ 0110",
+   "why": "開漏才能跟感測器共用一條線不打架",
+   "src": "stm32f103xe.h GPIO_CRL_MODE6_Pos=24、GPIO_CRL_CNF6_Pos=26"
+  },
+  {
+   "reg": "GPIOE->ODR / BSRR",
+   "bits": "ODR6=0 拉低、=1 放開；BSRR 寫 bit6 設 1、寫 bit22 清 0",
+   "why": "HAL_GPIO_WritePin 就是寫 BSRR，一次寫完不會讀-改-寫",
+   "src": "RM0008 §9.1 GPIO 暫存器"
+  },
+  {
+   "reg": "GPIOE->IDR",
+   "bits": "IDR6：腳上真實電位（輸出模式也讀得到）",
+   "why": "放開後直接讀，感測器拉低就讀到 0",
+   "src": "RM0008 §9.1.8 p.163"
+  },
+  {
+   "reg": "TIM4->PSC / ARR / CNT",
+   "bits": "PSC=71（72 MHz÷72=1 MHz）、ARR=65535、CNT 每 1 µs 加 1",
+   "why": "自由跑的碼錶，不開中斷；16 位元相減自動處理繞回",
+   "src": "main.c MX_TIM4_Init；RM0008 §15 通用計時器"
+  }
+ ],
+ "why": [
+  {
+   "title": "dht11.c：等電位＋量時間（一定會結束）",
+   "file": "Core/Src/dht11.c",
+   "code": "static uint16_t wait_level(bool level, uint16_t timeout)\n{\n  uint16_t t0 = now_us();\n  while (line_high() != level)   /* ① */\n  {\n    if ((uint16_t)(now_us() - t0) > timeout)   /* 16 位元相減：CNT 繞回 0 也對 */   /* ② */\n    {\n      return 0xFFFFU;   /* ③ */\n    }\n  }\n  return (uint16_t)(now_us() - t0);\n}",
+   "notes": [
+    "① 這個 while 一圈的時間就是量測的「抖動」：讀腳位＋讀 CNT，越短越準。",
+    "② 兩個 16 位元相減後轉回 uint16_t：CNT 從 65535 繞到 3，3−65535 會自動變成 4，不用特別處理。",
+    "③ 每一段都有超時上限（100～120 µs），感測器沒插或卡住，最多幾百 µs 就回來，主迴圈不會當機。"
+   ]
+  },
+  {
+   "title": "dht11.c：40 個位元只看高電位寬度",
+   "file": "Core/Src/dht11.c",
+   "code": "  for (uint8_t i = 0U; i < 40U; i++)\n  {\n    dbg.bad_bit = i;   /* ① */\n    if (wait_level(true, LEVEL_TIMEOUT_US) == 0xFFFFU)\n    {\n      return DHT_ERR_BIT_TIMEOUT;\n    }\n    w = wait_level(false, LEVEL_TIMEOUT_US);\n    if (w == 0xFFFFU)\n    {\n      return DHT_ERR_BIT_TIMEOUT;\n    }\n    dbg.high_us[i] = (uint8_t)w;   /* ② */\n    frame[i / 8U] = (uint8_t)(frame[i / 8U] << 1);             /* 高位元先到：往左推 */   /* ③ */\n    if (w > BIT1_THRESHOLD_US)\n    {\n      frame[i / 8U] |= 1U;\n    }\n  }\n  dbg.bad_bit = 40U;",
+   "notes": [
+    "① 先記「現在在第幾位元」，超時時就知道卡在哪一位（K1 會印出來）。",
+    "② 每個寬度都存起來：出問題時看是 0 太長還是 1 太短，比只看 CHECKSUM 錯好除錯太多。",
+    "③ 高位元先送：每來一位就左移一格、把新的放在最右邊；8 位元後自然排好。i/8 決定放第幾個位元組。"
+   ]
+  },
+  {
+   "title": "dht11.c：關中斷是選項，不是預設",
+   "file": "Core/Src/dht11.c",
+   "code": "DhtResult Dht_Finish(DhtData *out, bool lock_irq)\n{\n  uint8_t frame[5] = {0U, 0U, 0U, 0U, 0U};\n  if (lock_irq)\n  {\n    __disable_irq();                                            /* 像 PLC 的 DI */\n  }\n  DhtResult r = read_bits(frame);\n  if (lock_irq)\n  {\n    __enable_irq();                                             /* EI */\n  }\n  HAL_GPIO_WritePin(DHT_GPIO_Port, DHT_Pin, GPIO_PIN_SET);       /* 不管成功失敗，線都放開 */\n  if (r != DHT_OK)\n  {\n    return r;\n  }\n  return Dht_Decode(frame, out);\n}",
+   "notes": [
+    "lock_irq 由 K2 切換。關中斷 ≈ PLC 的 DI：這 5 ms 內 TIM6 不能加 ms，蜂鳴器也停一下。",
+    "不管成功失敗最後都把線放開（寫 1），避免感測器下一次一直看到低電位。",
+    "先檢查硬體時序（read_bits），再算檢查碼（Dht_Decode，純計算，電腦上可以測）。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "讀慢一點（例如每 5 秒）",
+   "how": "app.c 的 READ_PERIOD_MS 改 5000U；一定要 > 2000（資料表）。"
+  },
+  {
+   "want": "感測器是 DHT22（AM2302）",
+   "how": "單線時序類似但資料格式不同（濕度、溫度用兩個位元組組成一個數值）。改 dht11.c 的 Dht_Decode，開始訊號長度 DHT_START_MS 也要改——格式與時序都請以 DHT22 資料表為準（本課沒有核對 DHT22 資料表）。"
+  },
+  {
+   "want": "門檻要調（仿製品時序不同）",
+   "how": "先按 K1 看 40 個寬度，再改 dht11.c 的 BIT1_THRESHOLD_US（預設 48U），放在你量到的 0 最大值和 1 最小值正中間。"
+  },
+  {
+   "want": "換一支腳接 DHT11（麵包板外接）",
+   "how": "CubeMX 那支腳設 GPIO_Output、Output Open Drain、標籤 DHT → main.h 的 DHT_Pin/DHT_GPIO_Port 自動改；若那支腳旁邊沒有上拉，要自己加 4.7 kΩ 到 3V3（或用已焊電阻的 3 腳模組）。"
+  },
+  {
+   "want": "讀錯時多嗶一聲提醒",
+   "how": "app.c ST_START 裡 else 分支（n_err++ 那段）加 Beep_Tone(800U, 100U);"
+  }
+ ],
+ "tries": [
+  {
+   "q": "改成每 5 秒讀一次，對照 LED1 的閃爍間隔。",
+   "hint": "週期是 app.c 最上面的一個常數。",
+   "answer": "READ_PERIOD_MS 改 5000U。LED1 每 5 秒短閃一次（亮的時間 = 20 ms 開始訊號＋約 5 ms 收資料）。改成 1000U 試試：很多 DHT11 會開始回舊資料或 NO RESPONSE——這就是資料表要求 > 2 s 的原因。",
+   "answer_code": "/* Core/Src/app.c */\n#define READ_PERIOD_MS  5000U     /* 改：每 5 秒讀一次（一定要 > 2000，資料表規定） */"
+  },
+  {
+   "q": "按 K1 時除了印 40 個寬度，再算出「0」和「1」各自的最小/最大值，以及離門檻 48 µs 的餘量。",
+   "hint": "在 print_widths() 最後加一個迴圈，只看 bad_bit 之前的位元；> 48 算 1。",
+   "answer": "多印一行例如 bit0 23..26 us  bit1 69..72 us  margin0 22 us  margin1 21 us。兩個餘量都 > 10 µs 代表很健康；如果 margin0 變很小（0 太長），多半是有中斷插隊或線太長上升太慢。",
+   "answer_code": "/* Core/Src/app.c  print_widths() 最後 */\n  printf(\"(>48 us = 1)\\n\");\n  /* 改：算「0」和「1」各自最短／最長，看離門檻 48 µs 還有多少餘量 */\n  uint8_t min0 = 255U, max0 = 0U, min1 = 255U, max1 = 0U;\n  for (uint32_t i = 0U; i < d->bad_bit; i++)\n  {\n    uint8_t w = d->high_us[i];\n    if (w > 48U)\n    {\n      if (w < min1) { min1 = w; }\n      if (w > max1) { max1 = w; }\n    }\n    else\n    {\n      if (w < min0) { min0 = w; }\n      if (w > max0) { max0 = w; }\n    }\n  }\n  printf(\"bit0 %u..%u us  bit1 %u..%u us  margin0 %d us  margin1 %d us\\n\",\n         (unsigned)min0, (unsigned)max0, (unsigned)min1, (unsigned)max1,\n         48 - (int)max0, (int)min1 - 48);\n}"
+  },
+  {
+   "q": "wait_level 每一圈都呼叫 HAL_GPIO_ReadPin。改成直接讀 GPIOE->IDR，然後用改改看第 2 題的統計比較兩種寫法量到的寬度。",
+   "hint": "DHT_GPIO_Port 就是 GPIOE、DHT_Pin 就是 GPIO_PIN_6（bit6 的遮罩），在 line_high() 裡改一行。",
+   "answer": "line_high() 改成 return ((DHT_GPIO_Port->IDR & DHT_Pin) != 0U); 少了一層函式呼叫（編譯後程式小了約 100 位元組，就是迴圈裡省下的指令），迴圈一圈更短、寬度抖動會小一點。差異可能只有 1 µs 等級——用第 2 題的統計看數據說話。",
+   "answer_code": "/* Core/Src/dht11.c  line_high() */\nstatic inline bool line_high(void)\n{\n  return ((DHT_GPIO_Port->IDR & DHT_Pin) != 0U);   /* 改：直接讀 GPIOE->IDR bit6，少一層函式呼叫 */\n}"
+  }
+ ],
+ "checks": [
+  "開機約 1 秒後序列埠出現 DHT OK RH=..% T=..C frame=xx xx xx xx xx，之後每 2 秒一筆",
+  "第 5 個位元組 = 前 4 個相加的低 8 位元（自己用計算機驗一筆）",
+  "每次讀取 LED1 短閃一下；OLED 顯示溫度、濕度、5 個位元組、ok/er 次數",
+  "對著感測器哈氣：濕度幾秒內明顯上升",
+  "按 K1：應答低約 78～88 µs、高約 80～92 µs；40 個寬度都落在約 23～27 或 68～74",
+  "拔掉感測器：出現 DHT ERR NO RESPONSE、LED2 亮；插回去下一筆恢復、LED2 滅"
+ ],
+ "faq": [
+  {
+   "q": "一直印 DHT ERR NO RESPONSE",
+   "a": "依序檢查：1. 感測器有沒有插在 U3、方向對不對（格子面朝外，pin1=VCC 在左）。2. 如果是 3 腳模組板，不要直接插 U3，腳位順序看模組印字（+ / OUT / −），用杜邦線接。3. 剛上電 1 秒內、或你把 READ_PERIOD_MS 改小於 2000。4. 有邏輯分析儀就夾 U3 pin2，看放開後有沒有 83 µs 的應答低電位。",
+   "tags": [
+    "NO RESPONSE",
+    "沒反應",
+    "接線",
+    "DHT11"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "偶爾出現 DHT ERR CHECKSUM",
+   "a": "位元被讀錯了，多半是讀的時候被中斷插隊。按 K1 看寬度：有「0」變成 40 幾 µs 就是插隊。按 K2 切到 DI（關中斷讀）比較；如果 DI 就好了，找出那個太長的中斷把它改短。仿製品時序偏也會這樣，依 mods 調門檻。",
+   "tags": [
+    "CHECKSUM",
+    "檢查碼",
+    "中斷"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "讀到的值不會變、一直一樣",
+   "a": "讀太頻繁時 DHT11 會回上一次的量測值。確認 READ_PERIOD_MS ≥ 2000。另外 DHT11 濕度解析度 1 %、溫度反應本來就慢，要哈氣或手握幾秒才看得出變化。",
+   "tags": [
+    "不變",
+    "讀太頻繁",
+    "2秒"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "DHT ERR BIT TIMEOUT，K1 印出卡在第 N 位",
+   "a": "線在傳到一半時沒有變化：接觸不良（插座鬆）、杜邦線太長、上拉太弱。外接模組時確認地線有接到板子 GND。",
+   "tags": [
+    "BIT TIMEOUT",
+    "接觸不良"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "溫度顯示負的或很怪（例如 -0.5）",
+   "a": "DHT11 第 4 個位元組（溫度小數）最高位元 = 1 代表零下；如果你的是 DHT22，格式完全不同（16 位元×0.1），要照 mods 改 Dht_Decode。",
+   "tags": [
+    "負數",
+    "DHT22",
+    "格式"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "切到 DI 之後蜂鳴器聲音怪、時間好像變慢",
+   "a": "正常：關中斷那 5 ms TIM6、TIM7 都進不來，1 ms 時基少算幾次、方波斷一下。這就是「能不關就不關」的原因。",
+   "tags": [
+    "DI",
+    "關中斷",
+    "蜂鳴器"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "我的板子沒有附 DHT11，要買哪一種",
+   "a": "買 4 腳裸件（藍色格子外殼）直接插 U3 最簡單，板上已經有 4.7 kΩ 上拉。3 腳模組板也可以，但要用杜邦線接，見接線的麵包板步驟。",
+   "tags": [
+    "購買",
+    "DHT11",
+    "模組"
+   ],
+   "where": "wiring"
+  }
+ ],
+ "wiring": {
+  "summary": "4 腳 DHT11 裸件直接插 U3 插座就好（板上已有 4.7 kΩ 上拉到 PE6）；用 3 腳模組時改用杜邦線從 U3 插座接。",
+  "jumpers": [
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST"
+  ],
+  "links": [
+   {
+    "mcu": "3V3",
+    "to": "U3 pin1 → DHT11 pin1 VCC",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PE6",
+    "to": "U3 pin2 → DHT11 pin2 DATA（板上 4.7 kΩ 上拉）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "—",
+    "to": "U3 pin3 空腳（NC）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "GND",
+    "to": "U3 pin4 → DHT11 pin4 GND",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "open_drain",
+    "pin": "PE6",
+    "r": "4.7kΩ",
+    "dev": "DHT11",
+    "caption": "開漏＋上拉：STM32 和 DHT11 都只會拉低，放開時 4.7k 拉回 3V3"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "U3-1",
+      "b": "VCC 3V3",
+      "note": ""
+     },
+     {
+      "a": "U3-2",
+      "b": "DATA → PE6",
+      "note": "4.7k 上拉"
+     },
+     {
+      "a": "U3-3",
+      "b": "NC",
+      "note": "空腳"
+     },
+     {
+      "a": "U3-4",
+      "b": "GND",
+      "note": ""
+     }
+    ],
+    "caption": "U3 插座腳位（白羊座原理圖 V1.2；DHT11 腳位資料表 p.3）"
+   }
+  ],
+  "breadboard": [
+   "只有用「3 腳模組板」時才需要。先看模組上印的字：常見是 + / OUT / −（或 VCC / DATA / GND），**每家順序不同，一定照印字接**。",
+   "準備 3 條公對母杜邦線（母頭接模組、公頭插 U3 插座孔）。",
+   "模組 +（VCC）→ U3 插座 pin1（3V3）。",
+   "模組 OUT（DATA）→ U3 插座 pin2（PE6，板上已有 4.7 kΩ 上拉；模組上的上拉跟它並聯也沒問題）。",
+   "模組 −（GND）→ U3 插座 pin4（GND）。pin3 不接。",
+   "插好後再上電（USB1）；線越短越好，先用 20 cm 以內的杜邦線。"
+  ],
+  "parts": [
+   {
+    "name": "DHT11 溫濕度感測器",
+    "spec": "4 腳裸件（3.3～5.5 V）",
+    "qty": 1,
+    "note": "直接插 U3；若板子已附則不用買"
+   }
+  ],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第3課.hex → 拔跳線帽 → 按 RST。",
+   "序列埠 115200，每 2 秒一筆；按 K1 印 40 個寬度；按 K2 切換讀取時關不關中斷（OLED 顯示 EI/DI）。",
+   "有邏輯分析儀：夾 U3 pin2 和 GND，取樣 ≥ 4 MHz、下降沿觸發，對照 K1 印出的寬度。"
+  ]
+ },
+ "sources": [
+  "奧松 DHT11 資料表 V1.3：p.3 腳位、p.5 典型電路與 4.7 kΩ 上拉、p.6～7 資料格式與檢查碼、p.7 上電 1 s、p.8 時序說明、表10 p.9 時序數值",
+  "RM0008 Rev21 §9.1.8 p.163（輸出模式讀 IDR）、§15.3.5 p.384（輸入捕捉）",
+  "意法 CMSIS stm32f103xe.h（GPIO_CRL 位元）；STM32F1 HAL stm32f1xx_hal_gpio.c",
+  "CubeMX 腳位資料 STM32F103V_C-D-E_Tx.xml（PE6 沒有計時器通道）",
+  "白羊座原理圖 V1.2 DHT11 區（U3、PE6、4.7 kΩ）"
+ ]
+}

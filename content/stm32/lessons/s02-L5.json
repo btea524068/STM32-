@@ -1,0 +1,310 @@
+{
+ "id": "s02-L5",
+ "minutes": 70,
+ "goal": "真正理解 TIM 編碼器模式與輸入捕捉的硬體流程，會算濾波時間、量測精度與最高頻率，能把位置換成角度、接上自己的編碼器。",
+ "deep": [
+  {
+   "h": "數位濾波 ICF 的帳：它擋掉多短的雜訊、又限制了多高的頻率",
+   "body": "`CCMR1` 的 IC1F/IC2F（4 位元）選「多快取樣、連續幾次一樣才承認」。本課 `QENC_FILTER = 10` = **1010**：取樣頻率 fDTS/16，N = 5。TIM2 時脈 72 MHz（APB1 36 MHz，預除頻不是 1 時計時器 ×2），CKD=00 所以 fDTS = 72 MHz → 取樣 4.5 MHz、5 次 → **約 1.11 µs**。短於這個的尖波直接被吃掉，計數器根本看不到。\\n代價有兩個：① 每個真實邊緣都晚約 1.1 µs 才被承認（對位置沒影響，只是延遲）；② 正交訊號每一個「狀態」至少要維持超過濾波時間才算數，所以理論上狀態變化率要低於約 900 kHz → A/B 頻率上限大約 225 kHz（還沒扣餘量）。本課產生器最高 5 kHz，遠低於此。\\n其他選擇（stm32f1xx_ll_tim.h）：0011 = fCK_INT、N=8 ≈ 0.11 µs；1001 = fDTS/8、N=8 ≈ 0.89 µs；1111 = fDTS/32、N=8 ≈ 3.6 µs。現場 24 V 長線雜訊大、速度又不高，就選大的。",
+   "plc": "像 FX5U 高速計數器輸入的「輸入響應時間／濾波時間」設定：濾得越多越不怕雜訊，但最高可計數頻率越低。",
+   "src": "RM0008 Rev21 §15.4.7 p.413（CCMR1 ICxF）；stm32f1xx_ll_tim.h LL_TIM_IC_FILTER_*；qenc.h QENC_FILTER"
+  },
+  {
+   "h": "為什麼 ×4 編碼器模式不怕「停在邊緣上抖」",
+   "body": "編碼器模式 3（`SMCR.SMS = 011`）的規則：TI1 有邊緣時看 TI2 的電位決定加或減，TI2 有邊緣時看 TI1 決定。假設軸剛好停在 A 的邊緣、機台震動讓 A 一直 0→1→0→1，B 不動：A 上升 → +1、A 下降 → −1、再上升 → +1……**一加一減互相抵消，位置不會漂**。\\n如果用 PLC 那種「單相計數＋方向輸入」或只數 A 上升沿，同樣的震動會一直 +1 +1 +1，位置越跑越多。這就是工業上一定用正交編碼器、而且讓硬體做 ×4 的原因。\\n`CR1.DIR`(bit4) 會即時顯示目前方向（0 往上、1 往下），本課沒用到，但除錯時讀它很好用。×2（SMS=001，只看 TI1 的邊）和 ×4 的差別只是解析度，抗抖動的道理一樣（改改看第 2 題）。",
+   "plc": "相當於高速計數器的「2 相 4 倍頻」模式，硬體自己判方向加減，CPU 只要讀 CNT。",
+   "src": "RM0008 Rev21 §15.3.12 p.392；stm32f1xx_hal_tim.h TIM_ENCODERMODE_TI1/TI2/TI12 註解"
+  },
+  {
+   "h": "兩種量法的精度交叉點：什麼頻率該用哪一種",
+   "body": "**計數法**（每 100 ms 看位置變多少）：±1 格的誤差 = 1 ÷ (0.1 s × 4) = **±2.5 Hz**，不管頻率高低都一樣，所以高頻時相對誤差小（5000 Hz 時 0.05 %）、低頻時很差（5 Hz 時 50 %）。\\n**週期法**（輸入捕捉，計時器 1 µs 一拍）：週期 T µs 誤差 ±1 µs，換成頻率誤差 ≈ f² ÷ 1,000,000。5 Hz 時幾乎是 0；5000 Hz（T=200 µs）時 ±25 Hz（0.5 %）。\\n兩者相等的地方：2.5 = f² ÷ 10⁶ → **f ≈ 1581 Hz**。低於這個用週期法、高於用計數法（工業上叫 M/T 法，兩個合起來用）。週期法還有一個缺點：轉很慢時要等一整個週期才有新值，停止時永遠等不到 → 程式用「1 秒沒抓到邊緣當 0 Hz」（EDGE_TIMEOUT_MS）。",
+   "plc": "FX5U 高速計數器的「脈衝密度測定」就是計數法、「轉速測定」類似；量週期則像用中斷記時間。",
+   "src": "本課 app.c SPEED_WINDOW_MS、EDGE_TIMEOUT_MS；meas_calc.c Ic_FreqX10；FX5 應用篇 §26.1 p.234"
+  },
+  {
+   "h": "產生器為什麼不會產生錯誤的狀態：格雷碼的好處",
+   "body": "板子自己當編碼器：TIM4 每 1/(4f) 秒中斷一次，狀態表 AB = 00→10→11→01 走一步。A 在 PB4、B 在 PA8，**不同埠**，所以兩支腳是兩次寫入、不可能同一瞬間變。但正交訊號每一步只變一相（格雷碼），所以「先寫 A 再寫 B」中間那一瞬間也是合法狀態，不會被計數器看成跳兩格。\\n5000 Hz 時 TIM4 中斷 20 kHz，每次經過 HAL 的 `HAL_TIM_IRQHandler` 分派大約幾 µs，CPU 負載約幾個百分比；想再快就不能靠中斷，要用計時器的 PWM 輸出（兩個通道相位差 90°）讓硬體產生——那是你之後做「編碼器模擬器」專案會用到的方法。",
+   "src": "RM0008 Rev21 §9.2.5 p.173（BSRR）；qgen.c"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "TIM2->SMCR",
+   "bits": "SMS[2:0] = 011 編碼器模式 3（×4）；001 = 模式 1（只數 TI1，×2）；010 = 模式 2",
+   "why": "SMS 一設，CNT 就由 A/B 驅動，不再由內部時脈加",
+   "src": "stm32f103xe.h TIM_SMCR_SMS；stm32f1xx_hal_tim.h TIM_ENCODERMODE_*"
+  },
+  {
+   "reg": "TIM2->CCMR1",
+   "bits": "CC1S[1:0]=01（IC1←TI1）、IC1F[7:4]=1010；CC2S[9:8]=01、IC2F[15:12]=1010 → 0xA1A1",
+   "why": "CCxS 只有 CCxE=0 時能改 → 換模式前先清 CCER",
+   "src": "stm32f103xe.h TIM_CCMR1_IC1F_Pos；RM0008 §15.4.7 p.413"
+  },
+  {
+   "reg": "TIM2->CCER",
+   "bits": "CC1E (bit0) 開捕捉；CC1P (bit1) 選邊緣（0 上升）",
+   "why": "編碼器模式 CC1P=1 = 把 A 反相 → 方向顛倒",
+   "src": "RM0008 §15.4.9"
+  },
+  {
+   "reg": "TIM2->SR",
+   "bits": "UIF(0) 溢位、CC1IF(1) 捕捉到、CC1OF(9) 上一個捕捉還沒讀就被蓋",
+   "why": "寫 0 清除、寫 1 不變 → 用 SR = ~旗標 只清一個",
+   "src": "stm32f103xe.h TIM_SR_*"
+  },
+  {
+   "reg": "TIM2->CR1",
+   "bits": "CEN(0) 開始；DIR(4) 目前方向（編碼器模式唯讀）",
+   "why": "除錯時讀 DIR 知道硬體認為往哪轉",
+   "src": "stm32f103xe.h TIM_CR1_DIR"
+  },
+  {
+   "reg": "AFIO->MAPR",
+   "bits": "TIM2_REMAP[9:8]=01（部分重映射 1：CH1/ETR=PA15、CH2=PB3）；SWJ_CFG[26:24]=010（關 JTAG 留 SWD）",
+   "why": "TIM2 預設 CH1 在 PA0 = K1，所以要搬",
+   "src": "RM0008 §9.3.7 表45 p.178～179、§9.4.2 p.184、§9.3.5 p.176"
+  }
+ ],
+ "why": [
+  {
+   "title": "meas_calc.c：16 位元差值法延伸成 32 位元",
+   "file": "Core/Src/meas_calc.c",
+   "code": "int32_t Cnt32_Update(Cnt32 *c, uint16_t raw_now)\n{\n  if (!c->started)\n  {\n    Cnt32_Reset(c, raw_now);\n    return 0;\n  }\n  int16_t delta = (int16_t)(uint16_t)(raw_now - c->last_raw);  /* 關鍵：用有號 16 位元解讀差值 */   /* ① */\n  if ((delta > 0) && (raw_now < c->last_raw))\n  {\n    c->wraps++;                  /* 往上數經過 65535 → 0 */   /* ② */\n  }\n  if ((delta < 0) && (raw_now > c->last_raw))\n  {\n    c->wraps--;                  /* 往下數經過 0 → 65535 */\n  }\n  c->pos += delta;   /* ③ */\n  c->last_raw = raw_now;\n  return c->pos;\n}",
+   "notes": [
+    "① 關鍵一行：兩個 uint16 相減後用 int16 解讀。65500→20 相減是 0xFF98+… 解讀成 +56（往前走 56），不是 −65480。",
+    "② wraps 只是讓你看繞了幾圈，位置本身不靠它算。",
+    "③ 位置只累加差值，所以 32 位元位置可以一路走到 ±21 億格。前提：兩次讀取之間走不到 32768 格（本課 1 ms 讀一次，5 kHz×4 每 ms 才 20 格）。"
+   ]
+  },
+  {
+   "title": "qenc.c：照手冊步驟設編碼器模式",
+   "file": "Core/Src/qenc.c",
+   "code": "static void start_encoder(void)\n{\n  tim2_stop_clean();\n  TIM2->PSC   = 0U;                                       /* 編碼器模式不用除頻 */\n  TIM2->ARR   = COUNTER_TOP;\n  TIM2->CCMR1 = TIM_CCMR1_CC1S_0                          /* CC1S = 01：IC1 ← TI1（PA15 = A） */\n              | (QENC_FILTER << TIM_CCMR1_IC1F_Pos)\n              | TIM_CCMR1_CC2S_0                          /* CC2S = 01：IC2 ← TI2（PB3 = B） */\n              | (QENC_FILTER << TIM_CCMR1_IC2F_Pos);\n  TIM2->CCER  = 0U;                                       /* CC1P = CC2P = 0：不反相 */\n  TIM2->SMCR  = SMS_ENCODER3;                             /* 編碼器模式 3：×4 */\n  TIM2->EGR   = TIM_EGR_UG;                               /* 載入 PSC/ARR */\n  TIM2->CNT   = 0U;\n  TIM2->SR    = 0U;\n  TIM2->CR1  |= TIM_CR1_CEN;\n}",
+   "notes": [
+    "先 tim2_stop_clean()：CCxS 在通道開著時改不動，切換模式一定先關。",
+    "PSC=0：編碼器模式下 CNT 由 A/B 邊緣驅動，預除頻沒意義。",
+    "EGR=UG 產生一次更新事件，讓 PSC/ARR（有預載緩衝）立刻生效；它也會把 UIF 舉起來，所以後面 SR=0 清掉。"
+   ]
+  },
+  {
+   "title": "qgen.c：用 BSRR 走正交狀態",
+   "file": "Core/Src/qgen.c",
+   "code": "void QGen_TIM4_ISR(void)\n{\n  if (fwd)\n  {\n    phase = (uint8_t)((phase + 1U) & 3U);\n  }\n  else\n  {\n    phase = (uint8_t)((phase + 3U) & 3U);     /* 倒著走 = 反轉 */\n  }\n  GEN_A_GPIO_Port->BSRR = SEQ_A[phase] ? GEN_A_Pin : ((uint32_t)GEN_A_Pin << 16);\n  GEN_B_GPIO_Port->BSRR = SEQ_B[phase] ? GEN_B_Pin : ((uint32_t)GEN_B_Pin << 16);\n}",
+   "notes": [
+    "(phase+3)&3 等於減 1 再取 0～3：倒著走狀態表就是反轉。",
+    "BSRR 寫低 16 位元 = 設 1、寫高 16 位元（<<16）= 清 0，一次寫完，不怕被別的中斷讀-改-寫打斷。",
+    "A、B 在不同埠所以是兩次寫入；因為每步只變一相，中間狀態也合法。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "現場雜訊大、想濾多一點",
+   "how": "qenc.h 的 QENC_FILTER 改 15U（fDTS/32、N=8 ≈ 3.6 µs）；速度不高就不怕。"
+  },
+  {
+   "want": "方向相反",
+   "how": "A/B 兩條線對調；或在 qenc.c start_encoder 裡 TIM2->CCER = TIM_CCER_CC1P（A 反相）。"
+  },
+  {
+   "want": "計數法反應更快",
+   "how": "app.c 的 SPEED_WINDOW_MS 100U → 20U，WINDOWS_PER_S 跟著改 50；代價是 ±1 格誤差變 ±12.5 Hz。"
+  },
+  {
+   "want": "接你的 1000 P/R 編碼器、顯示角度",
+   "how": "改改看第 3 題：COUNTS_PER_REV = P/R × 4，位置取餘數換角度；接線要先把 24 V 轉成 3.3 V（見接線圖的光耦建議）。"
+  },
+  {
+   "want": "產生器頻率表改成你要的值",
+   "how": "app.c 的 PRESET_HZ[] 陣列（PRESET_COUNT 跟著改），最高受 qgen.c 的 QGEN_MAX_HZ（5000UL）限制。"
+  }
+ ],
+ "tries": [
+  {
+   "q": "把數位濾波改成最大（1111），在 5000 Hz 下位置還數得對嗎？算算看這個濾波下 A/B 理論上最高可以到多少 Hz。",
+   "hint": "1111 = fDTS/32、N=8；正交訊號每個狀態要撐過濾波時間。",
+   "answer": "QENC_FILTER 改 15U：8 ÷ (72 MHz/32) ≈ 3.56 µs。5000 Hz 每個狀態 50 µs，遠大於 3.56 µs，照樣正確。理論上限：狀態率 < 1/3.56 µs ≈ 281 kHz → A/B 約 70 kHz（還沒扣餘量）。",
+   "answer_code": "/* Core/Inc/qenc.h */\n#define QENC_FILTER  15U     /* 改：1111 = fDTS/32 取樣、連續 8 次一樣才算 → 8 ÷ 2.25 MHz ≈ 3.6 µs */"
+  },
+  {
+   "q": "改成 ×2（編碼器模式 1），讓計數法頻率仍然正確。",
+   "hint": "SMS 的值在 qenc.c；app.c 換算頻率時用的「每週期幾格」也要改。",
+   "answer": "SMS_ENCODER3 改 TIM_SMCR_SMS_0（001，只數 TI1 的邊），COUNTS_PER_CYCLE 改 2。5000 Hz 正轉 5 秒，位置變成 50000（原本 100000）。巨集名字叫 ENCODER3 已經不貼切，你也可以順手改名。",
+   "answer_code": "/* Core/Src/qenc.c */\n#define SMS_ENCODER3  (TIM_SMCR_SMS_0)                    /* 改：001 = 編碼器模式 1，只數 TI1（A）的邊 → ×2 */\n\n/* Core/Src/app.c */\n#define COUNTS_PER_CYCLE 2               /* 改：×2 */"
+  },
+  {
+   "q": "假設接的是 1000 P/R 編碼器，每秒印「第幾圈＋圈內角度 0.0～359.9°」，反轉到負位置也要對。",
+   "hint": "每圈 4000 格；C 語言 -5 % 4000 = -5，要自己拉回正數；圈數要用「減掉餘數再除」才會是 -1。",
+   "answer": "位置 -5 → in_rev = 3995、rev = -1、角度 359.5°；位置 4001 → rev 1、0.0°（4001 的餘數 1 → 0.09° 顯示 0.0）。這就是你編碼器模擬器上 24 顆 LED 環顯示角度要用的換算。",
+   "answer_code": "/* Core/Src/app.c  define 區 */\n#define WINDOWS_PER_S    10              /* 1000 ms ÷ 100 ms */\n#define COUNTS_PER_REV   4000            /* 改：假設編碼器 1000 P/R，×4 → 每圈 4000 格 */\n\n/* 變數區 */\nstatic uint32_t t_print = 0U;\nstatic uint32_t t_angle = 0U;            /* 改：角度每秒印一次 */\n\n/* App_Loop() 第 7 段前面 */\n  /* 改：32 位元位置 → 第幾圈＋圈內角度（負數也要對） */\n  if (Tick_Every(&t_angle, PRINT_MS))\n  {\n    int32_t p      = cnt.pos;\n    int32_t in_rev = p % COUNTS_PER_REV;             /* C 的 % 對負數會得到負的餘數 */\n    if (in_rev < 0)\n    {\n      in_rev += COUNTS_PER_REV;                      /* 拉回 0～3999 */\n    }\n    int32_t rev     = (p - in_rev) / COUNTS_PER_REV; /* 這樣反轉時圈數是 -1、-2…（無條件捨去） */\n    int32_t deg_x10 = (in_rev * 3600) / COUNTS_PER_REV;\n    printf(\"rev %ld  angle %ld.%ld deg\\n\", (long)rev, (long)(deg_x10 / 10), (long)(deg_x10 % 10));\n  }"
+  }
+ ],
+ "checks": [
+  "接好兩條杜邦線（PB4→PA15、PA8→PB3），開機序列埠每秒一行 mode=ENC，pos 一直增加",
+  "200 Hz 正轉：pos 每秒約 +800（200×4），cntHz 約 200.0",
+  "按 K2 反轉：pos 開始減少、cntHz 變負；旋鈕按下 pos 歸 0",
+  "轉旋鈕到 5000 Hz：5 秒約 +100000，raw 會繞回、ov 加 1",
+  "按 K1 切 IC（LED1 亮）：icT 約 1000000/頻率 µs，icHz 跟產生器一致；5 Hz 時 icHz 比 cntHz 準很多",
+  "拔掉 PB4→PA15 那條線：pos 停住；IC 模式 1 秒後 icHz 變 0"
+ ],
+ "faq": [
+  {
+   "q": "pos 完全不動，raw 一直是 0",
+   "a": "依序檢查：1. 兩條杜邦線有沒有接（PB4→PA15、PA8→PB3）。2. 自己改過 CubeMX：SYS → Debug 要選 Serial Wire（關 JTAG），不然 PA15/PB3/PB4 還是 JTAG 腳。3. TIM2 腳位要是 PA15/PB3（部分重映射），不是預設的 PA0/PA1。4. 產生器頻率是不是 0（OLED 的 GEN 0Hz）。",
+   "tags": [
+    "不動",
+    "JTAG",
+    "重映射",
+    "接線"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "正轉時 pos 反而減少",
+   "a": "A/B 接反了（PB4 要接 PA15、PA8 要接 PB3）。接真的編碼器時 A/B 對調，或把 CCER 的 CC1P 設 1。",
+   "tags": [
+    "方向",
+    "反",
+    "A/B"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "IC 模式下頻率偶爾差很多（週期多/少 65536 µs）",
+   "a": "就是「捕捉和溢位同時發生」的陷阱。本課 QEnc_TIM2_ISR 有 Ic_OverflowFirst 判斷；如果你自己重寫了中斷，記得保留：UIF 亮且 CCR1 < 32768 → 先加溢位。",
+   "tags": [
+    "捕捉",
+    "溢位",
+    "65536"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "接真的編碼器（24 V）可以直接接 PA15 嗎",
+   "a": "不行。PA15/PB3 是 5 V 容忍腳，但 24 V 會燒。集極開路（NPN）編碼器：用光耦隔離，或在編碼器輸出加 3.3 V 上拉（不接 24 V 上拉）。差動輸出（線驅動）要用差動接收 IC。接線圖有光耦的建議接法。",
+   "tags": [
+    "24V",
+    "編碼器",
+    "光耦",
+    "接線"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "轉得很快時 pos 好像少數了",
+   "a": "兩個可能：1. 超過濾波允許的最高頻率（見 deep 第 1 段，降低 QENC_FILTER）。2. 32 位元延伸要求每 1 ms 走不到 32768 格；要每秒超過約 3277 萬格（A/B 約 8 MHz）才會發生，一般不會。用光耦時則多半是光耦太慢。",
+   "tags": [
+    "少數",
+    "高速",
+    "濾波"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "切回 ENC 模式後 pos 歸 0 了",
+   "a": "程式設計如此：K1 從 IC 切回 ENC 會設 zero_req，從頭數。想保留位置要在切換時記下 cnt.pos 當偏移。",
+   "tags": [
+    "歸零",
+    "切換"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "捕捉法在 5000 Hz 時跳動比計數法大",
+   "a": "正常：週期法 1 µs 解析度在 200 µs 週期下是 0.5 %（±25 Hz），計數法 100 ms 窗口是 ±2.5 Hz。約 1581 Hz 以上用計數法比較準，見 deep 第 3 段。",
+   "tags": [
+    "精度",
+    "跳動",
+    "週期法"
+   ],
+   "where": "deep"
+  }
+ ],
+ "wiring": {
+  "summary": "兩條母對母杜邦線，讓板子自己當編碼器：PB4（A 產生）→ PA15（TIM2_CH1）、PA8（B 產生）→ PB3（TIM2_CH2）。",
+  "jumpers": [
+   "燒錄時 J8 pin3↔pin5（BOOT0），燒完拔掉按 RST（注意 J8 同時也是 PA15/PB3/PB4 所在的排針，接杜邦線時不要碰到 pin3/pin5 的跳線帽）"
+  ],
+  "links": [
+   {
+    "mcu": "PB4（J8）",
+    "to": "PA15（J8）：A 相",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA8（J2 訊號針）",
+    "to": "PB3（J8）：B 相",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA2 / PC7 / PA3",
+    "to": "旋鈕（調頻率 / 按下歸零）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB6 / PB7",
+    "to": "OLED",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PB4 → PA15",
+      "b": "A 相：產生 → TIM2_CH1",
+      "note": "J8 → J8"
+     },
+     {
+      "a": "PA8 → PB3",
+      "b": "B 相：產生 → TIM2_CH2",
+      "note": "J2 → J8"
+     },
+     {
+      "a": "J2 +5V / GND",
+      "b": "不接",
+      "note": ""
+     }
+    ],
+    "caption": "板子自己產生 A/B、自己量"
+   },
+   {
+    "type": "encoder",
+    "a": "PA15",
+    "b": "PB3",
+    "sw": "",
+    "dev": "TIM2 部分重映射 1（編碼器模式 3）",
+    "caption": "要關 JTAG 留 SWD 才能用 PA15/PB3"
+   },
+   {
+    "type": "opto_in",
+    "pin": "PA15",
+    "opto": "光耦（低速用 PC817，高速用高速光耦）",
+    "rin": "依編碼器電流計算（約 2.2kΩ@24V，建議值）",
+    "src": "24V NPN 集極開路編碼器 A 相",
+    "pullup": "4.7kΩ 到 3V3",
+    "caption": "建議接法（未在本板實測）：接現場 24 V 編碼器時每一相各一組；B 相同樣接 PB3"
+   }
+  ],
+  "breadboard": [
+   "只有接「現場 24 V 編碼器」時才需要麵包板，本課練習用兩條杜邦線就好。",
+   "每一相一顆光耦：24 V＋ → 限流電阻 → 光耦 LED 陽極；LED 陰極 → 編碼器 A 輸出（NPN 吸電流時 LED 亮）。",
+   "光耦輸出端：集極 → PA15，並用 4.7 kΩ 上拉到 3V3；射極 → 板子 GND。B 相同樣接到 PB3。",
+   "24 V 的地和板子的 GND 不要接在一起（光耦就是為了隔離）。",
+   "一般光耦反應慢，只適合低頻；先用本課產生器確認程式，再換真的編碼器，並用 IC 模式量看看最高頻率。"
+  ],
+  "parts": [],
+  "operate": [
+   "燒錄：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART（115200、Even）→ 燒 第5課.hex → 拔跳線帽 → 按 RST。",
+   "接兩條杜邦線；轉旋鈕選產生器頻率（0～5000 Hz）、K2 切方向、旋鈕按下歸零、K1 切 ENC/IC 模式。",
+   "序列埠每秒一行：pos、raw、ov、cntHz、icT、icHz。"
+  ]
+ },
+ "sources": [
+  "RM0008 Rev21 §15.3.5 p.384 輸入捕捉、§15.3.12 p.392 編碼器介面、§15.4.7 p.413 CCMR1、§9.3.7 表45 p.178～179 TIM2 重映射、§9.4.2 p.184 AFIO_MAPR、§9.3.5 p.176 JTAG/SWD、§9.2.5 p.173 BSRR",
+  "意法 CMSIS stm32f103xe.h（TIM 位元）、stm32f1xx_ll_tim.h（LL_TIM_IC_FILTER_* 濾波值）、stm32f1xx_hal_tim.h（TIM_ENCODERMODE_*）",
+  "DS5792 Rev13 表5 p.31～38（PA15/PB3/PB4 為 5 V 容忍腳）",
+  "FX5 應用篇 §26.1 p.234（高速計數器對照）"
+ ]
+}

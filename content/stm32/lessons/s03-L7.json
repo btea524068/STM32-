@@ -1,0 +1,326 @@
+{
+ "id": "s03-L7",
+ "minutes": 80,
+ "goal": "懂瀏覽器打開一頁時實際發生的連線與請求、NetX Web 伺服器在哪條執行緒呼叫你的程式，能加路由、加密碼保護、自己用 curl 測，並規劃把設定存進 H5 的 Flash。",
+ "deep": [
+  {
+   "h": "打開一次首頁，其實有好幾條連線、好幾個請求",
+   "body": "瀏覽器開 http://192.168.3.100/ 時：先 TCP 三向交握連 80 埠 → `GET /` → 板子回 HTML（2458 位元組，分 2 段 TCP）→ 瀏覽器 **自己** 再發 `GET /favicon.ico`（網頁小圖示，本課回 404）→ 網頁的 JS 每秒 `GET /api/status`。HTTP/1.1 預設連線可以重複用（keep-alive），瀏覽器為了快也常一次開好幾條連線。\nNetX Web 伺服器同時最多服務 `NX_WEB_HTTP_SERVER_SESSION_MAX` = **2** 條連線（nx_web_http_server.h 預設），多的排隊。所以同時開很多分頁、或手機和電腦一起開，會覺得卡。每個請求還要從封包池拿封包（本課 16 個），HTML 越大、同時連線越多，越容易不夠。這也是為什麼 HTML 放 Flash 只送一次、資料改用小小的 JSON 每秒拿：每秒的流量只有一百多位元組。",
+   "plc": "像 GOT 同時連太多台、或一台 PLC 被太多上位機輪詢：連線數有上限，超過就排隊。",
+   "src": "stm32-mw-netxduo addons/web nx_web_http_server.h（NX_WEB_HTTP_SERVER_SESSION_MAX 2）；專案 app_netxduo.h（封包池）、web_page.c"
+  },
+  {
+   "h": "request_notify 在哪條執行緒跑：優先權 4，不能拖",
+   "body": "`nx_web_http_server_create()` 會建立 NetX 自己的 HTTP 伺服器執行緒，收 TCP、拆請求行和標頭，然後 **在這條執行緒裡** 呼叫你的 `request_notify()`。它的優先權是 `NX_WEB_HTTP_SERVER_PRIORITY`，本課 nx_user.h 沒改，用預設 **4**——比 logic 執行緒（9）、NetX IP 執行緒（10）都高。\n所以 request_notify 裡只能做「快」的事：組 JSON、解析表單、改資料表。不要在裡面等 PLC（SLMP 一問一答要等掃描）、不要寫 Flash（抹一個 sector 要毫秒級時間，期間 CPU 可能卡住）。像本課 apply_form 改了代理 IP，只呼叫 `MqttNx_Reconnect()` 設一個旗標，真正斷線重連交給 MQTT 執行緒去做。這就是「通訊回呼只下命令，動作交給負責的執行緒」。",
+   "plc": "像中斷程式只設旗標，動作在主程式做；回呼裡做太多會拖慢整台。",
+   "src": "stm32-mw-netxduo addons/web nx_web_http_server.h（NX_WEB_HTTP_SERVER_PRIORITY 4）；專案 web_server_nx.c、app.c apply_form"
+  },
+  {
+   "h": "沒有密碼的設定頁＝同網段誰都能改",
+   "body": "HTTP 是明碼文字，本課又沒有任何驗證：同一個網段的任何電腦、手機都能 POST /set 改閃爍、改代理 IP。機台內網勉強可以，接到工廠大網路就不行。\nNetX Web 伺服器在 create 時可以給一個 `authentication_check` 回呼（本課傳 NX_NULL）：回 `NX_WEB_HTTP_BASIC_AUTHENTICATE` 並給帳號、密碼、realm，瀏覽器就會跳出登入框（改改看第 1 題只對 POST 要求密碼）。要知道 Basic 驗證只是把「帳號:密碼」用 Base64 編碼放在標頭，Wireshark 一看就解得出來——它擋得住「誤觸」，擋不住有心人。真的要安全要用 HTTPS（nx_user.h 的 NX_WEB_HTTPS_ENABLE，要 TLS 與憑證，記憶體也大很多）。\n另外，表單內容一律不信任：Web_ParseSettings 每個欄位都做範圍檢查（閃爍 50～5000 ms、IP 四段 0～255），不合格就整個欄位不改，緩衝 `BODY_MAX` 也有上限。",
+   "plc": "像 GOT 的安全等級／密碼：防止現場人員誤操作，不是防駭客。",
+   "src": "nx_web_http_server.h _nx_web_http_server_create（authentication_check 參數）；nx_web_http_common.h NX_WEB_HTTP_BASIC_AUTHENTICATE 0x30004；專案 web_server.c Web_ParseSettings、web_server.h WEB_BLINK_MIN_MS/MAX_MS"
+  },
+  {
+   "h": "設定要存 Flash：H563 的 Flash 跟 F103 不一樣的地方",
+   "body": "H563 Flash 2 MB 分成 **兩個 bank**（`FLASH_BANK_SIZE` = FLASH_SIZE÷2），每 bank 128 個 **8 KB** sector（`FLASH_SECTOR_NB` 128、`FLASH_SECTOR_SIZE` 0x2000，stm32h563xx.h），程式從 0x0800_0000（Bank 1）開始放。\n跟 F103（頁 2 KB、半字寫入）比：H5 一次寫 **128 位元（quad-word，16 位元組）**（HAL `FLASH_TYPEPROGRAM_QUADWORD`），每個 quad-word 帶 ECC，**寫過就不能再寫**，要改只能把整個 8 KB sector 抹掉重寫。存設定的結構要湊 16 位元組倍數，加魔術字、版本、CRC。\n放哪裡：建議放在 **Bank 2 最後一個 sector**（0x081F_E000），跟程式（Bank 1）不同 bank：抹寫 Bank 2 時 Bank 1 照常可以讀，程式不會被卡住（RM0481 §7 Flash 章）。連結檔要把那 8 KB 從程式區扣掉；抹寫次數有限，只在按「儲存」時寫。",
+   "plc": "像 PLC 的檔案暫存器/停電保持區：有寫入次數限制，不要每個掃描都寫。",
+   "src": "stm32h563xx.h FLASH_SECTOR_SIZE、FLASH_SECTOR_NB、FLASH_BANK_SIZE；stm32h5xx_hal_flash.h FLASH_TYPEPROGRAM_QUADWORD；RM0481 §7 Flash p.269；官方連結檔 STM32H563ZITX_FLASH.ld（FLASH 2048K）"
+  }
+ ],
+ "why": [
+  {
+   "title": "apply_form：先複製、驗證、合格才寫回，代理 IP 變了只下命令",
+   "file": "Core/Src/app.c",
+   "code": "static uint8_t apply_form(const char *body, size_t len)\n{\n  WebSettings cur;\n  WebSettings nw;\n  uint8_t err;\n  bool broker_changed;\n\n  Mc_Lock();\n  cur.blink_ms = g_mc.blink_ms;\n  cur.broker_ip = g_mc.mqtt_broker_ip;\n  cur.led_bits = (uint8_t)(g_mc.led_cmd & LED_MANUAL_MASK);\n  err = Web_ParseSettings(body, len, &cur, &nw);\n  if (err == WEB_ERR_NONE)\n  {\n    g_mc.blink_ms = nw.blink_ms;\n    g_mc.mqtt_broker_ip = nw.broker_ip;\n    g_mc.led_cmd = (uint16_t)((g_mc.led_cmd & ~LED_MANUAL_MASK) | (nw.led_bits & LED_MANUAL_MASK));\n  }\n  Mc_Unlock();\n  broker_changed = (err == WEB_ERR_NONE) && (nw.broker_ip != cur.broker_ip);\n  if (broker_changed)\n  {\n    MqttNx_Reconnect();                       /* 新的代理 IP：斷線重連 */\n  }\n  return err;\n}",
+   "notes": [
+    "① cur 是目前值、nw 是解析後的新值：Web_ParseSettings 只改合格的欄位，有錯就整包不套用。",
+    "② 解析和寫回都在鎖裡：logic 執行緒（每 10 ms 讀 blink_ms、led_cmd）不會看到改一半的設定。",
+    "③ led_cmd 只動 LED_MANUAL_MASK（LD2、LD3）兩個位元，LD1 心跳不受影響——位元遮罩讀-改-寫。",
+    "④ 代理 IP 變了只呼叫 MqttNx_Reconnect()（設旗標），在鎖外、不等它重連完。"
+   ]
+  },
+  {
+   "title": "status_json：一次鎖住、一次複製完",
+   "file": "Core/Src/app.c",
+   "code": "static int status_json(char *buf, size_t max)\n{\n  WebStatus st;\n\n  Mc_Lock();\n  st.led = (uint8_t)s_led_now;\n  st.btn = (uint8_t)g_mc.btn;\n  st.counter = g_mc.counter;\n  st.up_s = g_mc.run_sec;\n  st.temp_x10 = g_mc.temp_x10;\n  st.mqtt = (uint8_t)g_mc.mqtt_state;\n  st.pubs = g_mc.mqtt_pub_count;\n  st.set.blink_ms = g_mc.blink_ms;\n  st.set.broker_ip = g_mc.mqtt_broker_ip;\n  st.set.led_bits = (uint8_t)(g_mc.led_cmd & LED_MANUAL_MASK);\n  Mc_Unlock();\n  return Web_StatusJson(buf, max, &st);\n}",
+   "notes": [
+    "① 先把要的值全部複製到區域變數 st，馬上解鎖；snprintf 組 JSON（比較慢）在鎖外做。",
+    "② 這樣網頁看到的 LED、計數、秒數是同一瞬間的值，也不會讓 logic 等。",
+    "③ 每秒一次、約 130 位元組；首頁 HTML 不重新產生。"
+   ]
+  },
+  {
+   "title": "NetX Web 伺服器怎麼建",
+   "file": "Core/Src/web_server_nx.c",
+   "code": "  st = nx_web_http_server_create(&s_server, \"web\", ip, WEB_PORT, NX_NULL, stack, WEB_NX_STACK_SIZE, pool, NX_NULL, request_notify);\n  if (st != NX_SUCCESS)\n  {\n    return st;\n  }\n  return nx_web_http_server_start(&s_server);",
+   "notes": [
+    "① 第 5 個參數 NX_NULL 是 FileX 媒體：本課不用檔案系統，網頁從 Flash 的 const 陣列送（所以要 NX_WEB_HTTP_NO_FILEX 和 stub）。",
+    "② 倒數第 2 個 NX_NULL 是驗證回呼：沒給 = 不用密碼（改改看第 1 題換成 auth_check）。",
+    "③ 最後一個 request_notify：每個請求都先問它，回 NX_WEB_HTTP_CALLBACK_COMPLETED 表示自己處理完了。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "閃爍間隔允許 20～10000 ms",
+   "how": "web_server.h 的 WEB_BLINK_MIN_MS、WEB_BLINK_MAX_MS；網頁 HTML（web_page.c）輸入框的 min/max 也一起改"
+  },
+  {
+   "want": "加一個 JSON 欄位給網頁顯示",
+   "how": "web_server.h 的 WebStatus 加欄位、web_server.c 的 Web_StatusJson 格式字串加、app.c status_json 填值；web_page.c 的 JS 讀新欄位"
+  },
+  {
+   "want": "改用 8080 埠",
+   "how": "web_server.h 的 WEB_PORT 改 8080U，瀏覽器開 http://192.168.3.100:8080/"
+  },
+  {
+   "want": "加新的網址（路由）",
+   "how": "web_server_nx.c 的 request_notify 在「④ 其他：404」前面多一個 if：比對 type 和 resource，send_content 回應後 return NX_WEB_HTTP_CALLBACK_COMPLETED"
+  },
+  {
+   "want": "同時連線多一點",
+   "how": "nx_user.h 定義 NX_WEB_HTTP_SERVER_SESSION_MAX（預設 2）並加大 app_netxduo.h 的封包池；RAM 會增加"
+  }
+ ],
+ "tries": [
+  {
+   "q": "改設定要密碼：GET（看狀態）不用，POST /set 要帳號密碼。",
+   "hint": "nx_web_http_server_create 倒數第 2 個參數是驗證回呼；回 NX_WEB_HTTP_BASIC_AUTHENTICATE 並把帳號、密碼、realm 指標填進去。",
+   "answer": "新增 auth_check，只對 NX_WEB_HTTP_SERVER_POST_REQUEST 要求 Basic 驗證，create 時傳進去。按儲存時瀏覽器跳登入框；帳密錯回 401。範例帳密請自己改，並記得 Basic 是明碼（Base64）。",
+   "answer_code": "/* Core/Src/web_server_nx.c：send_content 前面加 auth_check；create 那行改成（順序同下） */\n/* 新增：只有改設定（POST）要帳密，看狀態（GET）不用。帳密是範例，請自己改 */\nstatic UINT auth_check(NX_WEB_HTTP_SERVER *server, UINT type, CHAR *resource, CHAR **name, CHAR **password, CHAR **realm)\n{\n  static CHAR user[] = \"admin\";\n  static CHAR pass[] = \"change-me\";\n  static CHAR area[] = \"h563\";\n\n  (void)server;\n  (void)resource;\n  if (type != NX_WEB_HTTP_SERVER_POST_REQUEST)\n  {\n    return NX_WEB_HTTP_DONT_AUTHENTICATE;\n  }\n  *name = user;\n  *password = pass;\n  *realm = area;\n  return NX_WEB_HTTP_BASIC_AUTHENTICATE;\n}\n\nstatic UINT send_content(NX_WEB_HTTP_SERVER *server, CHAR *status, CHAR *type, const CHAR *data, UINT len, CHAR *extra)\n  st = nx_web_http_server_create(&s_server, \"web\", ip, WEB_PORT, NX_NULL, stack, WEB_NX_STACK_SIZE, pool, auth_check, request_notify);"
+  },
+  {
+   "q": "瀏覽器每次都會要 /favicon.ico，讓它回 204（沒有內容）而不是 404。",
+   "hint": "在 request_notify 的 404 前面多一條路由；狀態碼常數在 nx_web_http_common.h。",
+   "answer": "比對 GET /favicon.ico，用 NX_WEB_HTTP_STATUS_NO_CONTENT 回空內容。F12 網路分頁看到 favicon.ico 變 204，不再是紅色 404。",
+   "answer_code": "/* Core/Src/web_server_nx.c  request_notify 裡「④ 其他：404」前面加： */\n  /* ③b 瀏覽器每次都會自己要 /favicon.ico：回 204（沒有內容），不要算成 404 */\n  if ((type == NX_WEB_HTTP_SERVER_GET_REQUEST) && (strcmp(resource, \"/favicon.ico\") == 0))\n  {\n    send_content(server, NX_WEB_HTTP_STATUS_NO_CONTENT, \"text/plain\", \"\", 0U, NX_NULL);\n    return NX_WEB_HTTP_CALLBACK_COMPLETED;\n  }\n  /* ④ 其他：404 */"
+  },
+  {
+   "q": "不改網頁畫面，讓 curl 也能清除計數：POST 內容有 clr 欄位就把計數器歸 0。",
+   "hint": "WebSettings 加一個「一次性」欄位；Web_ParseSettings 看有沒有 clr；apply_form 在鎖裡套用。表單一定要有 f 才算數。",
+   "answer": "curl -d \"f=1&clr=1\" http://192.168.3.100/set → 回 303、計數器歸 0。注意這個請求沒帶 ld2、ld3，依核取方塊規則 LD2、LD3 會被當成「沒勾」而熄滅——這就是隱藏欄位 f 的意義。",
+   "answer_code": "/* web_server.h WebSettings；web_server.c Web_ParseSettings 結尾；app.c apply_form 兩處（順序同下） */\n  uint8_t  led_bits;     /* bit1 = LD2、bit2 = LD3（手動輸出） */\n  uint8_t  clear_cnt;    /* 新增：1 = 計數器清 0（只做一次，不是設定值） */\n} WebSettings;\n  if (Web_FormGet(body, len, \"ld3\", v, sizeof(v)))\n  {\n    out->led_bits |= 0x04U;\n  }\n  out->clear_cnt = Web_FormGet(body, len, \"clr\", v, sizeof(v)) ? 1U : 0U;   /* 有 clr 欄位就清 */\n  return err;\n  cur.led_bits = (uint8_t)(g_mc.led_cmd & LED_MANUAL_MASK);\n  cur.clear_cnt = 0U;\n  err = Web_ParseSettings(body, len, &cur, &nw);\n    g_mc.led_cmd = (uint16_t)((g_mc.led_cmd & ~LED_MANUAL_MASK) | (nw.led_bits & LED_MANUAL_MASK));\n    if (nw.clear_cnt != 0U)\n    {\n      g_mc.counter = 0U;                    /* 新增：清計數 */\n    }\n  }"
+  }
+ ],
+ "checks": [
+  "序列埠印 Web server: http://192.168.3.100/；電腦瀏覽器開這個網址看到設定頁，數值每秒更新",
+  "F12 → 網路分頁：/api/status 每秒一次、狀態 200",
+  "閃爍間隔改 200 按儲存 → 網址變 /?ok、LD1 心跳變快",
+  "閃爍間隔打 10 按儲存 → 網址變 /?err、設定不變",
+  "勾 LD2 儲存 → 黃燈亮；改代理 IP 後網頁的 MQTT 狀態變「連線中」再「已連」",
+  "命令提示字元 curl -v http://192.168.3.100/api/status 看到 HTTP/1.1 200 和 JSON"
+ ],
+ "faq": [
+  {
+   "q": "瀏覽器打不開 http://192.168.3.100/",
+   "a": "1) 先 ping 192.168.3.100。2) 網址要 http:// 不是 https://（瀏覽器有時會自動改成 https，本板沒有 HTTPS）。3) 電腦有開 Proxy 代理伺服器的話，192.168.3.x 要設成不經過 Proxy。4) 序列埠開機要印 Web server: http://192.168.3.100/，沒有就是 Web 伺服器沒啟動成功（多半記憶體池不夠）。",
+   "tags": [
+    "打不開",
+    "網頁",
+    "https",
+    "http"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "網頁畫面不更新",
+   "a": "按 F12 → 主控台看 JS 錯誤、網路分頁看 /api/status 有沒有 200。/api/status 有加 Cache-Control: no-store，若還是舊資料就 Ctrl+F5 強制重新整理。",
+   "tags": [
+    "不更新",
+    "快取",
+    "F12"
+   ],
+   "where": "checks"
+  },
+  {
+   "q": "按儲存後網址出現 ?err",
+   "a": "有欄位不合格：閃爍要 50～5000 的整數、代理 IP 要四段 0～255。不合格的欄位不會改。",
+   "tags": [
+    "err",
+    "儲存失敗",
+    "範圍"
+   ],
+   "where": "why"
+  },
+  {
+   "q": "重開機設定都不見了",
+   "a": "正常：本課設定存在 RAM。要保存就照 deep「設定要存 Flash」那段做：Bank 2 最後一個 8 KB sector、quad-word 寫入、加 CRC。",
+   "tags": [
+    "重開機",
+    "設定不見",
+    "Flash"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "開好幾個分頁或手機一起開就變很慢",
+   "a": "NetX Web 伺服器預設同時只服務 2 條連線（NX_WEB_HTTP_SERVER_SESSION_MAX），其他排隊；關掉多的分頁。要加大見「想改成你要的」。",
+   "tags": [
+    "很慢",
+    "分頁",
+    "連線數"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "連結時少 fx_file_open 等函式",
+   "a": "沒有 FileX：nx_user.h 要定義 NX_WEB_HTTP_NO_FILEX，並把 filex_stub.h、web_fx_stub.c 加進專案（舊教材有說明）。",
+   "tags": [
+    "連結錯誤",
+    "fx_file_open",
+    "FileX"
+   ],
+   "where": "material"
+  },
+  {
+   "q": "路徑很長的網址回 404",
+   "a": "NX_WEB_HTTP_MAX_RESOURCE 預設 40 字（nx_web_http_common.h），超過會被截斷，比對不到。網址取短一點。",
+   "tags": [
+    "404",
+    "網址太長"
+   ],
+   "where": "mods"
+  },
+  {
+   "q": "加了密碼後一直跳登入框",
+   "a": "帳號密碼大小寫要完全一樣；瀏覽器記住錯的密碼時，關掉所有分頁重開。Basic 驗證只擋誤觸，不是加密。",
+   "tags": [
+    "密碼",
+    "登入框",
+    "401"
+   ],
+   "where": "tries"
+  }
+ ],
+ "wiring": {
+  "summary": "跟第 6 課一樣：板子、電腦（和 NAS）接同一台交換器，或板子 ↔ 電腦直連；全部 192.168.3.x，JP6 ON。",
+  "jumpers": [
+   "JP6：插著（ON）"
+  ],
+  "links": [
+   {
+    "mcu": "RJ45 CN14",
+    "to": "網路線 → 電腦網卡、交換器，或 FX5U 內建乙太網口",
+    "kind": "wire"
+   },
+   {
+    "mcu": "PA1 / PA2 / PA7 / PC1 / PC4 / PC5 / PB15 / PG11 / PG13",
+    "to": "LAN8742A（RMII，板上已接）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PF4 / PG4",
+    "to": "LD1 綠 / LD2 黃 / LD3 紅",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PC13",
+    "to": "B1 使用者按鈕",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PD8 / PD9",
+    "to": "USART3 → ST-LINK 虛擬 COM",
+    "kind": "onboard"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "ethernet",
+    "dev": "LAN8742A PHY → RJ45 CN14",
+    "note": "RMII，PHY 用 25 MHz 晶振並送 50 MHz REF_CLK 給 PA1；JP6 要 ON",
+    "caption": "UM3115 §11.7 p.24、§13.3 p.30"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "PA1",
+      "b": "REF_CLK 50 MHz（PHY → MCU）",
+      "note": ""
+     },
+     {
+      "a": "PA2 / PC1",
+      "b": "MDIO / MDC（讀寫 PHY 暫存器）",
+      "note": ""
+     },
+     {
+      "a": "PA7",
+      "b": "CRS_DV",
+      "note": ""
+     },
+     {
+      "a": "PC4 / PC5",
+      "b": "RXD0 / RXD1",
+      "note": ""
+     },
+     {
+      "a": "PG11",
+      "b": "TX_EN",
+      "note": ""
+     },
+     {
+      "a": "PG13 / PB15",
+      "b": "TXD0 / TXD1",
+      "note": ""
+     }
+    ],
+    "caption": "RMII 9 支腳（AF11，板上已接好，不用動）"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD1 心跳（網頁設定閃爍間隔）"
+   },
+   {
+    "type": "led",
+    "pin": "PF4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD2（網頁勾選）"
+   },
+   {
+    "type": "led",
+    "pin": "PG4",
+    "active": "high",
+    "vcc": "3.3V",
+    "name": "LD3（網頁勾選）"
+   },
+   {
+    "type": "button",
+    "pin": "PC13",
+    "pull": "int",
+    "name": "B1",
+    "caption": "網頁上顯示按鈕狀態"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "網路線",
+    "spec": "Cat5e 以上 RJ45",
+    "qty": 1,
+    "note": "直連電腦 1 條；加 NAS（MQTT）時用交換器"
+   }
+  ],
+  "operate": [
+   "接法 A：板子 ↔ 電腦直連；接法 B：板子、電腦、NAS 接同一台交換器（MQTT 狀態才會變「已連」）",
+   "電腦設固定 IP（Windows）：控制台 → 網路和共用中心 → 變更介面卡設定 → 有線的「乙太網路」按右鍵 → 內容 → 點「網際網路通訊協定第 4 版 (TCP/IPv4)」→ 內容 → 選「使用下列的 IP 位址」",
+   "IP 位址 192.168.3.20、子網路遮罩 255.255.255.0、預設閘道留空白 → 確定。（第 6 課 NAS 用 192.168.3.10、FX5U 是 192.168.3.250、板子是 192.168.3.100，電腦不要跟它們撞號）",
+   "打開「命令提示字元」打 ipconfig，確認乙太網路卡顯示 192.168.3.20；用完要上網時改回「自動取得 IP 位址」",
+   "瀏覽器開 http://192.168.3.100/（不是 https）",
+   "按 F12 → 網路分頁看每個請求；主控台看 JS 錯誤",
+   "curl（Windows 10/11 內建）：curl -v http://192.168.3.100/api/status；curl -v -d \"f=1&blink=200\" http://192.168.3.100/set 看 303 和 Location",
+   "Wireshark：http 或 tcp.port == 80，右鍵 追蹤 → TCP 串流 看完整請求與回應文字"
+  ]
+ },
+ "sources": [
+  "stm32-mw-netxduo addons/web：nx_web_http_server.h（SESSION_MAX、PRIORITY、create 參數）、nx_web_http_common.h（狀態碼、驗證常數、MAX_RESOURCE 40）",
+  "RFC 9110 §9.3.1 GET、§9.3.3 POST、§15.4.4 303 See Other",
+  "stm32h563xx.h FLASH_SECTOR_SIZE/FLASH_SECTOR_NB/FLASH_BANK_SIZE；stm32h5xx_hal_flash.h；RM0481 §7 Flash p.269",
+  "專案 web_server.c/.h、web_server_nx.c、app.c、web_page.c"
+ ]
+}

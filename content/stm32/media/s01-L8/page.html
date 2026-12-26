@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 8 課　總整理：數值設定器</title><style>
+:root{--bg:#121619;--p:#1c2227;--p2:#252c33;--ink:#e9ecef;--mute:#9aa5ae;--y:#ffd84a;--b:#7fd0ff;--g:#4cc27a;--r:#ff5a4e;--o:#ffa94d;--line:#36404a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Microsoft JhengHei",sans-serif}
+a{color:var(--b)}header{padding:28px 20px 10px;max-width:1100px;margin:auto}
+.kicker{color:var(--y);font-weight:700;letter-spacing:.1em}h1{font-size:34px;margin:4px 0}
+.goal{display:flex;gap:16px;flex-wrap:wrap;align-items:center;color:var(--mute)}
+nav{position:sticky;top:0;background:#121619ee;backdrop-filter:blur(4px);z-index:9;border-bottom:1px solid var(--line)}
+nav div{max-width:1100px;margin:auto;display:flex;gap:4px;overflow-x:auto;padding:6px 14px}
+nav a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:4px 10px;border-radius:14px;font-size:14px}nav a:hover{background:var(--p2);color:var(--ink)}
+main{max-width:1100px;margin:auto;padding:0 14px 60px}
+section{background:var(--p);border-radius:14px;padding:18px 20px;margin:18px 0}
+h2{margin:0 0 10px;font-size:22px}h2 .n{color:var(--y);margin-right:8px}
+h3{margin:14px 0 6px;font-size:17px;color:var(--b)}
+.row{display:flex;gap:16px;flex-wrap:wrap}.col{flex:1 1 320px;min-width:0}
+.card{background:var(--p2);border-radius:10px;padding:12px 14px}
+.tip{border-left:4px solid var(--y);background:#2a2a1c;padding:8px 12px;border-radius:6px;margin:8px 0}
+.warn{border-left:4px solid var(--r);background:#2c1d1d;padding:8px 12px;border-radius:6px;margin:8px 0}
+.ok{color:var(--g)}.bad{color:var(--r)}.y{color:var(--y)}.b{color:var(--b)}.m{color:var(--mute)}
+pre{background:#0d1012;border-radius:10px;padding:12px;overflow:auto;font:13.5px/1.5 "Noto Sans Mono CJK TC",Consolas,monospace;position:relative;max-height:520px}
+pre .c{color:#7fd49a}pre .k{color:#e39be0}pre .s{color:#f0a35e}pre .f{color:#ffd84a}pre .h{background:#4a3d0a;display:inline-block;width:100%}
+.copy{position:sticky;float:right;top:0;background:var(--p2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}.steps li{counter-increment:s;padding:8px 0 8px 40px;position:relative;border-bottom:1px dashed var(--line)}
+.steps li:before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;background:var(--y);color:#111;text-align:center;font-weight:700;line-height:28px}
+.ui{display:inline-block;background:#2f3b46;border:1px solid #4b5a68;border-radius:5px;padding:0 6px;font-size:14px;white-space:nowrap}
+.ui small{color:var(--mute)}
+button.btn,.btn{background:var(--p2);color:var(--ink);border:1px solid #4b5a68;border-radius:8px;padding:6px 14px;cursor:pointer;font-size:15px}
+.btn.on{background:var(--y);color:#111}.btn:hover{border-color:var(--y)}
+input[type=range]{width:100%;accent-color:var(--y)}
+canvas,svg{max-width:100%;display:block}
+.check li{list-style:none;margin:4px 0}.check input{transform:scale(1.3);margin-right:8px;accent-color:var(--g)}
+.big{font-size:28px;font-weight:700}.mono{font-family:"Noto Sans Mono CJK TC",Consolas,monospace}
+.bits{display:flex;gap:2px;flex-wrap:wrap}.bit{width:30px;height:34px;border-radius:4px;background:#2f3b46;text-align:center;line-height:34px;cursor:pointer;font-family:monospace;user-select:none}
+.bit.one{background:var(--y);color:#111}.bit small{display:block;font-size:9px;line-height:9px;color:var(--mute)}
+video{width:100%;border-radius:10px;background:#000}
+.foot{color:var(--mute);font-size:13px;text-align:center;margin-top:30px}
+</style><script>
+function copyCode(b){const t=b.parentElement.innerText.replace(/^複製\n?/,'');navigator.clipboard.writeText(t).then(()=>{b.textContent='已複製';setTimeout(()=>b.textContent='複製',1200)})}
+function $(id){return document.getElementById(id)}
+function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
+function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
+function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed .foot{display:none!important}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+<script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
+function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
+addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>
+</head><body>
+<header><div class="kicker">STM32 入門 · 白羊座 STM32F103VET6 · 第 8 課</div><h1>第 8 課　總整理：數值設定器</h1><div class="goal"><span>做出：旋鈕調數字、OLED 顯示、按鍵確認、LED 亮度跟著生效</span><span>學會：硬體層／邏輯層分開、狀態與確認流程</span></div></header>
+<nav><div><a href="#v">影片</a><a href="#arch">架構</a><a href="#try">試玩</a><a href="#flow">流程</a><a href="#hw">畫面</a><a href="#pass">過關</a><a href="#ref">出處</a></div></nav><main><section id="v"><h2><span class="n">▶</span>1～2 分鐘看懂</h2><video controls preload="metadata" src="video.mp4"></video><p class="m"></p></section>
+<section id="arch"><h2><span class="n">1</span>把 7 課的零件組起來</h2><canvas id="c0" width="1040" height="300"></canvas>
+<div class="tip">邏輯層（app.c）只管數值、狀態、要顯示什麼，<b>完全不碰腳位</b>。換板子（例如之後的 L432KC）只改下面硬體層，app.c 原封不動。跟 PLC 程式和 I/O 配置分開是同一個道理。</div></section>
+
+<section id="try"><h2><span class="n">2</span>先在網頁上玩一次</h2>
+<div class="row"><div class="col"><canvas id="oled" width="512" height="256" style="border-radius:8px;background:#08101a"></canvas>
+<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="knob(-1)">⟲ 旋鈕</button><button class="btn" onclick="knob(1)">旋鈕 ⟳</button><button class="btn" onclick="ok()">按旋鈕／K1 確認</button><button class="btn" onclick="k2()">K2 ×1/×10</button><button class="btn" onclick="rst()">K1 長按 2 秒</button></div></div>
+<div class="col"><p>LED0 亮度 = 設定值</p><div id="led" style="width:110px;height:110px;border-radius:50%;background:#ffd84a;margin:10px auto;opacity:.05"></div><p class="mono" id="uart" style="background:#0d1012;padding:8px;border-radius:8px;min-height:80px"></p></div></div>
+<div class="card">編輯值 ≠ 設定值時右上角 <b>*</b>、右下框空心＝還沒確認。按確認才真的生效（LED0 亮度改變、序列埠印 SAVED）——跟機台改參數要按「確定」一樣。</div></section>
+
+<section id="flow"><h2><span class="n">3</span>主迴圈一圈做的事</h2><h3>app.c：一段一個動作，像 PLC 程式</h3><pre><button class="copy" onclick="copyCode(this)">複製</button><span class="k">void</span> <span class="f">App_Loop</span>(<span class="k">void</span>)
+{
+  <span class="c">/* 1. 旋鈕：調編輯值 */</span>
+  <span class="k">int32_t</span> s = <span class="f">Knob_TakeSteps</span>();
+  <span class="k">if</span> (s != 0)
+  {
+    edit_val = clamp(edit_val + s * step_size);
+    dirty = <span class="k">true</span>;
+  }
+
+  <span class="c">/* 2. 確認：旋鈕按下或 K1 */</span>
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_KNOB) || <span class="f">Key_TakePress</span>(KEY_K1))
+  {
+    confirm();
+  }
+
+  <span class="c">/* 3. K1 長按 2 秒：歸零（只做一次） */</span>
+  <span class="k">if</span> (<span class="f">Key_HeldMs</span>(KEY_K1) &gt;= RESET_MS)
+  {
+    <span class="k">if</span> (!reset_done)
+    {
+      reset_done = <span class="k">true</span>;
+      edit_val = 0;
+      <span class="f">Beep_Tone</span>(800U, 300U);
+      dirty = <span class="k">true</span>;
+    }
+  }
+  <span class="k">else</span>
+  {
+    reset_done = <span class="k">false</span>;
+  }
+
+  <span class="c">/* 4. K2：每格 1 ↔ 10 */</span>
+  <span class="k">if</span> (<span class="f">Key_TakePress</span>(KEY_K2))
+  {
+    <span class="k">if</span> (step_size == 1)
+    {
+      step_size = 10;
+    }
+    <span class="k">else</span>
+    {
+      step_size = 1;
+    }
+    dirty = <span class="k">true</span>;
+  }
+
+  <span class="c">/* 5. 確認音第二聲、LED1 閃 200 ms */</span>
+  <span class="k">if</span> ((beep_left == 2U) &amp;&amp; ((<span class="f">Tick_Ms</span>() - t_beep) &gt;= 120U))
+  {
+    beep_left = 0U;
+    <span class="f">Beep_Tone</span>(2500U, 60U);
+  }
+  <span class="k">if</span> ((t_flash != 0U) &amp;&amp; ((<span class="f">Tick_Ms</span>() - t_flash) &gt;= 200U))
+  {
+    t_flash = 0U;
+    <span class="f">Led_Set</span>(LED_1, <span class="k">false</span>);
+  }
+
+  <span class="c">/* 6. 畫面：有變才畫，最快每 50 ms */</span>
+  <span class="k">if</span> (dirty &amp;&amp; oled_ok &amp;&amp; <span class="f">Tick_Every</span>(&amp;t_draw, 50U))
+  {
+    dirty = <span class="k">false</span>;
+    draw();
+  }
+}</pre></section>
+<section id="hw"><h2><span class="n">4</span>CubeMX 跟第 7 課完全一樣</h2><p>只換 app.c。真機上的 OLED 會長這樣（電腦模擬）：</p><div class="row"><div class="col"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEACAIAAABK8lkwAAAGBklEQVR4nO3dwW3bSBiA0Xjhgw8+OS2lIJeSgtxSetirBC8Xw5DUkPreOwaOzMBWPsz85Ojl7f3jBwA9/8y+AADmEACAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIh6Hfmiz68///nnv3/93PViAFhny//PVgAAUQIAECUAAFEvS58HsLSvtGTtPGDt6498ry2vOfL6jDv69wfK9np/WQEARAkAQJQAAETdPQcw637/vV5/7WzAvvNjHD2zgZrb95TnAABYTQAAogQAIGroLCAYsWVP//bvms3A/xt5r428p6wAAKIEACBKAACi7mYAS/eW2p8FOI+9/h+2AgCIEgCAKAEAiFp8DuCR84CRe1rNHgD2ZQUAECUAAFECABA1dBbQ0fMA+/sAj2cFABAlAABRAgAQtfrzAJwXBPAcrAAAogQAIEoAAKIEACBKAACiBAAgSgAAou6eA1g6l999/YxYekZk7d8FHsMKACBKAACiBAAg6m4GMHLOz5Ite7j2i5/b2p8v8BhWAABRAgAQJQAAUS9v7x+zrwGACawAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiXmdfANR9fv2ZfQk/fv/6OfsSmMAKACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgyucBwMU4u5+9WAEARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAEQJAECUAABECQBAlAAARAkAQJQAAET5PAC4mM+vP6u+3ucHsMQKACBKAACiBAAg6uXt/WP2NUDO2n38vZgHcMsKACBKAACiBAAgynMAEHI7ezAPwAoAIEoAAKIEACDKcwAw2axnAm6ZBzRZAQBECQBAlAAARHkOACbba//9DLMErsUKACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIMpZQPAkbs8Uci4QI6wAAKIEACBKAACiBAAgSgAAogQAIEoAAKI8BwBPwr3/rGUFABAlAABRAgAQZQYAEyzt19+e5wNHswIAiBIAgCgBAIgyA4ATGZkNuN+fvVgBAEQJAECUAABEvby9f8y+Bkg42969Zw6wAgCIEgCAKAEAiDIDgAlmzQPs+3PLCgAgSgAAogQAIMoMACY7eh5g358lVgAAUQIAECUAAFFmAHABI3MCe/2sZQUAECUAAFECABBlBgAQZQUAECUAAFECABAlAABRAgAQJQAAUQIAEPU6+wIArmrWZzsvWXselBUAQJQAAEQJAECUGQCwydI+eO3zCWb9e7fMIawAAKIEACBKAACiTjEDuN3Dqu0bPiufYfvcRn6+a9/Xa2cJZg/bWQEARAkAQJQAAESdYgYAnN+WPfqj53z2/f+OFQBAlAAARAkAQNTQDOCIe7qXXvOIe3uPvl/YPe/f3f57z3ZmOtfld2lfVgAAUQIAECUAAFGLM4CRffO1+3GP3L9be/1bziq5opF/uzOaOIO9Znh7vX+f6b1gBQAQJQAAUQIAEHU3A1i717Z2L+zoveYte4VbruEMZ6Fs8UyzDR5j5Hf4bM+CnO19dwZWAABRAgAQJQAAUXczgKU9uzPvX484w/7j2Yzsz17xZ03H1f9fOgMrAIAoAQCIEgCAqMWzgEbmAUtfDzy3tWdJbbHX6zsL6DsrAIAoAQCIEgCAqKHPBL76WTdnu54zGNkPPfPPFNbyO/ydFQBAlAAARAkAQNTQDOAqznb++FUcfR83z2HL++vo/Xfzqr9jBQAQJQAAUQIAELU4A5i1xzfyfdd+ryNe85Gvv5cte/pHnP3iXKnnMGtWdLaZ3xmuYS0rAIAoAQCIEgCAqJe394/Z13AZ9qyBZ2IFABAlAABRAgAQJQAAUQIAECUAAFECABD1Lw/cU0dvwmp8AAAAAElFTkSuQmCC" style="width:100%;image-rendering:pixelated;border-radius:8px"><p class="m">轉 5 格，還沒確認</p></div><div class="col"><img src="data:image/png;base64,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" style="width:100%;image-rendering:pixelated;border-radius:8px"><p class="m">確認 999</p></div><div class="col"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAEACAIAAABK8lkwAAAGVUlEQVR4nO3dTU7cWBhA0abFgAEj2FIWlKVkQdlS9tCDtFqFiNV+2C4/1z1nFEXImJ/i6r3PZT+9vL79BUDP32efAADnEACAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIh6XvNB33/++uP///j2vuvJADBmy99nKwCAKAEAiBIAgKinpecBLO0rLRmdB4wef83n2nLMNce/p9m+/7MdH8r2en1ZAQBECQBAlAAARH14H8BZ1/vvdfzR2cBs+86j5zm6D3j14wO/3b6mvA8AgGECABAlAABRq+4FxPxu9wGPmG1c/fjwSNbMz9a8pqwAAKIEACBKAACiPswAlq4ttT8LMI+9/g5bAQBECQBAlAAARC2+D+Ce84A117SaPQDsywoAIEoAAKIEACBq8ZnAS/a6t/4931twlecB3DrimcmPdHxgOysAgCgBAIgSAICo4ecBuF/Qfcywzz7z8YHtrAAAogQAIEoAAKI8E/hBHD13ufrxgc+sAACiBAAgSgAAoj7MAK54zxwAvsYKACBKAACiBAAg6sMMYM19fpZsmROM3hOmMJOY4Xs+8/GB7awAAKIEACBKAACihp8JDMBjsAIAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAoAQCIej77BIAx33/++uP///j2fucz4eqsAACiBAAgSgAAop5eXt/OPgfgD5b2+keZDbDECgAgSgAAogQAIMoMACay177/EvMAblkBAEQJAECUAABEmQHAyY7e919iHoAVAECUAABECQBAlBkAnGDLvv/S3v0Rx+SxWQEARAkAQJQAAEQJAECUAABECQBAlAAARD2ffQLA/1tznf7tx5x1fyGuxQoAIEoAAKIEACBKAACiBAAgSgAAogQAIMr7AOBOZr42//bcPBugwwoAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAgSgAAogQAIEoAAKIEACBKAACiBAAg6vnsE4CKH9/e//v395+/TjyTz27PjQ4rAIAoAQCIEgCAKAEAiBIAgCgBAIgSAIAo7wOAC7h938DSNfuzvbeA+VkBAEQJAECUAABEmQHACWa4L5D7/2AFABAlAABRAgAQZQYAF+N6f/ZiBQAQJQAAUQIAEPX08vp29jkA/zp6f9+1/9yyAgCIEgCAKAEAiDIDgEntNQ+w788SKwCAKAEAiBIAgCgzALiYpdmAvX5GWQEARAkAQJQAAESZAQBEWQEARAkAQJQAAEQJAECUAABECQBAlAAARD2ffQIAV3X0M5xHjd4PygoAIEoAAKIEACDKDADYxPMJfjvr690yh7ACAIgSAIAoAQCImmIGcLuHVds3fFRr9iW3/KxH9z39Xu1rzfd/9HU9Okswe9jOCgAgSgAAogQAIGqKGQBsMbpHzNds2aM/es5n3/9rrAAAogQAIEoAAKJWzQCOuKZ76ZhHXNt79PXCR1/zfkW3X+9ee/FbjuO9Jo/BXGdfVgAAUQIAECUAAFGLM4A1++aj+3H33L8bPf8t9yq5ojVfu31zZrDXDG+v1+8jvRasAACiBAAgSgAAoj7MAEb32kb3wo7ea96yV7jlHGa4F8oWjzTb4D7W/A4f8V6QLWZ73c3ACgAgSgAAogQAIOrDDGBpz27m/es1Zth/nM2a/dkr/qzpuPrfpRlYAQBECQBAlAAARC3eC2jNPGDp44HHNnovqS32Or57AX1mBQAQJQAAUQIAELXqmcBXv9fNbOczgzX7oTP/TGGU3+HPrAAAogQAIEoAAKJWzQCuYrb7j1/F0ddx72XLz9f+73Yzf//Nq77GCgAgSgAAogQAIGpxBnDWHt+azzv6uY445j2Pv5cte/pH3Ptlr/tKzTarqDnr+z/bzG+GcxhlBQAQJQAAUQIAEPX08vp29jlchmchAI/ECgAgSgAAogQAIEoAAKIEACBKAACiBAAg6h9MbpuNjMxkBwAAAABJRU5ErkJggg==" style="width:100%;image-rendering:pixelated;border-radius:8px"><p class="m">K1 長按歸零，等確認</p></div></div></section>
+<section id="pass"><h2><span class="n">✓</span>過關檢查（10 分鐘內）</h2><ul class="check"><li><label><input type="checkbox">轉旋鈕數字跟著變，K2 切 ×10</label></li><li><label><input type="checkbox">按旋鈕或 K1：嗶嗶兩聲、LED0 亮度變、序列埠印 SAVED=</label></li><li><label><input type="checkbox">K1 長按 2 秒編輯值歸零</label></li><li><label><input type="checkbox">自己改一個地方：例如上限改 500，或確認時 LED2 閃三下</label></li></ul></section>
+<section id="ref"><h2><span class="n">§</span>出處（每個做法都查得到）</h2><table><tr><th>內容</th><th>文件</th><th>位置</th></tr><tr><td>本課用到的全部做法</td><td>第 1～7 課網頁出處表</td><td>—</td></tr><tr><td>模擬測試：轉 5 格確認、×10、上限 999、長按歸零</td><td>結果_L8.txt</td><td>6 項全過</td></tr></table></section>
+<script>
+(function(){const [g,W,H]=cx('c0');const L=[['邏輯層 app.c：數值、狀態、畫什麼',520,50,'#ffd84a',900]];g.strokeStyle='#ffd84a';g.lineWidth=2;g.strokeRect(70,20,900,60);txt(g,L[0][0],520,58,'#ffd84a',18,'center');
+ const hw=[['led.c','LED',1],['key.c','按鍵',2],['tick.c','1 ms',3],['console.c','序列埠',4],['pwm_led.c','PWM',5],['beep.c','蜂鳴器',5],['oled.c','OLED',6],['knob.c','旋鈕',7]];
+ hw.forEach((h,i)=>{const x=75+i*113;g.strokeStyle='#7fd0ff';g.strokeRect(x,140,100,70);txt(g,h[0],x+50,168,'#7fd0ff',14,'center');txt(g,h[1]+' · 第'+h[2]+'課',x+50,192,'#9aa5ae',12,'center');ln(g,[[x+50,80],[x+50,140]],'#36404a',2)});
+ txt(g,'硬體層：一個零件一個檔',520,235,'#7fd0ff',15,'center');g.fillStyle='#2f3b46';g.fillRect(70,250,900,40);txt(g,'HAL ＋ CubeMX 產生的 main.c / it.c / msp.c ＋ callbacks.c',520,276,'#9aa5ae',14,'center')})();
+let ed=0,sv=0,st=1,log=[];
+function show(){const [g,W,H]=cx('oled');const s=4;g.fillStyle='#08101a';g.fillRect(0,0,W,H);g.fillStyle='#78c8ff';g.font='bold 56px monospace';g.textAlign='center';g.fillText(String(ed),256,150);g.font='28px monospace';g.textAlign='left';g.fillText('SET '+String(sv).padStart(3,' '),8,36);if(ed!=sv)g.fillText('*',480,36);g.fillText('step x'+st,8,240);g.fillText('OK=',352,240);
+ g.strokeStyle='#78c8ff';g.lineWidth=4;g.strokeRect(450,206,40,40);if(ed==sv)g.fillRect(450,206,40,40);$('led').style.opacity=0.05+0.95*sv/999;$('uart').innerHTML=log.slice(-4).join('<br>')}
+function knob(d){ed=Math.max(0,Math.min(999,ed+d*st));show()}function ok(){sv=ed;log.push('SAVED='+sv);beep();show()}function k2(){st=st==1?10:1;show()}function rst(){ed=0;show()}
+let ac=null;function beep(){try{ac=ac||new AudioContext();[0,0.12].forEach(t=>{const o=ac.createOscillator();o.type='square';o.frequency.value=2500;const gn=ac.createGain();gn.gain.value=0.04;o.connect(gn).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+0.06)})}catch(e){}}show();
+</script>
+<div class="foot">STM32 自學課程 · 01 入門 · 資料都對過意法半導體官方手冊與白羊座原理圖 V1.2</div></main>
+</body></html>

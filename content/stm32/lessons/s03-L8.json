@@ -1,0 +1,353 @@
+{
+ "id": "s03-L8",
+ "minutes": 90,
+ "goal": "懂 Bootloader 每個設計決定背後的硬體原因（向量表對齊、抹寫時 CPU 停住、半字寫入、備份暫存器），能把任何自己的專案改成可以線上更新，並查出「跳不過去」的原因。",
+ "deep": [
+  {
+   "h": "為什麼應用程式放 0x08004000：頁邊界＋向量表對齊",
+   "body": "兩個限制要同時滿足。① **Flash 頁**：F103VE 一頁 2 KB、只能整頁抹（PM0075 §1.2），Bootloader 要獨佔整數頁才不會被應用程式的抹除波及，16 KB = 頁 0～7。② **向量表對齊**：VTOR 的 TBLOFF 從 bit7 開始（core_cm3.h `SCB_VTOR_TBLOFF_Pos` = 7），而且向量表要對齊到「≥ 表大小的 2 的次方」。F103xE 有 16 個系統例外＋60 個 IRQ（stm32f103xe.h 最後一個是 59 號 DMA2_Channel4_5），76×4 = 304 位元組 → 至少要 **512 位元組對齊**。0x08004000 兩個都滿足。\n如果你把應用程式放在 0x08004100 這種地方：頁不對齊（抹除會吃到 Bootloader），VTOR 也寫不進正確值，症狀就是「主程式能跑、一進中斷就當」。所以分區大小一律取「頁大小的整數倍」並且是 2 的次方位址。",
+   "plc": "像 PLC 的程式容量/參數區分配：系統區和使用者區要切在硬體規定的邊界上。",
+   "src": "PM0056 Rev7 §4.4.4 VTOR p.133；PM0075 Rev2 §1.2 p.8–10；core_cm3.h SCB_VTOR_TBLOFF_Pos；stm32f103xe.h IRQn_Type；專案 boot_cfg.h"
+  },
+  {
+   "h": "抹一頁 20～40 ms，CPU 整個停住：協定為什麼只能一問一答",
+   "body": "F103VE 只有一塊 Flash，程式（Bootloader 自己）和要抹寫的區域在同一塊上。抹寫時 CPU 只要去讀 Flash（抓下一個指令、讀中斷向量）就會 **停住等**（PM0075 §1.2 p.10），一頁抹除要 20～40 ms（DS5792 表29 p.64）。這段時間連中斷都進不來，USART1 收到的字沒人讀：RDR 裡的字還沒拿走又來一個，SR 的 **ORE（溢位）** 就會設起來、後面的字丟掉（RM0008 §27.6.1 p.818）。\n所以本課協定是「送一包 → 板子抹/寫完 → 回 ACK → 才送下一包」：電腦在等 ACK 的時候不送東西，CPU 停多久都不會漏字。半字寫入一次約 52 µs（bl_flash.c 註解），一包 256 位元組 = 128 次半字。抹寫時 **HSI 要開著**（PM0075 §1.2 p.10），所以 Bootloader 的時脈設定一定要開 HSI。",
+   "plc": "跟 MC 協定一問一答同理：對方在忙（END 處理、寫 Flash）時你送再多也沒用。",
+   "src": "PM0075 Rev2 §1.2 p.10、§2.3.3–2.3.4 p.13–15；DS5792 表29 p.64；RM0008 Rev21 §27.6.1 p.818；專案 bl_flash.c"
+  },
+  {
+   "h": "開機檢查的五道關卡：每一關擋一種壞掉的方式",
+   "body": "`Upd_CheckApp()` 依序檢查：① **MAGIC 與反相 MAGIC**：抹除後是 0xFFFFFFFF，寫到一半會兩者不匹配；MAGIC 最後才寫，所以只要看到它，前面的長度和 CRC 一定寫完了。② **長度** 在合理範圍（不超過 APP_MAX 494 KB）。③ **初始堆疊指標** 要在 RAM 裡（0x2000_0000 ＜ SP ≤ 0x2001_0000）：送錯檔案（例如 .hex 當 .bin 送、或是給 0x08000000 的程式）第一個字通常就不對。④ **重設向量** 最低位元要是 1（Thumb）、而且要指在應用程式範圍內（Upd_ImageHeaderOk）。⑤ **整個映像的 CRC32** 要跟標記裡的一樣：抓 Flash 位元翻轉或寫錯。\n任何一關不過就留在 Bootloader（LED0 快閃）等新程式，不會跳去跑一堆亂碼。檢查順序是「便宜的先查」：前四關幾微秒，CRC32 要算幾十 KB 放最後。",
+   "plc": "像 PLC 開機做程式檢查（參數/程式異常就不 RUN，亮 ERR 燈），而不是硬跑壞掉的程式。",
+   "src": "專案 bl_update.c Upd_CheckApp、Upd_ImageHeaderOk、boot_cfg.h；PM0056 Rev7 §2.3.4 p.35（向量表、Thumb）"
+  },
+  {
+   "h": "應用程式怎麼「叫」Bootloader：備份暫存器＋軟體重開",
+   "body": "應用程式收到 `boot` 指令時呼叫 BootReq_EnterBootloader()：先開 PWR、BKP 時脈，把 PWR_CR 的 **DBP（bit8）** 設 1 才准寫備份域，把 `BKP->DR1` 寫 0xB007，再 `NVIC_SystemReset()`（寫 AIRCR 的 SYSRESETREQ，PM0056 §4.4.5 p.134）。**備份暫存器不受系統重開影響**（RAM 會被 startup 重新初始化，不可靠），Bootloader 讀到 0xB007 就留下，並馬上清 0。\n白羊座 USB1 的 DTR、RTS 經電路接到 BOOT0、NRST（原理圖 V1.2）：序列埠工具如果亂動這兩條線，板子會被重開，甚至開進 ST 晶片內建的系統開機程式（BOOT0 = 1，RM0008 §3.4 p.60）而不是我們的 Bootloader——所以燒錄工具打開序列埠後要把 DTR/RTS 都設成 false（送檔.py、Web Serial setSignals）。",
+   "plc": "像 PLC 的遠端 RESET＋停電保持軟元件：重開後還記得「要進 STOP」。",
+   "src": "專案 boot_req.c、boot.c take_boot_request；stm32f103xe.h PWR_CR_DBP_Pos 8；PM0056 Rev7 §4.4.5 AIRCR p.134；RM0008 Rev21 §3.4 p.60；白羊座原理圖 V1.2；MDN Web Serial setSignals"
+  }
+ ],
+ "regs": [
+  {
+   "reg": "SCB->VTOR",
+   "bits": "TBLOFF 從 bit7 起；寫 0x08004000",
+   "why": "中斷去應用程式的向量表找；要 512 位元組對齊（F103xE 76 個向量）",
+   "src": "core_cm3.h SCB_VTOR_TBLOFF_Pos 7；PM0056 §4.4.4 p.133"
+  },
+  {
+   "reg": "FLASH->KEYR",
+   "bits": "依序寫 KEY1 0x45670123、KEY2 0xCDEF89AB",
+   "why": "解鎖 FPEC，順序錯會鎖到下次重開",
+   "src": "stm32f103xe.h FLASH_KEY1/KEY2；PM0075 §2.3.1 p.12"
+  },
+  {
+   "reg": "FLASH->CR",
+   "bits": "PG(bit0) 寫入、PER(bit1) 頁抹除、STRT(bit6) 開始抹、LOCK(bit7) 上鎖",
+   "why": "抹頁 = PER＋AR＋STRT；寫入 = PG＋對位址寫半字",
+   "src": "stm32f103xe.h FLASH_CR_*_Pos；PM0075 §3.5 p.26"
+  },
+  {
+   "reg": "FLASH->SR",
+   "bits": "BSY(bit0) 忙、PGERR(bit2) 那格不是 0xFFFF、WRPRTERR(bit4) 被保護、EOP(bit5) 完成；寫 1 清除",
+   "why": "每次抹寫前清旗標、之後等 BSY=0 再檢查錯誤",
+   "src": "stm32f103xe.h FLASH_SR_*_Pos；PM0075 §3.4 p.25"
+  },
+  {
+   "reg": "FLASH->AR",
+   "bits": "要抹的那一頁內任一位址",
+   "why": "頁抹除時指定哪一頁",
+   "src": "PM0075 §3.6 p.27"
+  },
+  {
+   "reg": "BKP->DR1／PWR->CR",
+   "bits": "DR1 = 0xB007 當暗號；PWR_CR DBP(bit8)=1 才准寫備份域",
+   "why": "系統重開後值還在，應用程式→Bootloader 傳話",
+   "src": "stm32f103xe.h PWR_CR_DBP_Pos；boot_cfg.h BOOT_REQ_MAGIC"
+  },
+  {
+   "reg": "SCB->AIRCR",
+   "bits": "VECTKEY(bit31:16)=0x05FA ＋ SYSRESETREQ(bit2)=1",
+   "why": "NVIC_SystemReset() 軟體重開",
+   "src": "core_cm3.h SCB_AIRCR_*；PM0056 §4.4.5 p.134"
+  }
+ ],
+ "why": [
+  {
+   "title": "Flash_ErasePage：照手冊 7 步抹一頁，最後自己讀回驗證",
+   "file": "Bootloader/Core/Src/bl_flash.c",
+   "code": "bool Flash_ErasePage(uint32_t addr)\n{\n  if (!wait_not_busy())                  /* 1. 確認沒在忙 */\n  {\n    return false;\n  }\n  clear_flags();\n  FLASH->CR |= FLASH_CR_PER;             /* 2. 選「頁抹除」 */\n  FLASH->AR = addr;                      /* 3. 告訴它抹哪一頁（頁內任何位址都可以） */\n  FLASH->CR |= FLASH_CR_STRT;            /* 4. 開始 */\n  bool ok = wait_not_busy();             /* 5. 等做完 */\n  FLASH->CR &= ~FLASH_CR_PER;            /* 6. 關掉頁抹除 */\n  if ((FLASH->SR & FLASH_SR_WRPRTERR) != 0U)\n  {\n    ok = false;                          /* 被寫入保護擋住 */\n  }\n  /* 7. 讀回檢查：整頁都要是 0xFFFFFFFF */\n  const volatile uint32_t *w = (const volatile uint32_t *)addr;\n  for (uint32_t i = 0U; i < (BL_PAGE_SIZE / 4U); i++)\n  {\n    if (w[i] != 0xFFFFFFFFUL)\n    {\n      ok = false;\n    }\n  }\n  return ok;\n}",
+   "notes": [
+    "① 先等 BSY = 0、清掉上次的 EOP/PGERR/WRPRTERR（寫 1 清除），不然會讀到舊的錯誤。",
+    "② PER → AR → STRT 的順序照 PM0075 §2.3.4；做完要把 PER 關掉，否則下一次半字寫入會變成抹除模式。",
+    "③ 不只相信旗標：整頁讀回都要是 0xFFFFFFFF 才算成功（抹不乾淨通常是寫入保護或硬體問題）。",
+    "④ wait_not_busy 有次數上限，Flash 卡住時不會整個當死。"
+   ]
+  },
+  {
+   "title": "Upd_ImageHeaderOk：用向量表前兩個字判斷「這是不是給我的程式」",
+   "file": "Bootloader/Core/Src/bl_update.c",
+   "code": "bool Upd_ImageHeaderOk(uint32_t sp, uint32_t reset, uint32_t len)\n{\n  if ((sp <= RAM_START) || (sp > RAM_END))\n  {\n    return false;                       /* 堆疊要指在 RAM 裡 */\n  }\n  if ((reset & 1UL) == 0UL)\n  {\n    return false;                       /* 最低位元要是 1（Thumb 指令） */\n  }\n  uint32_t entry = reset & ~1UL;\n  if ((entry < APP_BASE) || (entry >= (APP_BASE + len)))\n  {\n    return false;                       /* 重設向量要指在應用程式裡面 */\n  }\n  return true;\n}",
+   "notes": [
+    "① 堆疊指標一定在 RAM（F103VE 64 KB：0x20000000～0x20010000）。",
+    "② 重設向量最低位元 = 1 表示 Thumb 指令（Cortex-M 只有 Thumb）；偶數一定是錯的檔案。",
+    "③ 進入點要落在 0x08004000～映像結尾：如果 bin 是連結在 0x08000000（忘了改連結檔），這關就會擋下來，START 時回 NAK（送檔.py 會印「這個bin不是給0x08004000的」）。"
+   ]
+  },
+  {
+   "title": "BootReq_EnterBootloader：寫暗號、軟體重開",
+   "file": "應用程式/Core/Src/boot_req.c",
+   "code": "void BootReq_EnterBootloader(void)\n{\n  __HAL_RCC_PWR_CLK_ENABLE();\n  __HAL_RCC_BKP_CLK_ENABLE();\n  HAL_PWR_EnableBkUpAccess();       /* DBP = 1：允許寫備份域 */\n  BKP->DR1 = BOOT_REQ_MAGIC;        /* 留言：請留下來 */\n  HAL_Delay(5);                     /* 讓序列埠最後幾個字送完 */\n  NVIC_SystemReset();               /* 軟體重開（PM0056 §4.4.5 AIRCR p.134） */\n}",
+   "notes": [
+    "① 備份域預設禁止寫入，要先開 PWR、BKP 時脈再設 DBP。",
+    "② HAL_Delay(5)：讓序列埠把 [APP] -> bootloader 這行送完，不然字會斷在一半。",
+    "③ NVIC_SystemReset 之後所有周邊、RAM 都重來，只有 BKP_DR1 留著——Bootloader 用 take_boot_request() 讀到後馬上清 0。"
+   ]
+  }
+ ],
+ "mods": [
+  {
+   "want": "開機等 HELLO 的時間改 3 秒",
+   "how": "Bootloader 的 boot.c：WINDOW_MS 改 3000U（太長會讓每次開機都慢 3 秒）"
+  },
+  {
+   "want": "Bootloader 變大超過 16 KB",
+   "how": "boot_cfg.h 的 BL_SIZE、APP_BASE 改成下一個 2 KB 整數倍且 512 對齊的位址（例如 0x6000 → 0x08006000）；兩個專案的連結檔、應用程式 system_stm32f1xx.c 的 VECT_TAB_OFFSET 都要一起改，網頁工具/送檔.py 的位址檢查也要改"
+  },
+  {
+   "want": "應用程式要存參數",
+   "how": "不要用最後一頁 0x0807F800（有效標記）；改用 0x0807F000（頁 254），boot_cfg.h 的 APP_MAX 跟著少 2 KB（INFO_ADDR − APP_BASE − 0x800）"
+  },
+  {
+   "want": "把自己的專案改成可以線上更新",
+   "how": "照舊教材「應用程式專案」：連結檔 FLASH ORIGIN 0x8004000 LENGTH 494K、system_stm32f1xx.c 打開 USER_VECT_TAB_ADDRESS 並設 VECT_TAB_OFFSET 0x00004000U、出 .bin；再把 boot_req.c/.h、boot_cfg.h 抄過去，序列埠收到 boot 就呼叫 BootReq_EnterBootloader()"
+  },
+  {
+   "want": "進更新模式的按鍵改 K2",
+   "how": "boot.c 的 k1_down() 改讀 PC13；K2 板上沒有上拉，CubeMX 要設內部上拉（PC13 GPIO_Input Pull-up）"
+  }
+ ],
+ "tries": [
+  {
+   "q": "Bootloader 開機時多印出「有效標記」裡的長度和 CRC32，方便確認更新的是哪個版本。",
+   "hint": "標記在 INFO_ADDR：+0 MAGIC、+4 長度、+8 CRC32；Uart_PutHex32 可以印 8 位 16 進位。",
+   "answer": "在印 app check 之後讀 INFO_ADDR+4、+8 印出。更新 v1、v2 後長度分別是 0x000033D4（13268）、0x000033D0（13264）——跟 bin 檔大小一樣。沒有應用程式時印 FFFFFFFF。",
+   "answer_code": "/* Bootloader/Core/Src/boot.c  Boot_Main() 裡印 CHECK_TEXT 那兩行改成： */\n  Uart_Puts(CHECK_TEXT[chk]);\n  Uart_Puts(\"\\r\\n\");\n  Uart_Puts(\"[BL] info len 0x\");                                     /* 新增：有效標記內容 */\n  Uart_PutHex32(*(const volatile uint32_t *)(INFO_ADDR + 4U));        /* 長度 */\n  Uart_Puts(\"  crc32 0x\");\n  Uart_PutHex32(*(const volatile uint32_t *)(INFO_ADDR + 8U));        /* CRC32 */\n  Uart_Puts(\"\\r\\n\");"
+  },
+  {
+   "q": "應用程式加一個 info 指令：印出目前向量表位址、裡面的初始 SP 和重設向量。",
+   "hint": "SCB->VTOR 就是向量表起點；第 0 字是 SP、第 1 字是 Reset_Handler 位址（最低位元是 1）。",
+   "answer": "info 印出 vector table @0x08004000、SP=0x20010000 附近、Reset=0x0800xxxx（奇數）。對照 .map 的 Reset_Handler 位址＋1。這就是 Bootloader 跳轉時讀的那兩個字。",
+   "answer_code": "/* 應用程式/Core/Src/app.c  App_Loop() 指令判斷裡，boot 那個 else if 前面加： */\n    else if (strcmp(line, \"info\") == 0)\n    {\n      const uint32_t *vt = (const uint32_t *)SCB->VTOR;          /* 現在用的向量表 */\n      printf(\"[APP] vector table @0x%08lX  SP=0x%08lX  Reset=0x%08lX\\n\",\n             (unsigned long)SCB->VTOR, (unsigned long)vt[0], (unsigned long)vt[1]);\n    }\n    else if (strcmp(line, \"boot\") == 0)"
+  },
+  {
+   "q": "應用程式開機自我檢查：VTOR 不是 0x08004000 就印警告並點亮 LED2。",
+   "hint": "APP_BASE 在 boot_cfg.h；檢查放在 App_Init 印版本之後。",
+   "answer": "比較 SCB->VTOR 和 APP_BASE。忘了改 system_stm32f1xx.c 時 VTOR 會是 0x08000000，馬上看到警告，不用等到「一進中斷就當」才去查。",
+   "answer_code": "/* 應用程式/Core/Src/app.c：include 區加一行；App_Init() 裡 show_version() 後面加（順序同下） */\n#include \"boot_req.h\"\n#include \"boot_cfg.h\"                /* 新增：拿 APP_BASE */\n  Con_Init();\n  show_version();\n  if (SCB->VTOR != APP_BASE)            /* 新增：向量表沒搬對就警告 */\n  {\n    printf(\"[APP] !!! VTOR wrong, check system_stm32f1xx.c VECT_TAB_OFFSET\\n\");\n    Led_Set(LED_2, true);\n  }"
+  }
+ ],
+ "checks": [
+  "第一次：J8 pin3↔pin5、按 RST，CubeProgrammer（UART、115200、Even）燒 第8課_bootloader.hex 成功",
+  "拔掉 J8 線、按 RST：LED0 快閃、序列埠印 [BL] Bootloader v1.0 和 [BL] app check: NO_INFO",
+  "燒錄工具送 第8課_應用程式範例.bin：進度到 100%，LED0→LED1→LED2 跑馬燈（300 ms）",
+  "序列埠印 [APP] v1.0 VTOR=0x08004000",
+  "再送 _v2.bin（不用插 J8）：跑馬燈反方向、100 ms，印 v2.0",
+  "送到一半拔 USB 再插回：板子停在 Bootloader（LED0 快閃），重送一次就好"
+ ],
+ "faq": [
+  {
+   "q": "Bootloader 跳不過去（一直停在更新模式）",
+   "a": "看序列埠 [BL] app check: 那行：NO_INFO = 還沒成功送完過；BAD_LEN = 長度不合理；BAD_SP / BAD_RESET = 送錯檔（送了 .hex、或程式連結在 0x08000000）；BAD_CRC = 內容跟當初驗過的不一樣，重送。也檢查是不是一直按著 K1、或應用程式剛剛寫了 BKP_DR1 暗號。",
+   "tags": [
+    "Bootloader",
+    "跳不過去",
+    "app check"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "跳過去之後一進中斷就當機／HAL_Delay 不會回來",
+   "a": "應用程式沒搬向量表：system_stm32f1xx.c 的 USER_VECT_TAB_ADDRESS 要打開、VECT_TAB_OFFSET = 0x00004000U（CubeMX 重新產生後要再確認）。做改改看第 3 題，開機就會警告。",
+   "tags": [
+    "VTOR",
+    "中斷當機",
+    "HAL_Delay"
+   ],
+   "where": "tries"
+  },
+  {
+   "q": "CubeProgrammer 用 UART 連不上（第一次燒 Bootloader）",
+   "a": "1) J8 第 3 腳（3V3）接第 5 腳（BOOT0）後要按 RST。2) 選 UART、115200、Parity Even（ST 內建開機程式規定偶同位）。3) 序列埠工具、燒錄工具都要先關掉，COM 只能一個程式用。",
+   "tags": [
+    "CubeProgrammer",
+    "UART",
+    "J8",
+    "BOOT0"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "燒錄工具（網頁）找不到序列埠",
+   "a": "要用電腦版 Chrome 或 Edge（Web Serial），直接開 燒錄工具.html；Firefox、手機不行。其他程式（CubeProgrammer、序列埠工具）佔著 COM 要先關。",
+   "tags": [
+    "燒錄工具",
+    "Web Serial",
+    "找不到"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "更新到一半停住、一直重送",
+   "a": "看工具顯示的 NAK 原因：封包 CRC 錯（USB 線/雜訊）、序號不對、Flash 抹寫失敗。重送 3 次都失敗就重開板子再送一次；Bootloader 本身不會被破壞。",
+   "tags": [
+    "NAK",
+    "重送",
+    "卡住"
+   ],
+   "where": "deep"
+  },
+  {
+   "q": "用序列埠工具一打開，板子就重開或沒反應",
+   "a": "白羊座 USB1 的 DTR/RTS 接到 BOOT0/NRST。序列埠工具要把 DTR、RTS 關掉（例如 Tera Term 設定裡關流量控制、不要勾 DTR/RTS）。",
+   "tags": [
+    "DTR",
+    "RTS",
+    "重開",
+    "序列埠工具"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "CubeProgrammer 燒應用程式後 Bootloader 不見了",
+   "a": "選了全部抹除（Full chip erase）或燒了從 0x08000000 開始的程式。重新用 J8 燒一次 Bootloader，之後應用程式都用燒錄工具送 .bin。",
+   "tags": [
+    "Bootloader 不見",
+    "全部抹除"
+   ],
+   "where": "wiring"
+  },
+  {
+   "q": "我的程式用最後一頁存參數，更新後參數或程式壞掉",
+   "a": "頁 255（0x0807F800）是有效標記，每次更新都會抹。參數改放 0x0807F000，並把 APP_MAX 減 2 KB。",
+   "tags": [
+    "參數",
+    "最後一頁",
+    "有效標記"
+   ],
+   "where": "mods"
+  }
+ ],
+ "wiring": {
+  "summary": "白羊座只接 USB1（CH340K）一條線；第一次燒 Bootloader 時 J8 pin3↔pin5 插一條杜邦線，之後拔掉。",
+  "jumpers": [
+   "第一次燒 Bootloader：J8 第 3 腳（3V3）↔ 第 5 腳（BOOT0），燒完拔掉"
+  ],
+  "links": [
+   {
+    "mcu": "PA9 / PA10",
+    "to": "USART1 → CH340K → USB1（DTR→BOOT0、RTS→NRST）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PB0 / PB1 / PB5",
+    "to": "LED0 / LED1 / LED2（低電位亮）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "PA0",
+    "to": "K1（10k 上拉，按下 = 0）",
+    "kind": "onboard"
+   },
+   {
+    "mcu": "BOOT0",
+    "to": "J8 pin5 ↔ pin3（3V3）只有第一次",
+    "kind": "jumper"
+   }
+  ],
+  "circuits": [
+   {
+    "type": "uart",
+    "tx": "PA9",
+    "rx": "PA10",
+    "dev": "CH340K → USB1",
+    "note": "115200 8N1；DTR/RTS 接 BOOT0/NRST，工具要關掉"
+   },
+   {
+    "type": "led",
+    "pin": "PB0",
+    "active": "low",
+    "vcc": "3.3V",
+    "name": "LED0（Bootloader 狀態）"
+   },
+   {
+    "type": "led",
+    "pin": "PB1",
+    "active": "low",
+    "vcc": "3.3V",
+    "name": "LED1"
+   },
+   {
+    "type": "led",
+    "pin": "PB5",
+    "active": "low",
+    "vcc": "3.3V",
+    "name": "LED2（等待視窗）"
+   },
+   {
+    "type": "button",
+    "pin": "PA0",
+    "pull": "ext",
+    "r": "10kΩ",
+    "name": "K1",
+    "caption": "按住 K1 開機 = 強制進更新模式"
+   },
+   {
+    "type": "block",
+    "items": [
+     {
+      "a": "0x08000000",
+      "b": "Bootloader 16 KB（頁 0～7）",
+      "note": "永遠不抹"
+     },
+     {
+      "a": "0x08004000",
+      "b": "應用程式 494 KB（頁 8～254）",
+      "note": "VTOR 指這裡"
+     },
+     {
+      "a": "0x0807F800",
+      "b": "有效標記（頁 255）",
+      "note": "MAGIC 最後寫"
+     }
+    ],
+    "caption": "Flash 分區（boot_cfg.h）"
+   }
+  ],
+  "breadboard": [],
+  "parts": [
+   {
+    "name": "杜邦線",
+    "spec": "母對母 1 條",
+    "qty": 1,
+    "note": "只有第一次燒 Bootloader 時接 J8"
+   }
+  ],
+  "operate": [
+   "第一次：J8 pin3↔pin5 → 按 RST → STM32CubeProgrammer 選 UART、Port 選 CH340 的 COM、115200、Parity Even → Connect → 開啟 第8課_bootloader.hex → Download",
+   "拔掉 J8 的線 → 按 RST → LED0 快閃（還沒有應用程式）；關掉 CubeProgrammer",
+   "電腦版 Chrome/Edge 開 燒錄工具.html → 選序列埠 → 選 第8課_應用程式範例.bin → 開始更新",
+   "備案：命令提示字元 python 送檔.py COM5 第8課_應用程式範例.bin（先 pip install pyserial，COM 號看裝置管理員）",
+   "之後更新：範例程式會自己收 boot 進 Bootloader；你的程式沒有 boot 指令時，按住 K1 再按 RST",
+   "序列埠工具（115200、關 DTR/RTS）：打 ver、info（改改看第 2 題）"
+  ]
+ },
+ "sources": [
+  "PM0075 Rev2 §1.2 p.8–10、§2.3.1–2.3.4 p.12–15、§3.4–3.6 p.25–27",
+  "PM0056 Rev7 §2.3.4 p.35、§4.3.3 p.121、§4.3.5 p.123、§4.4.4 p.133、§4.4.5 p.134、§4.5.1 p.151",
+  "RM0008 Rev21 §3.3.3 p.54、§3.4 p.60、§27.6.1 p.818；DS5792 表29 p.64",
+  "CMSIS core_cm3.h（SCB_VTOR、SCB_AIRCR）、stm32f103xe.h（FLASH_*、PWR_CR_DBP、IRQn_Type）",
+  "白羊座 DRG ST-2 原理圖 V1.2（USB1 CH340K、DTR→BOOT0、RTS→NRST、J8）",
+  "MDN Web Serial（SerialPort.setSignals）"
+ ]
+}
