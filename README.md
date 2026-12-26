@@ -31,3 +31,4 @@ content/stm32/files/       外殼 STL、麵包板課程 PDF、購買清單等
 - **加一個新科目**（例如 ESP32、三菱 MX）：建 `content/<科目>/catalog.json`（同 STM32 的格式），在 `content/subjects.json` 加一行 `{ "id": "esp32", "name": "ESP32", "catalog": "content/esp32/catalog.json" }`。每個科目的進度分開記。
 - **加電路圖種類**：在 `assets/circuits.js` 的 `C` 物件加一個函式。
 - 影片單檔要小於 100 MB（GitHub 限制）。
+- 改了 assets 裡的檔案，把 index.html 裡的 `?v=數字` 加 1，瀏覽器才會拿新版。

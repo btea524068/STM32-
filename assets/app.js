@@ -136,7 +136,7 @@
         <div class="t"><div class="small">今天建議（${fmtD(today())}${rest ? '，你設定的休息日' : ''}）</div>
         <h1>${E(shortName(nl))}　${E(nl.title)}</h1>
         <div>${lastSec}${E(nl.goal || '')}</div>
-        <div class="chips">${pick.map(([k, m]) => `<span class="chip">${SEC[k]} ${m} 分</span>`).join('')}</div>
+        <div class="chips">${pick.map(([k, m]) => `<span class="chip">${k === 'checks' ? '動手做與檢核' : SEC[k]} ${m} 分</span>`).join('')}</div>
         <div class="small" style="margin-top:8px">今天這樣排約 ${sum} 分鐘（你設定每天 ${p.plan.min} 分鐘，可在<a href="#/settings">設定</a>改）</div></div>
         <a class="btn pri" style="min-height:52px;font-size:18px;padding:0 24px" href="#/l/${nl.id}?resume=1">從上次的地方開始</a></section>`;
     } else todayHtml = `<section class="hero"><div class="t"><h1>全部課程都完成了</h1><div>可以回頭複習，或在資料區看外殼與完整專案。</div></div></section>`;
@@ -217,21 +217,21 @@
     body += `<div><div class="crumb">${E(cat.name)} › ${E(l.series.name)} › ${E(l.label)}（${i + 1} / ${order.length}）　${E(l.board)}</div>
       <h1>${E(l.title)}</h1><p class="muted">${E(d.goal || l.goal || '')}</p>
       ${l.learn ? `<div class="kv small" style="margin-top:6px"><div><b>學會</b>　${E(l.learn)}</div><div><b>做出來</b>　${E(l.make)}</div></div>` : ''}
-      <div class="chips">${secList(l, d).map(([k, m]) => `<span class="chip">${SEC[k]} ${m} 分</span>`).join('')}<span class="chip">整課約 ${d.minutes || l.minutes} 分</span></div></div>`;
+      <div class="chips">${secList(l, d).map(([k, m]) => `<span class="chip">${k === 'checks' ? '動手做與檢核' : SEC[k]} ${m} 分</span>`).join('')}<span class="chip">整課約 ${d.minutes || l.minutes} 分</span></div></div>`;
     if (l.video) body += add('video', `<h2><span class="n">▶</span>影片（${E(l.videoLen)}）</h2><video id="vid" controls preload="metadata" src="${base() + l.video}"></video>`);
     if (l.page) body += add('material', `<h2><span class="n">◆</span>教材互動頁</h2><p class="muted small">原理動畫、CubeMX 設定、本課程式都在這裡，可以拖拉、按按鈕。<a href="${base() + l.page}" target="_blank" rel="noopener">另開新分頁看</a>　<a href="${base() + l.zip}" download="${E(l.zipName)}">下載本課程式（含 hex）</a></p><iframe class="mat" id="mat" loading="lazy" title="教材互動頁" src="${base() + l.page}"></iframe>`);
     if (d.deep && d.deep.length) body += add('deep', `<h2><span class="n">1</span>深入原理</h2>` + d.deep.map(x => `<div class="card deep" style="margin-bottom:12px"><h3 style="margin-top:0">${E(x.h)}</h3><div>${md(x.body)}</div>${x.plc ? `<div class="plc"><b>對照 PLC</b>　${md(x.plc)}</div>` : ''}${x.src ? `<div class="src">出處：${E(x.src)}</div>` : ''}</div>`).join('') +
       (d.regs && d.regs.length ? `<h3>本課的關鍵暫存器</h3><div class="scroll"><table class="t"><thead><tr><th style="width:24%">暫存器</th><th style="width:38%">位元</th><th>為什麼</th></tr></thead><tbody>${d.regs.map(r => `<tr><th scope="row"><code>${E(r.reg)}</code></th><td>${md(r.bits)}</td><td>${md(r.why)}${r.src ? `<div class="srcs">${E(r.src)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''));
     if (d.why && d.why.length) body += add('why', `<h2><span class="n">2</span>程式為什麼這樣寫</h2><p class="muted small">程式碼逐字取自本課專案；橘色 ① ② 是對照下面說明的標記，按「複製」會自動拿掉標記。</p>` + d.why.map(w => codeBlock(`${w.title}${w.file ? '　' + w.file : ''}`, w.code) + `<ol class="notes">${(w.notes || []).map(n => `<li>${md(n)}</li>`).join('')}</ol>`).join('<div style="height:14px"></div>'));
     if (d.mods && d.mods.length) body += add('mods', `<h2><span class="n">3</span>想改成你要的，改這裡</h2><div class="scroll"><table class="t"><thead><tr><th style="width:36%">想要</th><th>改哪裡</th></tr></thead><tbody>${d.mods.map(m => `<tr><th scope="row" style="font-weight:500">${md(m.want)}</th><td>${md(m.how)}</td></tr>`).join('')}</tbody></table></div>`);
-    if (d.tries && d.tries.length) body += add('tries', `<h2><span class="n">4</span>改改看</h2><p class="muted small">先自己改，卡住再看提示，最後才看答案。答案程式都在本課專案上實際編譯過（0 錯誤 0 警告）。</p>` + d.tries.map((t, k) => `<details class="try" open><summary>${k + 1}. ${md(t.q)}</summary>
+    if (d.tries && d.tries.length) body += add('tries', `<h2><span class="n">4</span>改改看</h2><p class="muted small">先自己改，卡住再看提示，最後才看答案。${d.tries.some(t => t.answer_code) ? '答案程式都在本課專案上實際編譯過（0 錯誤 0 警告）。' : ''}</p>` + d.tries.map((t, k) => `<details class="try" open><summary>${k + 1}. ${md(t.q)}</summary>
       ${t.hint ? `<details class="sub"><summary>看提示</summary><p>${md(t.hint)}</p></details>` : ''}
       <details class="sub"><summary>看參考答案</summary><p>${md(t.answer || '')}</p>${t.answer_code ? codeBlock('參考答案', t.answer_code) : ''}</details></details>`).join(''));
     // 接線
     const w = d.wiring || {};
     let wh = `<h2><span class="n">5</span>接線與操作</h2>${w.summary ? `<p>${md(w.summary)}</p>` : ''}`;
     if (w.jumpers && w.jumpers.length) wh += `<h3>板上跳線帽</h3><ul>${w.jumpers.map(j => `<li>${md(j)}</li>`).join('')}</ul>`;
-    if (w.circuits && w.circuits.length) wh += `<h3>電路圖</h3><div class="grid2">${w.circuits.map(c => window.renderCircuit(c)).join('')}</div>`;
+    if (w.circuits && w.circuits.length) wh += `<h3>電路圖</h3><div class="circs">${w.circuits.map(c => window.renderCircuit(c)).join('')}</div>`;
     if (d.figs && d.figs.length) wh += `<h3>麵包板接線圖</h3>${d.figs.map(f => `<div class="fig" style="margin-bottom:10px"><img loading="lazy" src="${base() + f}" alt="麵包板接線圖"></div>`).join('')}`;
     if (w.links && w.links.length) wh += `<h3>接線表</h3><div class="scroll"><table class="t"><thead><tr><th style="width:30%">從</th><th style="width:50%">接到</th><th>方式</th></tr></thead><tbody>${w.links.map(k => `<tr><th scope="row" style="font-weight:500">${E(k.mcu)}</th><td>${E(k.to)}</td><td class="muted">${E({ onboard: '板上已接', jumper: '跳線帽', wire: '杜邦線', breadboard: '麵包板' }[k.kind] || k.kind || '')}</td></tr>`).join('')}</tbody></table></div>`;
     if (w.breadboard && w.breadboard.length) wh += `<h3>麵包板逐步插法</h3><ol>${w.breadboard.map(s => `<li>${md(String(s).replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>`;
