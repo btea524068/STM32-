@@ -48,7 +48,7 @@ function $(id){return document.getElementById(id)}
 function cx(id){const c=$(id);const r=window.devicePixelRatio||1;if(!c._s){c._w=c.width;c._h=c.height;c.width=c._w*r;c.height=c._h*r;c.style.width=c._w+'px';c.style.maxWidth='100%';c._s=1}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,c._w,c._h);return [g,c._w,c._h]}
 function txt(g,s,x,y,col,size,al){g.fillStyle=col||'#e9ecef';g.font=(size||13)+'px "Noto Sans TC","Microsoft JhengHei",sans-serif';g.textAlign=al||'left';g.fillText(s,x,y)}
 function ln(g,pts,col,w){g.strokeStyle=col;g.lineWidth=w||2;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.stroke()}
-</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed #pass,html.embed .foot{display:none!important}pre,code{font-variant-ligatures:none}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
+</script><style id="lp-embed">html.embed header,html.embed nav,html.embed #v,html.embed #pass,html.embed .foot{display:none!important}pre,code{font-variant-ligatures:none}.bits{row-gap:14px}html.embed body{margin:0!important}html.embed main{padding-top:0!important;margin-top:0!important}</style>
 <script>(function(){if(window.top===window)return;document.documentElement.classList.add('embed');
 function h(){var b=document.body;if(!b)return;parent.postMessage({lpH:Math.ceil(b.scrollHeight),lpId:location.pathname},'*')}
 addEventListener('load',function(){h();setTimeout(h,400);setTimeout(h,1500);if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)});})();</script>

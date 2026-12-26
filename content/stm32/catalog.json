@@ -747,7 +747,7 @@
    "title": "NUCLEO-H563ZI（STM32H563ZIT6，2 MB Flash，640 KB RAM，Cortex-M33 250 MHz，板上 STLINK-V3EC 可直接燒錄除錯）",
    "items": [
     "網路課的官方路線：意法半導體在 STM32CubeH5 只提供 ThreadX＋NetX Duo（沒有 LwIP），CubeMX 裡選 X-CUBE-AZRTOS-H5 → ThreadX、NetX Duo。照官方範例。",
-    "預設 IP 規劃：DHCP 那課用 DHCP；跟 PLC 連的課用固定 IP 192.168.3.100/24（FX5U 出廠 IP 192.168.3.250，同網段直接一條網路線就通）。寫在假設區。",
+    "預設 IP 規劃：DHCP 那課用 DHCP；跟 PLC 連的課用固定 IP 192.168.3.100/24（FX5U 出廠 IP 192.168.3.250，同網段直接一條網路線就通）。",
     "RS485（04 閘道器才用）：外接 3.3V TTL↔RS485 模組（MAX3485／SP3485 有 DE/RE 腳的那種），USART2 PD5 TX、PD6 RX、PD4 當 DE/RE。"
    ]
   }

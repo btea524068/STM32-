@@ -282,7 +282,7 @@
     else if (q.sec) setTimeout(() => goSec(q.sec), 50);
     else window.scrollTo(0, 0);
   }
-  function goSec(k) { const s = $('#sec-' + k); if (s) s.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
+  function goSec(k) { const s = $('#sec-' + k); if (live) { live.cur = k; $$('[data-go]').forEach(a => a.classList.toggle('on', a.dataset.go === k)); live.hold = Date.now() + 1200; const pp = P(); if (pp.last && pp.last.id) { pp.last.sec = k; pp.last.ts = Date.now(); save(); } } if (s) s.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
 
   function renderFaq(d, query, openK, boostSec) {
     const list = (d.faq || []).map((f, k) => ({ f, k }));
@@ -306,7 +306,7 @@
       v.addEventListener('timeupdate', () => { if (v.currentTime + 2 < lastT) { live && live.back++; } lastT = v.currentTime; if (live) live.lastAct = Date.now(); });
       v.addEventListener('ended', () => { if (live) live.back++; });
     }
-    live.onScroll = () => { const y = 200; const all = $$('section.s'); let cur = all.length ? all[0].dataset.sec : null; for (const s of all) { if (s.getBoundingClientRect().top <= y) cur = s.dataset.sec; }
+    live.onScroll = () => { if (live && live.hold && Date.now() < live.hold) return; const y = 240; const all = $$('section.s'); let cur = all.length ? all[0].dataset.sec : null; for (const s of all) { if (s.getBoundingClientRect().top <= y) cur = s.dataset.sec; }
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4 && all.length) cur = all[all.length - 1].dataset.sec;
       if (live && cur !== live.cur) { live.cur = cur; $$('[data-go]').forEach(a => a.classList.toggle('on', a.dataset.go === cur)); if (cur) { p.last = { id, sec: cur, ts: Date.now() }; save(); } } };
     window.addEventListener('scroll', live.onScroll, { passive: true });
@@ -385,7 +385,7 @@
       <div class="chips"><button class="btn warn" id="cp" type="button">複製未解決的給 Claude</button><a class="btn ghost" href="${showAll ? '#/stuck' : '#/stuck?all=1'}">${showAll ? '只看未解決' : '也顯示已解決'}</a></div>
       ${list.length ? list.map(({ s, k }) => `<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><b>${E(nm(s.id))}${s.sec ? `　<span class="muted small">${E(SEC[s.sec] || s.sec)}</span>` : ''}</b><span class="muted small">${E(new Date(s.ts).toLocaleString('zh-TW', { hour12: false }))}${s.resolved ? '　已解決' : ''}</span></div><p style="margin:6px 0 10px">${E(s.text)}</p>
         <div class="chips"><a class="btn sm" href="#/l/${s.id}?sec=${s.sec || 'faq'}">回到這課</a><button class="btn sm ghost" data-r="${k}" type="button">${s.resolved ? '改回未解決' : '標記已解決'}</button><button class="btn sm ghost" data-del="${k}" type="button">刪除</button></div></div>`).join('') : '<p class="empty">目前沒有卡關記錄。</p>'}
-      <div class="small muted">複製出來會長這樣：</div><pre class="card" style="white-space:pre-wrap;font:14px/1.6 'JetBrains Mono',monospace;margin:0">${E(exportTxt())}</pre></main>
+      ${p.stuck.some(s => !s.resolved) ? `<div class="small muted">複製出來會長這樣：</div><pre class="card" style="white-space:pre-wrap;font:14px/1.6 'JetBrains Mono',monospace;margin:0">${E(exportTxt())}</pre>` : ''}</main>
       <aside class="side"><div class="card"><h2>進度備份</h2><p class="small">打勾、筆記、卡關、目標都存在這台電腦的瀏覽器。換電腦、換瀏覽器或清除瀏覽資料前先備份。</p>
         <div style="display:grid;gap:8px"><button class="btn pri" id="bk" type="button">下載備份檔</button><label class="btn" for="rs">從備份檔還原</label><input id="rs" type="file" accept="application/json,.json" style="position:absolute;opacity:0;width:1px;height:1px"></div><p id="bkm" class="small muted" style="margin-top:8px">${S.backupAt ? '上次備份：' + new Date(S.backupAt).toLocaleString('zh-TW', { hour12: false }) : '還沒備份過'}</p></div>
         <div class="card"><h2>所有筆記</h2>${Object.entries(p.notes).filter(([, v]) => v && v.trim()).map(([id, v]) => `<p><a href="#/l/${id}?sec=stuck">${E(nm(id))}</a><br><span class="small">${E(v)}</span></p>`).join('') || '<p class="empty">還沒有筆記。</p>'}</div></aside></div></div>` + foot();
