@@ -134,3 +134,4 @@ textarea.in{width:100%;min-height:96px;resize:vertical}
 .empty{color:var(--muted);font-size:15px}
 @media(max-width:700px){.wrap{padding:16px}.top{padding:8px 12px}.secnav{top:61px;padding:8px 12px}.hide-m{display:none}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media(max-width:900px){.cols>.side{order:2;max-width:none;flex-basis:100%}}
